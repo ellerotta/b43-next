@@ -2118,6 +2118,7 @@ static void b43_nphy_rev3_rssi_cal(struct b43_wldev *dev)
 {
 	struct b43_phy *phy = &dev->phy;
 	struct b43_phy_n *nphy = dev->phy.n;
+	struct b43_chanspec *rssical_chanspec;
 
 	u16 saved_regs_phy_rfctl[2];
 	u16 saved_regs_phy[22];
@@ -2380,9 +2381,11 @@ static void b43_nphy_rev3_rssi_cal(struct b43_wldev *dev)
 
 	/* Remember for which channel we store configuration */
 	if (b43_current_band(dev->wl) == NL80211_BAND_2GHZ)
-		nphy->rssical_chanspec_2G.center_freq = phy->chandef->chan->center_freq;
+		rssical_chanspec = &nphy->rssical_chanspec_2G;
 	else
-		nphy->rssical_chanspec_5G.center_freq = phy->chandef->chan->center_freq;
+		rssical_chanspec = &nphy->rssical_chanspec_5G;
+	rssical_chanspec->center_freq = phy->chandef->chan->center_freq;
+	rssical_chanspec->channel_type = cfg80211_get_chandef_type(phy->chandef);
 
 	/* End of calibration, restore configuration */
 	b43_nphy_classifier(dev, 7, class);
@@ -8089,7 +8092,9 @@ static enum b43_txpwr_result b43_nphy_op_recalc_txpower(struct b43_wldev *dev,
 	u8 max, maxp; /* qdBm */
 	u16 cal_gain = 0;
 
-	if (nphy->tx_pwr_last_recalc_freq == channel->center_freq &&
+	if (!nphy->init_cal_pending &&
+	    nphy->tx_pwr_last_recalc_freq == channel->center_freq &&
+	    nphy->tx_pwr_last_recalc_40mhz == b43_is_40mhz(dev) &&
 	    nphy->tx_pwr_last_recalc_limit == phy->desired_txpower)
 		return B43_TXPWR_RES_DONE;
 	b43_cal_begin(dev, B43_CAL_TXPWR);
@@ -8172,6 +8177,7 @@ static enum b43_txpwr_result b43_nphy_op_recalc_txpower(struct b43_wldev *dev,
 	b43_mac_enable(dev);
 
 	nphy->tx_pwr_last_recalc_freq = channel->center_freq;
+	nphy->tx_pwr_last_recalc_40mhz = b43_is_40mhz(dev);
 	nphy->tx_pwr_last_recalc_limit = phy->desired_txpower;
 	b43_nphy_pwr_report(dev, max);
 
@@ -8261,6 +8267,20 @@ static void b43_nphy_superswitch_init(struct b43_wldev *dev, bool init)
 			b43_phy_write(dev, B43_NPHY_RFCTL_LUT_TRSW_UP2, 0x301);
 		}
 	}
+}
+
+/*
+ * Whether a calibration stored for @cs holds at the PHY's width. The PHY
+ * calibrates again after a width change: wl does on the BCM43217, and its
+ * results there differ between 20 and 40 MHz on every channel.
+ */
+static bool b43_nphy_cal_width_ok(struct b43_wldev *dev,
+				  const struct b43_chanspec *cs)
+{
+	bool is40 = cs->channel_type == NL80211_CHAN_HT40MINUS ||
+		    cs->channel_type == NL80211_CHAN_HT40PLUS;
+
+	return cs->center_freq && is40 == b43_is_40mhz(dev);
 }
 
 static bool b43_nphy_txiqlocal_on_channel(struct b43_wldev *dev)
@@ -8635,9 +8655,11 @@ static int b43_phy_initn(struct b43_wldev *dev)
 	do_rssi_cal = false;
 	if (phy->rev >= 3) {
 		if (b43_current_band(dev->wl) == NL80211_BAND_2GHZ)
-			do_rssi_cal = !nphy->rssical_chanspec_2G.center_freq;
+			do_rssi_cal = !b43_nphy_cal_width_ok(dev,
+						&nphy->rssical_chanspec_2G);
 		else
-			do_rssi_cal = !nphy->rssical_chanspec_5G.center_freq;
+			do_rssi_cal = !b43_nphy_cal_width_ok(dev,
+						&nphy->rssical_chanspec_5G);
 
 		if (do_rssi_cal)
 			b43_nphy_rssi_cal(dev);
@@ -8649,9 +8671,11 @@ static int b43_phy_initn(struct b43_wldev *dev)
 
 	if (!((nphy->measure_hold & 0x6) != 0)) {
 		if (b43_current_band(dev->wl) == NL80211_BAND_2GHZ)
-			do_cal = !nphy->iqcal_chanspec_2G.center_freq;
+			do_cal = !b43_nphy_cal_width_ok(dev,
+						&nphy->iqcal_chanspec_2G);
 		else
-			do_cal = !nphy->iqcal_chanspec_5G.center_freq;
+			do_cal = !b43_nphy_cal_width_ok(dev,
+						&nphy->iqcal_chanspec_5G);
 
 		if (nphy->mute)
 			do_cal = false;
@@ -9324,10 +9348,14 @@ static int b43_nphy_op_switch_channel(struct b43_wldev *dev,
 	 * wl 7.14.164.18 calibrates the BCM43217 each time it comes up on a
 	 * channel. b43's first one runs on the channel mac80211 starts on,
 	 * before hostapd sets the operating one: calibrate again on the new
-	 * channel, at once, from the power update.
+	 * channel, at once, from the power update. Not on a width change:
+	 * this runs from b43_phy_init() before b43_phy_initn(), on a PHY just
+	 * reset, and b43_phy_initn() finds no calibration for the width and
+	 * leaves it to the power update after the init.
 	 */
 	if (b43_nphy_precal_2057_rev14_epa(dev) && nphy->init_cal_freq &&
-	    nphy->init_cal_freq != channel->center_freq) {
+	    nphy->init_cal_freq != channel->center_freq &&
+	    b43_nphy_cal_width_ok(dev, &nphy->iqcal_chanspec_2G)) {
 		nphy->init_cal_pending = true;
 		b43_phy_txpower_check(dev, B43_TXPWR_IGNORE_TIME |
 					   B43_TXPWR_IGNORE_TSSI);

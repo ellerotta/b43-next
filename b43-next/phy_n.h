@@ -976,6 +976,7 @@ struct b43_phy_n {
 	struct b43_chanspec txiqlocal_chanspec;
 	struct b43_ppr tx_pwr_max_ppr;
 	u16 tx_pwr_last_recalc_freq;
+	bool tx_pwr_last_recalc_40mhz;
 	int tx_pwr_last_recalc_limit;
 
 	/*
