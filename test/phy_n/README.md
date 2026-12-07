@@ -87,6 +87,12 @@ Every run prints, on stderr:
 ## Flows
 
 - `full`: above.
+- `bw40`: `full` at 20 MHz, then what `b43_op_config()` does on a switch to
+  40 MHz: `b43_switch_bandwidth()` (its EDCRS is the core's, a call on
+  stderr), the retune and `channel_calibrate`, on `N_CHANNEL2` (default
+  `N_CHANNEL`) with `N_SB`. Reads past the window come from b43's own
+  writes, which its calibrations do not survive: give it the `up` window of
+  `cold-2g6-20` followed by that of `cold-2g6l-40`, renumbered, as one OPS.
 - `noise`: a link quality round of the core over the noise samples of the
   window, as `b43_calculate_link_quality()` starts it: the PHY's
   `noise_sample_done()` once per sample, until the round has its eight or

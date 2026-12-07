@@ -243,6 +243,37 @@ int n_run_flow(const char *name)
 		/* mac80211's first config sets the power: the check */
 		b43_phy_txpower_check(dev, B43_TXPWR_IGNORE_TIME |
 				      B43_TXPWR_IGNORE_TSSI);
+	} else if (!strcmp(name, "bw40")) {
+		u32 flags;
+
+		/*
+		 * full at 20 MHz, then op_config's switch to 40 MHz on
+		 * N_CHANNEL2 (default N_CHANNEL): b43_switch_bandwidth(), the
+		 * retune and the channel calibration
+		 */
+		dev->phy.chandef = NULL;
+		dev->phy.do_full_init = true;
+		dev->phy.ops->switch_analog(dev, true);
+		dev->phy.ops->switch_analog(dev, true);
+		b43_phy_init(dev);
+		b43_phy_txpower_check(dev, B43_TXPWR_IGNORE_TIME |
+				      B43_TXPWR_IGNORE_TSSI);
+
+		chan.hw_value = n_env("N_CHANNEL2", chan.hw_value);
+		chan.center_freq = 2407 + 5 * chan.hw_value;
+		hw.conf.chandef.width = NL80211_CHAN_WIDTH_40;
+		hw.conf.chandef.center_freq1 = chan.center_freq +
+					       10 * n_env("N_SB", 1);
+		dev->phy.channel = chan.hw_value;
+		n_core("b43_edcrs_set");
+		b43_phy_bw_clk_set(dev, B43_BCMA_IOCTL_PHY_BW_40MHZ);
+		flags = bcmn_aread32(dev->dev->bdev, BCMN_IOCTL);
+		flags |= B43_BCMA_IOCTL_PHY_RESET | dev->phy.bw_clkbits;
+		bcmn_awrite32(dev->dev->bdev, BCMN_IOCTL, flags);
+		b43_phy_take_out_of_reset(dev);
+		b43_phy_init(dev);
+		b43_switch_channel(dev, dev->phy.channel);
+		dev->phy.ops->channel_calibrate(dev, false);
 	} else if (!strcmp(name, "noise")) {
 		/*
 		 * A link quality round of the core
