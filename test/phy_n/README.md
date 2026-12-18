@@ -138,9 +138,30 @@ hardware. Three keys are not b43's in the harness:
   back for its "recover state" step, and gets wl's read there, so the
   mirror ends at 0.
 
+## A channel switch on another board
+
+Flow `switch` runs only the PHY's `switch_channel`, as mac80211's config
+does on a PHY already up. On the HP BCM43228's mmiotrace (N-PHY rev 16,
+radio 2057 rev 9; `N_CHIP=43228 N_PHYREV=16 N_RADIOREV=9`, the nvram that
+`../sprom/decode_r8` makes of its SROM), against wl's scan step from
+channel 36 to 40, from wl's write of the channel to SHM 0x00a0 to the next
+one, on 2026-12-19:
+
+| window | PHY+radio |
+|---|---|
+| 5 GHz, 36 to 40 | 82/741 = 11.07% `[block>=8 tol=2]` |
+
+b43's operations start as wl's, in its order; the 20 with another value
+are the band init's tail, which b43 writes on every switch and wl at band
+inits only. The 606 operations wl has more are its TX power control on the
+new channel, which b43 runs from `channel_calibrate` and the power check,
+outside this flow.
+
 ## Environment
 
-`N_NVRAM` (the board's nvram file), `N_CHANNEL` (1-14, default 6),
+`N_NVRAM` (the board's nvram file), `N_CHANNEL` (default 6; above 14 a
+5 GHz channel), `N_CHIP`, `N_PHYREV`, `N_RADIOREV` (default the BCM43217's
+43217, 17 and 14),
 `N_PERICAL`, `N_MAXPWR` (the channel's regulatory limit, 30 dBm), `N_HWPCTL`
 (the hwpctl module parameter), `N_NOISE_TURNS` (flow `noise`), `N_CALSTAT=1`
 (above), `N_DEBUG=1` (each

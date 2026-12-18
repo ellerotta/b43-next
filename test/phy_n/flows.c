@@ -2,7 +2,8 @@
 /*
  * Driver side of the N-PHY harness, built against the kernel headers like
  * the driver. It compiles phy_n.c into this file to reach its static
- * functions, puts a BCM43217 (N-PHY rev 17, radio 2057 rev 14) on a bus
+ * functions, puts a BCM43217 (N-PHY rev 17, radio 2057 rev 14) by default
+ * (N_CHIP, N_PHYREV, N_RADIOREV for another) on a bus
  * whose accesses go to trace.cpp, and runs one flow. Nothing of b43 is
  * modified.
  */
@@ -54,7 +55,7 @@ static void agent_write32(struct bcmn_device *c, u16 offset, u32 value)
 	n_wrap_write32(offset, value);
 }
 
-/* The SROM rev 8 values b43's N-PHY reads, from the board's nvram */
+/* The SROM rev 8 values b43's N-PHY reads, from the board's nvram, both bands */
 static void fill_sprom(void)
 {
 	long bf = n_nvram("boardflags", 0), bf2 = n_nvram("boardflags2", 0);
@@ -73,15 +74,30 @@ static void fill_sprom(void)
 	sprom.fem.ghz2.tr_iso = n_nvram("triso2g", 0);
 	sprom.fem.ghz2.antswlut = n_nvram("antswctl2g", 0);
 	sprom.elna2g = n_nvram("elna2g", 0);
+	sprom.fem.ghz5.tssipos = n_nvram("tssipos5g", 0);
+	sprom.fem.ghz5.extpa_gain = n_nvram("extpagain5g", 0);
+	sprom.fem.ghz5.pdet_range = n_nvram("pdetrange5g", 0);
+	sprom.fem.ghz5.tr_iso = n_nvram("triso5g", 0);
+	sprom.fem.ghz5.antswlut = n_nvram("antswctl5g", 0);
+	sprom.elna5g = n_nvram("elna5g", 0);
 	sprom.antenna_gain.a0 = n_nvram("ag0", 0);
 	sprom.antenna_gain.a1 = n_nvram("ag1", 0);
 	sprom.cck2gpo = n_nvram("cck2gpo", 0);
 	sprom.ofdm2gpo = n_nvram("ofdm2gpo", 0);
+	sprom.ofdm5glpo = n_nvram("ofdm5glpo", 0);
+	sprom.ofdm5gpo = n_nvram("ofdm5gpo", 0);
+	sprom.ofdm5ghpo = n_nvram("ofdm5ghpo", 0);
 	for (k = 0; k < 8; k++) {
 		char v[16];
 
 		snprintf(v, sizeof(v), "mcs2gpo%d", k);
 		sprom.mcs2gpo[k] = n_nvram(v, 0);
+		snprintf(v, sizeof(v), "mcs5glpo%d", k);
+		sprom.mcs5glpo[k] = n_nvram(v, 0);
+		snprintf(v, sizeof(v), "mcs5gpo%d", k);
+		sprom.mcs5gpo[k] = n_nvram(v, 0);
+		snprintf(v, sizeof(v), "mcs5ghpo%d", k);
+		sprom.mcs5ghpo[k] = n_nvram(v, 0);
 	}
 	for (c = 0; c < 2; c++) {
 		char v[16];
@@ -94,6 +110,22 @@ static void fill_sprom(void)
 		sprom.core_pwr_info[c].maxpwr_2g = n_nvram(v, 0);
 		snprintf(v, sizeof(v), "itt2ga%d", c);
 		sprom.core_pwr_info[c].itssi_2g = n_nvram(v, 0);
+		for (k = 0; k < 3; k++) {
+			snprintf(v, sizeof(v), "pa5glw%da%d", k, c);
+			sprom.core_pwr_info[c].pa_5gl[k] = (s16)n_nvram(v, 0);
+			snprintf(v, sizeof(v), "pa5gw%da%d", k, c);
+			sprom.core_pwr_info[c].pa_5g[k] = (s16)n_nvram(v, 0);
+			snprintf(v, sizeof(v), "pa5ghw%da%d", k, c);
+			sprom.core_pwr_info[c].pa_5gh[k] = (s16)n_nvram(v, 0);
+		}
+		snprintf(v, sizeof(v), "maxp5gla%d", c);
+		sprom.core_pwr_info[c].maxpwr_5gl = n_nvram(v, 0);
+		snprintf(v, sizeof(v), "maxp5ga%d", c);
+		sprom.core_pwr_info[c].maxpwr_5g = n_nvram(v, 0);
+		snprintf(v, sizeof(v), "maxp5gha%d", c);
+		sprom.core_pwr_info[c].maxpwr_5gh = n_nvram(v, 0);
+		snprintf(v, sizeof(v), "itt5ga%d", c);
+		sprom.core_pwr_info[c].itssi_5g = n_nvram(v, 0);
 	}
 }
 
@@ -148,10 +180,17 @@ void b43info(struct b43_wl *w, const char *fmt, ...)
 	n_report(line);
 }
 
+static void set_channel(int ch)
+{
+	chan.hw_value = ch;
+	chan.band = ch > 14 ? NL80211_BAND_5GHZ : NL80211_BAND_2GHZ;
+	chan.center_freq = chan.band == NL80211_BAND_5GHZ ?
+			   5000 + 5 * ch : 2407 + 5 * ch;
+}
+
 static struct b43_wldev *setup(void)
 {
-	chan.hw_value = n_env("N_CHANNEL", 6);
-	chan.center_freq = 2407 + 5 * chan.hw_value;
+	set_channel(n_env("N_CHANNEL", 6));
 	/* The regulatory limit: the US one at 2.4 GHz, 30 dBm, by default */
 	chan.max_power = n_env("N_MAXPWR", 30);
 	hw.conf.chandef.chan = &chan;
@@ -184,7 +223,7 @@ static struct b43_wldev *setup(void)
 	busdev.read32 = bus_read32;
 	busdev.write32 = bus_write32;
 	busdev.flush_writes = false;
-	busdev.chip_id = 43217;
+	busdev.chip_id = n_env("N_CHIP", 43217);
 	busdev.chip_rev = 0;
 	busdev.chip_pkg = 8;
 	busdev.core_rev = 30;
@@ -197,9 +236,9 @@ static struct b43_wldev *setup(void)
 	wldev.phy.ops = &b43_phyops_n;
 	wldev.phy.n = &phy_n;
 	wldev.phy.type = B43_PHYTYPE_N;
-	wldev.phy.rev = 17;
+	wldev.phy.rev = n_env("N_PHYREV", 17);
 	wldev.phy.radio_ver = 0x2057;
-	wldev.phy.radio_rev = 14;
+	wldev.phy.radio_rev = n_env("N_RADIOREV", 14);
 	wldev.phy.channel = chan.hw_value;
 	wldev.phy.chandef = &hw.conf.chandef;
 	/* b43's hwpctl module parameter, off by default; wl runs it on */
@@ -259,8 +298,7 @@ int n_run_flow(const char *name)
 		b43_phy_txpower_check(dev, B43_TXPWR_IGNORE_TIME |
 				      B43_TXPWR_IGNORE_TSSI);
 
-		chan.hw_value = n_env("N_CHANNEL2", chan.hw_value);
-		chan.center_freq = 2407 + 5 * chan.hw_value;
+		set_channel(n_env("N_CHANNEL2", chan.hw_value));
 		hw.conf.chandef.width = NL80211_CHAN_WIDTH_40;
 		hw.conf.chandef.center_freq1 = chan.center_freq +
 					       10 * n_env("N_SB", 1);
@@ -274,6 +312,9 @@ int n_run_flow(const char *name)
 		b43_phy_init(dev);
 		b43_switch_channel(dev, dev->phy.channel);
 		dev->phy.ops->channel_calibrate(dev, false);
+	} else if (!strcmp(name, "switch")) {
+		/* A channel switch on a PHY already up, as mac80211's config */
+		b43_nphy_op_switch_channel(dev, chan.hw_value);
 	} else if (!strcmp(name, "noise")) {
 		/*
 		 * A link quality round of the core

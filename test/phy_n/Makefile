@@ -43,13 +43,15 @@ DRIVER := $(filter-out phy_n.c,$(b43n-phy-n)) $(b43n-phy) $(b43n-calstat)
 
 OBJS := $(patsubst %.c,$(B)/%.o,$(DRIVER)) $(B)/cordic.o $(B)/int_sqrt.o \
 	$(B)/flows.o $(B)/trace.o
+# A struct the driver's headers change is laid out again in every object
+HDRS := $(wildcard $(REPO)/b43-next/*.h)
 
 all: n-trace
 
 $(B):
 	mkdir -p $(B)
 
-$(B)/%.o: $(REPO)/b43-next/%.c | $(B)
+$(B)/%.o: $(REPO)/b43-next/%.c $(HDRS) | $(B)
 	$(CC) -c $< -o $@ $(KFLAGS)
 
 # The kernel's CORDIC and int_sqrt, which the calibrations use
@@ -71,7 +73,7 @@ endif
 $(B)/fnflags: FORCE | $(B)
 	@echo '$(FNFLAGS)' | cmp -s - $@ || echo '$(FNFLAGS)' > $@
 
-$(B)/flows.o: flows.c n_trace.h $(REPO)/b43-next/phy_n.c $(B)/fnflags | $(B)
+$(B)/flows.o: flows.c n_trace.h $(REPO)/b43-next/phy_n.c $(HDRS) $(B)/fnflags | $(B)
 	$(CC) -c $< -o $@ $(KFLAGS) $(FNFLAGS) -I.
 
 $(B)/trace.o: trace.cpp n_trace.h | $(B)
