@@ -21,7 +21,7 @@ is refused at the probe as an unsupported PHY.
 |---|---|---|---|
 | G | SSB | rev 9 or lower, radio 2050 | b43's |
 | LP | SSB | rev 2 or lower, radio 2062 or 2063 | b43's, retraced against wl on the BCM4312, see [below](#the-lp-phy) |
-| N | SSB, BCMA | below rev 19, radio 2055, 2056, or 2057 rev 8, 9, 14 | b43's, retraced against wl on the BCM43217 |
+| N | SSB, BCMA | below rev 19, radio 2055, 2056, or 2057 rev 8, 9, 14 | b43's, retraced against wl on the BCM43217; the BCM43228's 5 GHz band from wl on an HP 103c:182c |
 | HT | BCMA | rev 1 or lower, radio 2059 | b43's, retraced against wl on the BCM4331 |
 | LCN | BCMA | rev 1 or lower, radio 2064 | b43's, retraced against wl on the BCM4313 ([`test/phy_lcn`](../test/phy_lcn/README.md)) |
 | LCN40 | BCMA | rev 3, radio 2065 rev 0: the BCM43142 | partial, see [below](#the-lcn40-phy) |

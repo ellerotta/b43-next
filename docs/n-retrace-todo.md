@@ -29,6 +29,79 @@ are from `cold-2g6-20`.
 - The radio registers: b43 reaches the radio through 0x3f6/0x3fa; wl, on
   core rev 30, through 0x3d8/0x3da (`B43_MMIO_RADIO24_*`).
 
+## The BCM43228 at 5 GHz
+
+N-PHY rev 16 with radio 2057 rev 9, internal PA: wl 6.30.223.248 (ucode
+832.122) on an HP card (subsystem 103c:182c, board type 0x182c) in an x86
+desktop, `bcm43228-rev0/hp-182c/traces/mmio-attach/attach.txt.gz` in
+b43-next-traces; operation numbers here are from its mmio2ops output. The
+capture has no marks, and it is not cold: wl read ucode 986.137's revision
+from SHM before its upload. It holds scans of channels 1-13, 36-64, 100-140
+and 149-165 at 20 MHz, and associations at 40 MHz on the centres 38, 46 and
+151.
+
+A band change, and a change of width, runs a band init (the 5 GHz one at
+#56925-#63299, the 2.4 GHz one at #91172-#98364, a 40 MHz one from
+#168428), and a channel change in the same band runs only the channel
+switch (#63300-#64299 is 36 to 40). The `switch` flow of the harness matches
+the start of every switch of the capture (radio table, BW registers, BPHY
+reset, classifier, iPA bias); the `full` flow against the three band inits
+leaves the differences below, by the last value written (the harness serves the window's reads, and the full init's RCAL
+and RCCAL polls run past it).
+
+Captures needed: a cold one per band, marked as the hitchhiker's guide
+says, with 40 MHz on other centres (54, 62, 102-142, 159).
+
+*Changed, to confirm* on the board:
+
+- The radio 2057 rev 9 table has every channel of the scans and the three
+  40 MHz centres; b43 offers those channels and pairs only
+  (`b43_restrict_5ghz()`), and HT on 5 GHz as on 2.4.
+- At 40 MHz, `PAD_BIAS_FILTER_BWS` 0x4c on both cores (0x3c at 20).
+- The iPA's bias on every 5 GHz tune, in wl's order: below channel 100
+  both cores' `IPA5G_IMAIN` then both `IPA5G_CASCONV` at 0x14, from 100 on
+  core by core at 0x12.
+- Spur avoidance on channel 128 at 20 MHz and on the centre 151 at 40, off
+  everywhere else wl tuned; the PLL is programmed only when the mode
+  changes, as wl does.
+- The band init's tail at 5 GHz, as `b43_nphy_channel_setup_2057_rev9()`:
+  0x09f, `NONPAYDECODETIMEOUTLEN`, `TISRC_TLEN` at 40 MHz, `TIMEOUTEN`,
+  0x30b, the XTAL sizes (radio 0x00e, 0x00f, 0x030, 0x0ce, on both bands),
+  0x323 and the noise variances (the second set at 5 GHz, at both widths);
+  table 16 at 0x33/0x35.
+- The gain control at 5 GHz (`b43_nphy_gain_ctl_workarounds_2057_rev9_5g()`),
+  the auxiliary ADC's VMID and gain at 5 GHz, the 5 GHz TX gain table (the
+  harness lacked the SROM's 5 GHz values) and the RF power offsets at 5 GHz.
+
+Open:
+
+- The per-rate power table (tables 26/27 at 0x040-0x093): wl's values change
+  with the channel and its locale's limits, which the capture does not
+  give.
+- After the band inits these still differ: the TX power control (0x1e7,
+  0x1e9/0x1ea, 0x222, 0x297/0x298, 0x29b/0x29c, table 7 at 0x163-0x169),
+  the RSSI calibration's results (0x1a4-0x1b7, radio 0x0b4/0x139), 0x0e7
+  and 0x0ec, 0x274/0x277 (wl 0xa580, b43 none), 0x2ff, 0x342/0x343 and table
+  9 at 0x010-0x038; at 40 MHz also 0x08f, 0x091/0x092, 0x0a5, radio
+  0x17a/0x17b and 0x19a/0x19b, and table 17 (zero in wl, b43's calibration
+  tone); at 2.4 GHz 0x340/0x341, 0x343 and table 7 at 0x090.
+- wl writes table 30 at 0x002 (0x44444444) on every switch; b43 does not.
+- At a spur channel wl sets `BBCFG_RSTRX` twice; b43 once.
+- wl 6.30.223.248 differs from the BCM43227's wl that b43's 2.4 GHz code
+  follows: it writes the band init's tail at band inits only (b43 on every
+  switch), never 0x324, on every 2.4 GHz switch table 16 at 0x12-0x15 and
+  0x32-0x35 by read-modify-write (0x020c0257 and 0x020c0277 at 0x32 and
+  0x34 after the band init, 0x020c020c in b43), and the strength filters in
+  another order.
+- On b43-tools' virtual chip (Revèrbd's `hp-182c` board) b43-next probes the
+  chip, reads its SROM and starts hostapd on channel 36 at 40 MHz. The MAC
+  suspends its ucode left unanswered waited on the N-PHY's RX I/Q estimate,
+  which the chip models now. A station (`boardd.py --station`, MCS 7 at
+  40 MHz) authenticates, associates and uploads 20 A-MPDUs, 324 frames,
+  when the chip's FRAMELEN counts every byte (`--framelen-short 0`); with
+  b43-tools' default for corerev 30, 2 bytes never counted, hostapd drops
+  its authentication ("too short payload").
+
 ## wl's calibration at `up`, as measured
 
 The same steps as brcmsmac's `wlc_phy_cal_perical_nphy_run()` (open source,
