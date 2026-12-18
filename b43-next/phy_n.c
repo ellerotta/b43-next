@@ -2744,6 +2744,51 @@ static void b43_nphy_gain_ctl_workarounds_2057_rev9_2g(struct b43_wldev *dev)
 	b43_phy_write(dev, B43_NPHY_CRSHIGHPOWTHRESHOLD1L, 0xcf80);
 }
 
+/*
+ * Radio 2057 rev 9 at 5 GHz: what wl 6.30.223.248 writes on the HP BCM43228
+ * at each band init, at 20 and at 40 MHz.
+ */
+static void b43_nphy_gain_ctl_workarounds_2057_rev9_5g(struct b43_wldev *dev)
+{
+	static const s8 gain_db[] = { -9, -6, -3, 0, 3, 3, 3, 3, 3, 3 };
+	static const u8 gain_bits[] = { 0, 1, 2, 3, 4, 4, 4, 4, 4, 4 };
+	static const u16 rfseq_init[] = { 0x643f, 0x643f };
+	bool is40 = b43_is_40mhz(dev);
+	u16 crsminpwr = is40 ? 0x53 : 0x50;
+	u16 medgain_a = is40 ? 0x006a : 0x0062;
+	u16 medgain_b = is40 ? 0x0004 : 0x0034;
+
+	b43_phy_set(dev, B43_NPHY_C1_CGAINI, B43_NPHY_C1_CGAINI_CL2DETECT);
+	b43_phy_set(dev, B43_NPHY_C2_CGAINI, B43_NPHY_C2_CGAINI_CL2DETECT);
+	b43_phy_maskset(dev, B43_NPHY_CRSMINPOWER0, 0xff00, crsminpwr);
+	b43_phy_maskset(dev, B43_NPHY_CRSMINPOWERU0, 0xff00, crsminpwr);
+	b43_phy_maskset(dev, B43_NPHY_CRSMINPOWERL0, 0xff00, crsminpwr);
+
+	b43_ntab_write_bulk(dev, B43_NTAB8(0, 0x20), 10, gain_db);
+	b43_ntab_write_bulk(dev, B43_NTAB8(1, 0x20), 10, gain_db);
+	b43_ntab_write_bulk(dev, B43_NTAB8(2, 0x20), 10, gain_bits);
+	b43_ntab_write_bulk(dev, B43_NTAB8(3, 0x20), 10, gain_bits);
+	b43_phy_write(dev, B43_NPHY_REV3_C1_INITGAIN_A, 0x007e);
+	b43_phy_write(dev, B43_NPHY_REV3_C1_INITGAIN_B, 0x0644);
+	b43_phy_write(dev, B43_NPHY_REV3_C2_INITGAIN_A, 0x007e);
+	b43_phy_write(dev, B43_NPHY_REV3_C2_INITGAIN_B, 0x0644);
+	b43_ntab_write_bulk(dev, B43_NTAB16(7, 0x106), 2, rfseq_init);
+	b43_nphy_force_rf_sequence(dev, B43_RFSEQ_RESET2RX);
+
+	b43_phy_write(dev, B43_NPHY_REV3_C1_CLIP_LOGAIN_A, 0x0070);
+	b43_phy_write(dev, B43_NPHY_REV3_C2_CLIP_LOGAIN_A, 0x0070);
+	b43_phy_write(dev, B43_NPHY_REV3_C1_CLIP_LOGAIN_B, 0x0018);
+	b43_phy_write(dev, B43_NPHY_REV3_C2_CLIP_LOGAIN_B, 0x0018);
+	b43_phy_write(dev, B43_NPHY_TRLOSS, 0x1902);
+	b43_phy_write(dev, B43_NPHY_REV3_C1_CLIP_MEDGAIN_A, medgain_a);
+	b43_phy_write(dev, B43_NPHY_REV3_C2_CLIP_MEDGAIN_A, medgain_a);
+	b43_phy_write(dev, B43_NPHY_REV3_C1_CLIP_MEDGAIN_B, medgain_b);
+	b43_phy_write(dev, B43_NPHY_REV3_C2_CLIP_MEDGAIN_B, medgain_b);
+
+	b43_phy_set(dev, B43_NPHY_RXCTL, 0x2000);
+	b43_phy_mask(dev, B43_NPHY_RXCTL, ~0x2000);
+}
+
 static void b43_nphy_gain_ctl_workarounds_rev7(struct b43_wldev *dev)
 {
 	/* TODO: the other radio revisions and bands */
@@ -2752,6 +2797,8 @@ static void b43_nphy_gain_ctl_workarounds_rev7(struct b43_wldev *dev)
 		b43_nphy_gain_ctl_workarounds_2057_rev14_2g(dev);
 	else if (b43_nphy_2057_rev9_2g(dev))
 		b43_nphy_gain_ctl_workarounds_2057_rev9_2g(dev);
+	else if (dev->phy.radio_rev == 9)
+		b43_nphy_gain_ctl_workarounds_2057_rev9_5g(dev);
 }
 
 static void b43_nphy_gain_ctl_workarounds_rev3(struct b43_wldev *dev)
@@ -3432,15 +3479,21 @@ static void b43_nphy_workarounds_rev7plus(struct b43_wldev *dev)
 	 * Auxiliary ADC VMID and gain. Without entry 3, STBC frames at 40 MHz
 	 * are received worse than others.
 	 */
-	if (b43_nphy_2057_rev9_2g(dev)) {
-		static const u16 vmid0[] = { 0x86, 0xb4, 0xb4, 0x88 };
-		static const u16 vmid1[] = { 0x90, 0xb4, 0xb4, 0x8c };
-		static const u16 gain[] = { 2, 2, 2, 0 };
+	if (phy->radio_rev == 9) {
+		/* The last entries: 2.4 GHz, then 5 GHz (the HP BCM43228) */
+		static const u16 vmid0[2][4] = {
+			{ 0x86, 0xb4, 0xb4, 0x88 }, { 0x86, 0xb4, 0xb4, 0x64 },
+		};
+		static const u16 vmid1[2][4] = {
+			{ 0x90, 0xb4, 0xb4, 0x8c }, { 0x90, 0xb4, 0xb4, 0x74 },
+		};
+		static const u16 gain[2][4] = { { 2, 2, 2, 0 }, { 2, 2, 2, 4 } };
+		int a = b43_current_band(dev->wl) == NL80211_BAND_5GHZ;
 
-		b43_ntab_write_bulk(dev, B43_NTAB16(8, 0x08), 4, vmid0);
-		b43_ntab_write_bulk(dev, B43_NTAB16(8, 0x18), 4, vmid1);
-		b43_ntab_write_bulk(dev, B43_NTAB16(8, 0x0C), 4, gain);
-		b43_ntab_write_bulk(dev, B43_NTAB16(8, 0x1C), 4, gain);
+		b43_ntab_write_bulk(dev, B43_NTAB16(8, 0x08), 4, vmid0[a]);
+		b43_ntab_write_bulk(dev, B43_NTAB16(8, 0x18), 4, vmid1[a]);
+		b43_ntab_write_bulk(dev, B43_NTAB16(8, 0x0C), 4, gain[a]);
+		b43_ntab_write_bulk(dev, B43_NTAB16(8, 0x1C), 4, gain[a]);
 	}
 	/* TODO
 	b43_ntab_write_bulk(dev, B43_NTAB16(8, 0x08), 4,
@@ -4619,7 +4672,7 @@ static void b43_nphy_tx_gain_table_upload(struct b43_wldev *dev)
 		if (!rf_pwr_offset_table)
 			return;
 		/* TODO: Enable this once we have gains configured */
-		if (!b43_nphy_2057_rev9_2g(dev))
+		if (phy->radio_rev != 9)
 			return;
 	}
 
@@ -8793,9 +8846,9 @@ static void b43_nphy_pmu_spur_avoid(struct b43_wldev *dev, bool avoid)
 }
 
 /* Radio 2057 rev 9 settings for every 2.4 GHz channel set */
-static void b43_nphy_channel_setup_2057_rev9_2g(struct b43_wldev *dev, int ch)
+static void b43_nphy_channel_setup_2057_rev9(struct b43_wldev *dev, int ch)
 {
-	/* Noise variances */
+	/* Noise variances: the second set at 40 MHz, and at 5 GHz at 20 too */
 	static const u32 nvar20[] = {
 		0x14, 0x14, 0x14, 0x14, 0x15, 0x0d, 0x05, 0x05,
 		0x14, 0x14, 0x10, 0x10, 0x05, 0x05, 0x05, 0x05,
@@ -8812,28 +8865,45 @@ static void b43_nphy_channel_setup_2057_rev9_2g(struct b43_wldev *dev, int ch)
 		{ 0xe5, 0x68, 0xe5, 0xfebe, 0x19e,
 		  0x73, 0xb2, 0x73, 0xfdfe, 0xcc },
 	};
+	bool g = b43_current_band(dev->wl) == NL80211_BAND_2GHZ;
 	bool ch13 = ch == 13;
 	bool is40 = b43_is_40mhz(dev);
 	int i;
 
-	for (i = 0; i < ARRAY_SIZE(strnfilt[0]); i++)
-		b43_phy_write(dev, B43_NPHY_RXSTRNFILT40NUM00 + i,
-			      strnfilt[ch13][i]);
-	b43_phy_write(dev, B43_NPHY_CRSACIDETECTTHRESHL, ch13 ? 0x55 : 0x3c);
-	b43_phy_write(dev, B43_NPHY_CRSACIDETECTTHRESHU, ch13 ? 0x55 : 0x3c);
-	b43_ntab_write(dev, B43_NTAB32(16, 0x33), ch13 ? 0x18d : 0x14d);
-	b43_ntab_write(dev, B43_NTAB32(16, 0x35), ch13 ? 0x18d : 0x14d);
+	if (g) {
+		for (i = 0; i < ARRAY_SIZE(strnfilt[0]); i++)
+			b43_phy_write(dev, B43_NPHY_RXSTRNFILT40NUM00 + i,
+				      strnfilt[ch13][i]);
+		b43_phy_write(dev, B43_NPHY_CRSACIDETECTTHRESHL,
+			      ch13 ? 0x55 : 0x3c);
+		b43_phy_write(dev, B43_NPHY_CRSACIDETECTTHRESHU,
+			      ch13 ? 0x55 : 0x3c);
+		b43_ntab_write(dev, B43_NTAB32(16, 0x33), ch13 ? 0x18d : 0x14d);
+		b43_ntab_write(dev, B43_NTAB32(16, 0x35), ch13 ? 0x18d : 0x14d);
+	} else {
+		b43_ntab_write(dev, B43_NTAB32(16, 0x33), is40 ? 0x14d : 0x18d);
+		b43_ntab_write(dev, B43_NTAB32(16, 0x35), is40 ? 0x14d : 0x18d);
+	}
 
-	/* At 20 MHz, TISRC_TLEN keeps its reset value. */
 	b43_phy_write(dev, B43_PHY_N(0x09f), 1);
 	b43_phy_write(dev, B43_NPHY_NONPAYDECODETIMEOUTLEN, is40 ? 2 : 1);
-	b43_phy_write(dev, B43_NPHY_TISRC_TLEN, is40 ? 0x41a : 0x1e0);
-	b43_phy_write(dev, B43_NPHY_TIMEOUTEN, 4);
-	b43_phy_write(dev, B43_PHY_N(0x30b), 0x41a);
-	b43_phy_maskset(dev, B43_PHY_N(0x323), ~0xff, is40 ? 0x39 : 0x40);
+	if (g || is40) {
+		/* At 2.4 GHz and 20 MHz, TISRC_TLEN keeps its reset value. */
+		b43_phy_write(dev, B43_NPHY_TISRC_TLEN, is40 ? 0x41a : 0x1e0);
+		b43_phy_write(dev, B43_NPHY_TIMEOUTEN, 4);
+		b43_phy_write(dev, B43_PHY_N(0x30b), 0x41a);
+	} else {
+		b43_phy_write(dev, B43_PHY_N(0x30b), 0x41a);
+		b43_phy_write(dev, B43_NPHY_TIMEOUTEN, 4);
+	}
+	b43_radio_write(dev, R2057_XTAL_ICORE_SIZE, 0x23);
+	b43_radio_write(dev, R2057_XTAL_BUF_SIZE, 0x23);
+	b43_radio_write(dev, R2057_VCO_ALCREF_BBPLLXTAL_SIZE, 0x23);
+	b43_radio_write(dev, R2057_XTAL_CONFIG2, 0x3e);
+	b43_phy_maskset(dev, B43_PHY_N(0x323), ~0xff, g && is40 ? 0x39 : 0x40);
 
 	b43_ntab_write_bulk(dev, B43_NTAB32(16, 0x100), ARRAY_SIZE(nvar20),
-			    is40 ? nvar40 : nvar20);
+			    g && !is40 ? nvar20 : nvar40);
 }
 
 /* https://bcm-v4.sipsolutions.net/802.11/PHY/N/ChanspecSetup */
@@ -8980,8 +9050,8 @@ static void b43_nphy_channel_setup(struct b43_wldev *dev,
 		b43_phy_maskset(dev, 0x324, ~0x100,
 				b43_is_40mhz(dev) ? 0x100 : 0);
 
-	if (b43_nphy_2057_rev9_2g(dev))
-		b43_nphy_channel_setup_2057_rev9_2g(dev, ch);
+	if (phy->rev >= 7 && phy->radio_rev == 9)
+		b43_nphy_channel_setup_2057_rev9(dev, ch);
 
 	if (phy->rev >= 3)
 		b43_nphy_spur_workaround(dev);
