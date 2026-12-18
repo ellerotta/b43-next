@@ -815,19 +815,15 @@ static void b43_radio_2057_setup(struct b43_wldev *dev,
 		b43_radio_write(dev, R2057_LOGEN_PTAT_RESETS, 0x20);
 		b43_radio_write(dev, R2057_VCOBUF_IDACS, 0x18);
 		if (b43_current_band(dev->wl) == NL80211_BAND_5GHZ) {
+			/* The PAD's filter is wider at 40 MHz (HP BCM43228) */
+			u16 pad_bws = b43_is_40mhz(dev) ? 0x4c : 0x3c;
+
 			b43_radio_write(dev, R2057_LOGEN_PTAT_RESETS, 0x38);
 			b43_radio_write(dev, R2057_VCOBUF_IDACS, 0x0f);
-
-			if (b43_is_40mhz(dev)) {
-				/* TODO */
-			} else {
-				b43_radio_write(dev,
-						R2057_PAD_BIAS_FILTER_BWS_CORE0,
-						0x3c);
-				b43_radio_write(dev,
-						R2057_PAD_BIAS_FILTER_BWS_CORE1,
-						0x3c);
-			}
+			b43_radio_write(dev, R2057_PAD_BIAS_FILTER_BWS_CORE0,
+					pad_bws);
+			b43_radio_write(dev, R2057_PAD_BIAS_FILTER_BWS_CORE1,
+					pad_bws);
 		}
 		break;
 	case 14: /* 2 GHz only */
@@ -8767,9 +8763,19 @@ static void b43_chantab_phy_upload(struct b43_wldev *dev,
 	b43_phy_write(dev, B43_NPHY_BW6, e->phy_bw6);
 }
 
-/* https://bcm-v4.sipsolutions.net/802.11/PmuSpurAvoid */
+/*
+ * https://bcm-v4.sipsolutions.net/802.11/PmuSpurAvoid
+ * wl (6.30 on the BCM43228) programs the PLL only when the mode changes.
+ */
 static void b43_nphy_pmu_spur_avoid(struct b43_wldev *dev, bool avoid)
 {
+	struct b43_phy_n *nphy = dev->phy.n;
+
+	if (nphy->pll_spuravoid_set && nphy->pll_spuravoid == avoid)
+		return;
+	nphy->pll_spuravoid_set = true;
+	nphy->pll_spuravoid = avoid;
+
 	switch (dev->dev->bus_type) {
 #ifdef CONFIG_B43_NEXT_BCMA
 	case B43_BUS_BCMA:
@@ -8893,7 +8899,15 @@ static void b43_nphy_channel_setup(struct b43_wldev *dev,
 		} else if (phy->rev >= 17) {
 			/* TODO: Off for channels 1-11, but check 12-14! */
 		} else if (phy->rev >= 16) {
-			/* TODO: Off for 2 GHz, but check 5 GHz! */
+			/*
+			 * wl on the HP BCM43228: off on channels 1-13 and on
+			 * every 5 GHz channel at 20 MHz but 128, off on the 40
+			 * MHz centres 38 and 46, on at 151.
+			 */
+			u16 freq = dev->phy.chandef->center_freq1;
+
+			spuravoid = b43_is_40mhz(dev) ? freq == 5755 :
+							freq == 5640;
 		} else if (phy->rev >= 7) {
 			if (!b43_is_40mhz(dev)) { /* 20MHz */
 				if (ch == 13 || ch == 14 || ch == 153)
@@ -8939,6 +8953,26 @@ static void b43_nphy_channel_setup(struct b43_wldev *dev,
 	if (b43_nphy_2057_rev14_epa(dev)) {
 		b43_phy_write(dev, B43_NPHY_STRA_2U, 0x1591);
 		b43_phy_write(dev, B43_NPHY_STRA_2L, 0x1591);
+	}
+
+	/*
+	 * The iPA's bias at 5 GHz (wl on the HP BCM43228, at 20 and 40 MHz):
+	 * below channel 100 both cores' IMAIN, then both cores' CASCONV; from
+	 * 100 on, lower, core by core.
+	 */
+	if (phy->rev >= 7 && phy->radio_rev == 9 &&
+	    new_channel->band == NL80211_BAND_5GHZ) {
+		if (new_channel->center_freq < 5500) {
+			b43_radio_write(dev, R2057_IPA5G_IMAIN_CORE0, 0x14);
+			b43_radio_write(dev, R2057_IPA5G_IMAIN_CORE1, 0x14);
+			b43_radio_write(dev, R2057_IPA5G_CASCONV_CORE0, 0x14);
+			b43_radio_write(dev, R2057_IPA5G_CASCONV_CORE1, 0x14);
+		} else {
+			b43_radio_write(dev, R2057_IPA5G_IMAIN_CORE0, 0x12);
+			b43_radio_write(dev, R2057_IPA5G_CASCONV_CORE0, 0x12);
+			b43_radio_write(dev, R2057_IPA5G_IMAIN_CORE1, 0x12);
+			b43_radio_write(dev, R2057_IPA5G_CASCONV_CORE1, 0x12);
+		}
 	}
 
 	/* Set at 40 MHz only; it helps to receive weak signals. */

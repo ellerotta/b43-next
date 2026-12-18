@@ -1000,6 +1000,9 @@ struct b43_phy_n {
 	u16 clip_state[2];
 
 	enum b43_nphy_spur_avoid spur_avoid;
+	/* The PLL's spur avoidance as last set, once pll_spuravoid_set */
+	bool pll_spuravoid_set;
+	bool pll_spuravoid;
 	bool aband_spurwar_en;
 	bool gband_spurwar_en;
 
