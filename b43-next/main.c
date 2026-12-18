@@ -54,6 +54,7 @@
 #include "beacon.h"
 #include "lo.h"
 #include "sdio.h"
+#include "radio_2057.h"
 #include "radio_2059.h"
 #include <linux/mmc/sdio_func.h>
 #ifdef CONFIG_B43_NEXT_PHY_AX
@@ -327,12 +328,20 @@ static struct ieee80211_channel b43_5ghz_nphy_chantable[] = {
 	CHAN5G(182, 0),
 };
 
-static struct ieee80211_channel b43_5ghz_nphy_chantable_limited[] = {
+/* Radio 2057 rev 9's: the channels radio_2057.c has tuning values for. */
+static struct ieee80211_channel b43_5ghz_nphy_chantable_r2057_rev9[] = {
 	CHAN5G(36, 0),		CHAN5G(40, 0),
 	CHAN5G(44, 0),		CHAN5G(48, 0),
-	CHAN5G(149, 0),		CHAN5G(153, 0),
-	CHAN5G(157, 0),		CHAN5G(161, 0),
-	CHAN5G(165, 0),
+	CHAN5G(52, 0),		CHAN5G(56, 0),
+	CHAN5G(60, 0),		CHAN5G(64, 0),
+	CHAN5G(100, 0),		CHAN5G(104, 0),
+	CHAN5G(108, 0),		CHAN5G(112, 0),
+	CHAN5G(116, 0),		CHAN5G(120, 0),
+	CHAN5G(124, 0),		CHAN5G(128, 0),
+	CHAN5G(132, 0),		CHAN5G(136, 0),
+	CHAN5G(140, 0),		CHAN5G(149, 0),
+	CHAN5G(153, 0),		CHAN5G(157, 0),
+	CHAN5G(161, 0),		CHAN5G(165, 0),
 };
 
 static struct ieee80211_channel b43_5ghz_aphy_chantable[] = {
@@ -400,10 +409,10 @@ static struct ieee80211_supported_band b43_band_5GHz_nphy = {
 	.n_bitrates	= b43_a_ratetable_size,
 };
 
-static struct ieee80211_supported_band b43_band_5GHz_nphy_limited = {
+static struct ieee80211_supported_band b43_band_5GHz_nphy_r2057_rev9 = {
 	.band		= NL80211_BAND_5GHZ,
-	.channels	= b43_5ghz_nphy_chantable_limited,
-	.n_channels	= ARRAY_SIZE(b43_5ghz_nphy_chantable_limited),
+	.channels	= b43_5ghz_nphy_chantable_r2057_rev9,
+	.n_channels	= ARRAY_SIZE(b43_5ghz_nphy_chantable_r2057_rev9),
 	.bitrates	= b43_a_ratetable,
 	.n_bitrates	= b43_a_ratetable_size,
 };
@@ -8128,15 +8137,13 @@ static int b43_setup_bands(struct b43_wldev *dev,
 	struct ieee80211_hw *hw = dev->wl->hw;
 	struct b43_phy *phy = &dev->phy;
 	struct ieee80211_supported_band *band_2g = &b43_band_2GHz;
-	bool limited_5g;
+	bool r2057_rev9 = phy->radio_ver == 0x2057 && phy->radio_rev == 9;
 
 	/* We don't support all 2 GHz channels on some devices */
-	if (phy->radio_ver == 0x2057 && phy->radio_rev == 9)
+	if (r2057_rev9)
 		band_2g = &b43_band_2ghz_no_ch14;
 	else if (phy->radio_ver == 0x2057 && phy->radio_rev == 14)
 		band_2g = &b43_band_2ghz_limited;
-	limited_5g = phy->radio_ver == 0x2057 &&
-		     phy->radio_rev == 9;
 
 	b43_setup_chains(dev);
 
@@ -8209,8 +8216,8 @@ static int b43_setup_bands(struct b43_wldev *dev,
 	} else
 	if (dev->phy.type == B43_PHYTYPE_N) {
 		if (have_5ghz_phy)
-			hw->wiphy->bands[NL80211_BAND_5GHZ] = limited_5g ?
-				&b43_band_5GHz_nphy_limited :
+			hw->wiphy->bands[NL80211_BAND_5GHZ] = r2057_rev9 ?
+				&b43_band_5GHz_nphy_r2057_rev9 :
 				&b43_band_5GHz_nphy;
 	} else if (dev->phy.type == B43_PHYTYPE_HT) {
 		if (have_5ghz_phy)
@@ -8284,8 +8291,12 @@ static int b43_setup_bands(struct b43_wldev *dev,
 			band->ht_cap = ht_cap;
 			hw->wiphy->bands[NL80211_BAND_2GHZ] = band;
 		}
-		/* The HT-PHY's 5 GHz band, the same as its 2.4 GHz one */
-		if (dev->phy.type == B43_PHYTYPE_HT && have_5ghz_phy) {
+		/*
+		 * The 5 GHz band of the HT-PHY and of the N-PHY's HT cores,
+		 * the same as their 2.4 GHz one
+		 */
+		if ((dev->phy.type == B43_PHYTYPE_HT || dev->phy.nphy_ht) &&
+		    have_5ghz_phy) {
 			struct ieee80211_supported_band *band =
 				&dev->wl->band_5ghz_ht;
 
@@ -8630,40 +8641,62 @@ static void b43_wireless_exit(struct b43_bus_dev *dev, struct b43_wl *wl)
 #endif
 
 /*
- * The radio 2059 tunes only the channels and 40 MHz centres of its table
- * (b43_phy_ht_get_channeltab_e_r2059()). cfg80211 allows 40 MHz on any two
- * adjacent channels, such as 40 and 44 (centre 5210 MHz), and sets the HT40
- * flags again on each regulatory change, before it calls the notifier: keep
- * the HT-PHY's 5 GHz channels to the table's pairs here.
+ * The radio 2059 of the HT-PHY and the radio 2057 rev 9 of the N-PHY tune
+ * only the channels and 40 MHz centres of their tables
+ * (b43_phy_ht_get_channeltab_e_r2059(), r2057_get_chantabent_rev7()).
  */
-static void b43_htphy_restrict_5ghz(struct b43_wl *wl)
+static bool b43_radio_tunes(struct b43_wldev *dev, u16 freq)
 {
+	switch (dev->phy.type) {
 #ifdef CONFIG_B43_NEXT_PHY_HT
+	case B43_PHYTYPE_HT:
+		return b43_phy_ht_get_channeltab_e_r2059(dev, freq);
+#endif
+#ifdef CONFIG_B43_NEXT_PHY_N
+	case B43_PHYTYPE_N: {
+		const struct b43_nphy_chantabent_rev7 *e;
+		const struct b43_nphy_chantabent_rev7_2g *e_2g;
+
+		r2057_get_chantabent_rev7(dev, freq, &e, &e_2g);
+		return e || e_2g;
+	}
+#endif
+	}
+	return true;
+}
+
+/*
+ * cfg80211 allows 40 MHz on any two adjacent channels, such as 40 and 44
+ * (centre 5210 MHz), and sets the HT40 flags again on each regulatory
+ * change, before it calls the notifier: keep the 5 GHz channels of the
+ * radios above to their tables' channels and pairs here.
+ */
+static void b43_restrict_5ghz(struct b43_wl *wl)
+{
 	struct ieee80211_supported_band *band =
 		wl->hw->wiphy->bands[NL80211_BAND_5GHZ];
 	struct b43_wldev *dev = wl->current_dev;
 	struct ieee80211_channel *c;
 	unsigned int i;
 
-	if (!dev || !band || band->channels != b43_5ghz_htphy_chantable)
+	if (!dev || !band ||
+	    (band->channels != b43_5ghz_htphy_chantable &&
+	     band->channels != b43_5ghz_nphy_chantable_r2057_rev9))
 		return;
 	for (i = 0; i < band->n_channels; i++) {
 		c = &band->channels[i];
-		if (!b43_phy_ht_get_channeltab_e_r2059(dev, c->center_freq))
+		if (!b43_radio_tunes(dev, c->center_freq))
 			c->flags |= IEEE80211_CHAN_DISABLED;
-		if (!b43_phy_ht_get_channeltab_e_r2059(dev,
-						       c->center_freq + 10))
+		if (!b43_radio_tunes(dev, c->center_freq + 10))
 			c->flags |= IEEE80211_CHAN_NO_HT40PLUS;
-		if (!b43_phy_ht_get_channeltab_e_r2059(dev,
-						       c->center_freq - 10))
+		if (!b43_radio_tunes(dev, c->center_freq - 10))
 			c->flags |= IEEE80211_CHAN_NO_HT40MINUS;
 	}
-#endif
 }
 
 /*
  * cfg80211 calls this when the wiphy registers and on every change of the
- * regulatory domain: the HT-PHY's 40 MHz pairs are restricted again, and
+ * regulatory domain: the 5 GHz 40 MHz pairs are restricted again, and
  * the radar types to match follow its DFS region.
  */
 static void b43_reg_notifier(struct wiphy *wiphy,
@@ -8672,7 +8705,7 @@ static void b43_reg_notifier(struct wiphy *wiphy,
 	struct b43_wl *wl = hw_to_b43_wl(wiphy_to_ieee80211_hw(wiphy));
 	u8 region;
 
-	b43_htphy_restrict_5ghz(wl);
+	b43_restrict_5ghz(wl);
 	if (!IS_ENABLED(CONFIG_B43_NEXT_DFS))
 		return;
 
