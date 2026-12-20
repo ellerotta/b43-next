@@ -45,7 +45,9 @@
 
 - **PSM clock and cycles per instruction.** Research for a thesis puts it
   between 80 and 200 MHz; the model assumes one instruction per cycle. The
-  captures are not enough to narrow it (`11`).
+  captures are not enough to narrow it (`11`). b43-next's `psmclk` probe
+  (README) measures on a board the time of an `add` and the clock the TSF
+  counts.
 - **A TBTT already past.** When 0x18C is written with an instant already
   gone, the model moves the TBTT to the next multiple of the interval; what
   the hardware does is not checked.

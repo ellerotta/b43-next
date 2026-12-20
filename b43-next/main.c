@@ -41,6 +41,7 @@
 #include "main.h"
 #include "debugfs.h"
 #include "fw.h"
+#include "psmclk.h"
 #include "phy_common.h"
 #include "phy_g.h"
 #include "phy_n.h"
@@ -4009,6 +4010,9 @@ static int b43_chip_init(struct b43_wldev *dev)
 	macctl |= B43_MACCTL_INFRA;
 	b43_macctl_write(dev, macctl);
 
+	err = b43_psmclk_probe(dev);
+	if (err)
+		goto out;
 	err = b43_upload_microcode(dev);
 	if (err)
 		goto out;	/* firmware is released later */

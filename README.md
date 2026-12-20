@@ -107,6 +107,10 @@ also drives, the BCM4313 and the BCM4322x, are handed to b43-next too, and
 b43-next drives them whether the kernel has brcmsmac or not
 (`allhwsupport=1`).
 
+`psmclk=1` loads a probe of the PSM's clock before the microcode at each
+core init, and `psmclk=2` in its place, stopping the core init there; the
+results are in the kernel log.
+
 ## Contributing
 
 Read [`docs/hitchhikers-guide.md`](docs/hitchhikers-guide.md) first: how a
