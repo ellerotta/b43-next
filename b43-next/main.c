@@ -5017,9 +5017,8 @@ void b43_ps_rx(struct b43_wldev *dev, struct sk_buff *skb)
 		dev->ps_poll = false;
 		tim = cfg80211_find_elem(WLAN_EID_TIM, mgmt->u.beacon.variable,
 					 len);
-		if (tim && ieee80211_check_tim((const void *)tim->data,
-					       tim->datalen, vif->cfg.aid,
-					       false)) {
+		if (tim && b43n_check_tim((const void *)tim->data,
+					  tim->datalen, vif->cfg.aid)) {
 			if (b43_ps_timeout(wl)) {
 				dev->ps = false;
 				b43_power_saving_ctl_bits(dev, 0);
@@ -5766,7 +5765,8 @@ static void b43_ac_cac_match_gate(struct b43_wldev *dev, bool open)
 		b43_macctl_maskset(dev, ~B43_MACCTL_AP, 0);
 }
 
-static int b43_op_config(struct ieee80211_hw *hw, int radio_idx, u32 changed)
+static int b43_op_config(struct ieee80211_hw *hw, B43N_OP_RADIO_IDX
+			 u32 changed)
 {
 	struct b43_wl *wl = hw_to_b43_wl(hw);
 	struct b43_wldev *dev = wl->current_dev;
@@ -7592,7 +7592,7 @@ static int b43_op_start(struct ieee80211_hw *hw)
 	 * may hang the system.
 	 */
 	if (!err)
-		b43_op_config(hw, -1, ~0);
+		b43_op_config(hw, B43N_RADIO_ALL ~0);
 
 	return err;
 }
@@ -7838,7 +7838,7 @@ static void b43_ht_set_chains(struct b43_wldev *dev)
 }
 
 /* mac80211 allows this only while the device is stopped. */
-static int b43_op_set_antenna(struct ieee80211_hw *hw, int radio_idx,
+static int b43_op_set_antenna(struct ieee80211_hw *hw, B43N_OP_RADIO_IDX
 			      u32 tx_ant, u32 rx_ant)
 {
 	struct b43_wl *wl = hw_to_b43_wl(hw);
@@ -7856,7 +7856,7 @@ static int b43_op_set_antenna(struct ieee80211_hw *hw, int radio_idx,
 	return 0;
 }
 
-static int b43_op_get_antenna(struct ieee80211_hw *hw, int radio_idx,
+static int b43_op_get_antenna(struct ieee80211_hw *hw, B43N_OP_RADIO_IDX
 			      u32 *tx_ant, u32 *rx_ant)
 {
 	struct b43_wl *wl = hw_to_b43_wl(hw);
@@ -7960,7 +7960,7 @@ out:
 	}
 
 	/* reload configuration */
-	b43_op_config(wl->hw, -1, ~0);
+	b43_op_config(wl->hw, B43N_RADIO_ALL ~0);
 	if (wl->vif)
 		b43_op_bss_info_changed(wl->hw, wl->vif, &wl->vif->bss_conf, ~0);
 

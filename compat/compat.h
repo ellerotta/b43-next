@@ -8,8 +8,63 @@
 
 #include <linux/version.h>
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 12, 0)
+#error "b43-next follows the kernel's API from Linux 6.18, and b67-next also builds on 6.12"
+#endif
+
+/*
+ * What b67-next needs of a kernel from 6.12 on. The radio index of
+ * mac80211's ops, and the link ID of get_txpower(), as parameters.
+ */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 17, 0)
+#define B43N_OP_RADIO_IDX	int radio_idx,
+#define B43N_RADIO_ALL		-1,
+#else
+#define B43N_OP_RADIO_IDX
+#define B43N_RADIO_ALL
+#endif
+
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 14, 0)
+#define B43N_OP_LINK_ID		unsigned int link_id,
+#else
+#define B43N_OP_LINK_ID
+#endif
+
+/* The TIM of an 802.11 frame but S1G's, which has the argument since 6.18 */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
+#define b43n_check_tim(tim, len, aid)	ieee80211_check_tim(tim, len, aid, false)
+#else
+#define b43n_check_tim(tim, len, aid)	ieee80211_check_tim(tim, len, aid)
+#endif
+
 #if LINUX_VERSION_CODE < KERNEL_VERSION(6, 18, 0)
-#error "b43-next follows the kernel's API from Linux 6.18"
+#include <linux/hrtimer.h>
+#include <linux/ktime.h>
+
+#ifndef NETDEV_NAPI_THREADED_ENABLED
+#define NETDEV_NAPI_THREADED_DISABLED	false
+#define NETDEV_NAPI_THREADED_ENABLED	true
+#endif
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 13, 0)
+static inline void b43n_hrtimer_setup(struct hrtimer *timer,
+				      enum hrtimer_restart (*fn)(struct hrtimer *),
+				      clockid_t clock, enum hrtimer_mode mode)
+{
+	hrtimer_init(timer, clock, mode);
+	timer->function = fn;
+}
+#define hrtimer_setup	b43n_hrtimer_setup
+#endif
+
+static inline ktime_t b43n_us_to_ktime(u64 us)
+{
+	return us * NSEC_PER_USEC;
+}
+#define us_to_ktime	b43n_us_to_ktime
+
+/* 802.11-2020 table 9-376, of ieee80211.h's enum ieee80211_radio_measurement_actioncode */
+#define WLAN_RM_ACTION_LINK_MEASUREMENT_REQUEST	2
 #endif
 
 /* Kbuild looks for the kernel's typed allocators in its slab.h */

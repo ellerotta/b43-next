@@ -2100,7 +2100,12 @@ static const char *b67_nontx_refusal(struct b67_wl *wl,
 		return "multiple BSSID sets are off (ax_mbssid)";
 	if (b67_modparam_ax_bcnprot)
 		return "beacon protection (ax_bcnprot): no other BSS's group bits in a TIM";
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 16, 0)
 	tx_conf = wiphy_dereference(wl->hw->wiphy, conf->tx_bss_conf);
+#else
+	tx_conf = conf->vif->mbssid_tx_vif ?
+		  &conf->vif->mbssid_tx_vif->bss_conf : NULL;
+#endif
 	if (!tx_conf || tx_conf == conf)
 		return "it has no transmitted BSS";
 	tx = (void *)tx_conf->vif->drv_priv;

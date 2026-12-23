@@ -6694,7 +6694,7 @@ static int b67_config_chan(struct ieee80211_hw *hw, u32 changed)
  * AP on a DFS channel: the detector, programmed as the core is on the channel
  * (b67_radar_apply()), also when only radar_enabled changed
  */
-static int b67_op_config(struct ieee80211_hw *hw, int radio_idx,
+static int b67_op_config(struct ieee80211_hw *hw, B43N_OP_RADIO_IDX
 			 u32 changed)
 {
 	struct b67_wl *wl = hw->priv;
@@ -6741,7 +6741,7 @@ static void b67_op_channel_switch_beacon(struct ieee80211_hw *hw,
  * (b67_chanspec_power()). With the wiphy's lock held, as at those changes.
  */
 static int b67_op_get_txpower(struct ieee80211_hw *hw,
-			      struct ieee80211_vif *vif, unsigned int link_id,
+			      struct ieee80211_vif *vif, B43N_OP_LINK_ID
 			      int *dbm)
 {
 	struct b67_wl *wl = hw->priv;
@@ -7301,7 +7301,7 @@ static void b67_op_configure_filter(struct ieee80211_hw *hw,
  */
 #define B67_RTS_THRESH_OFF	2347
 
-static int b67_op_set_rts_threshold(struct ieee80211_hw *hw, int radio_idx,
+static int b67_op_set_rts_threshold(struct ieee80211_hw *hw, B43N_OP_RADIO_IDX
 				    u32 value)
 {
 	struct b67_wl *wl = hw->priv;
@@ -7408,6 +7408,15 @@ static void b67_op_link_sta_rc_update(struct ieee80211_hw *hw,
 	}
 	b67_ap_rates_dirty(&wl->ap);
 }
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 13, 0)
+static void b67_op_sta_rc_update(struct ieee80211_hw *hw,
+				 struct ieee80211_vif *vif,
+				 struct ieee80211_sta *sta, u32 changed)
+{
+	b67_op_link_sta_rc_update(hw, vif, &sta->deflink, changed);
+}
+#endif
 
 static int b67_op_set_key(struct ieee80211_hw *hw, enum set_key_cmd cmd,
 			  struct ieee80211_vif *vif,
@@ -8149,8 +8158,10 @@ static void b67_p2p_hw(struct ieee80211_hw *hw)
 	}
 	hw->wiphy->interface_modes |= BIT(NL80211_IFTYPE_P2P_GO) |
 				      BIT(NL80211_IFTYPE_P2P_CLIENT);
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
 	hw->wiphy->bss_param_support &= ~(WIPHY_BSS_PARAM_P2P_CTWINDOW |
 					  WIPHY_BSS_PARAM_P2P_OPPPS);
+#endif
 }
 
 /*
@@ -8186,7 +8197,7 @@ static void b67_addrs(struct b67_wl *wl)
  * TX or RX core there (chains.md 8, G5); the RX change was captured at
  * 36/20, and it is taken at each chanspec of 5 GHz, as the TX change is.
  */
-static int b67_op_set_antenna(struct ieee80211_hw *hw, int radio_idx,
+static int b67_op_set_antenna(struct ieee80211_hw *hw, B43N_OP_RADIO_IDX
 			      u32 tx_ant, u32 rx_ant)
 {
 	struct b67_wl *wl = hw->priv;
@@ -8209,7 +8220,7 @@ static int b67_op_set_antenna(struct ieee80211_hw *hw, int radio_idx,
 	return err;
 }
 
-static int b67_op_get_antenna(struct ieee80211_hw *hw, int radio_idx,
+static int b67_op_get_antenna(struct ieee80211_hw *hw, B43N_OP_RADIO_IDX
 			      u32 *tx_ant, u32 *rx_ant)
 {
 	struct b67_wl *wl = hw->priv;
@@ -8253,7 +8264,11 @@ static const struct ieee80211_ops b67_hw_ops = {
 	.conf_tx		= b67_op_conf_tx,
 	.set_rts_threshold	= b67_op_set_rts_threshold,
 	.set_bitrate_mask	= b67_op_set_bitrate_mask,
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 13, 0)
 	.link_sta_rc_update	= b67_op_link_sta_rc_update,
+#else
+	.sta_rc_update		= b67_op_sta_rc_update,
+#endif
 	.can_aggregate_in_amsdu	= b67_op_can_aggregate_in_amsdu,
 	.sta_statistics		= b67_op_sta_statistics,
 	.ampdu_action		= b67_op_ampdu_action,
