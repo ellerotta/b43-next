@@ -15,7 +15,7 @@ enum b67_phy_ax_switch;
 
 /*
  * What the rest of the driver asks of a chip's PHY: that of the AX chips is
- * in phy_ax.c
+ * in phy_ax.c, that of the BCM6764 in phy_be.c.
  */
 struct b67_phy_ops {
 	/* The state at the probe */
@@ -76,5 +76,6 @@ struct b67_phy_ops {
 };
 
 extern const struct b67_phy_ops b67_phy_ax_ops;
+extern const struct b67_phy_ops b67_phy_be_ops;
 
 #endif /* B67_PHY_OPS_H_ */

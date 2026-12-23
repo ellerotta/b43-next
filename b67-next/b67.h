@@ -608,6 +608,7 @@ struct b67_chip {
 	u16 chanspec[2];	/* Default, and with it the band, per bus */
 	u8 max_dl_users;	/* Of DL OFDMA, up to B67_DL_USERS_MAX */
 	const struct b67_phy_ops *phy;
+	bool be;		/* The 802.11be cores: be.h */
 };
 
 /*
@@ -1467,6 +1468,10 @@ struct b67_wl {
 	const struct firmware *fw[B67_NR_FW];
 	const struct b67_phy_ops *phy;	/* The chip's */
 	struct b67_phy_ax ax;
+	/* Of the 802.11be cores (chip->be), each its file's */
+	struct b67_be_mac *be_mac;	/* be_mac.c */
+	struct b67_hwa *hwa;		/* be_hwa.c */
+	struct b67_phy_be *phy_be;	/* phy_be.c */
 	u16 chanspec;
 	int power;			/* Its limit in dBm, INT_MAX if none */
 	/* While a level below the least target waits for the loop's index */
