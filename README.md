@@ -12,7 +12,8 @@ for the BCM4352 and BCM4360 (radio 2069) developed in b43-ac-wip: see
 BCM4313 and the LP-PHY of the BCM4312 against wl: see below. The same
 module carries b67 (`b67-next/`), the driver of the 802.11ax cores of the
 BCA SoCs (core rev 130, radio 20704), on bcma-next's host for their
-integrated WLAN.
+integrated WLAN. b67 also takes the BCM6764's 802.11be radios (core revs 139
+and 140), as 802.11ax ones: see [`docs/bcm6764.md`](docs/bcm6764.md).
 
 ## PHY families
 
@@ -25,6 +26,7 @@ integrated WLAN.
 | LCN | yes | HT20, A-MPDUs both ways, RX A-MSDUs |
 | LCN40 | yes | 2.4 GHz, HT at 20 and 40 MHz (40 MHz TBT), A-MPDUs and A-MSDUs both ways |
 | AC | yes | VHT up to 80 MHz on both bands, A-MPDUs and A-MSDUs both ways; radar channels with `B43_NEXT_DFS=y` |
+| AX | BCM6764: 2.4 GHz | b67. BCM6764: an access point on 2.4 GHz, HE at 20 MHz, A-MPDUs both ways, TX A-MSDUs; 5 GHz TBT. Rev 130: see driver-status.md |
 
 TBT: to be tested on hardware. The PHY and radio revisions each family
 takes are in [`docs/driver-status.md`](docs/driver-status.md).
@@ -46,10 +48,11 @@ follow: `g` and `lp` are on SSB, `ht`, `lcn`, `lcn40`, `ac` and `ax` (b67) on BC
 on both, and ssb-next or bcma-next is left out when no family built is on
 it. So `B43_NEXT_PHYS=ac` or `lp` builds one bus, `lcn40,n` or `ht,n` both.
 
-The kernel must be 6.18 or later and have PCI, mac80211 and the CORDIC
-library; MMC adds the SDIO host, MAC80211_LEDS with LEDS_CLASS the LEDs,
-HW_RANDOM the RNG, BMIPS_GENERIC with OF the host of the BCM6362's integrated
-WLAN, OF with `ax` the host of the BCA SoCs' integrated WLAN, and
+The kernel must be 6.18 or later, or for the `ax` family alone 6.12 or later,
+and have PCI, mac80211 and the CORDIC library. Below 6.18, b67 has been built
+and run on 6.12.123 only. MMC adds the SDIO host, MAC80211_LEDS with
+LEDS_CLASS the LEDs, HW_RANDOM the RNG, BMIPS_GENERIC with OF the host of
+the BCM6362's integrated WLAN, OF with `ax` the host of the BCA SoCs' integrated WLAN, and
 BCM47XX_NVRAM, on the Broadcom routers, the board data of boards
 without a SROM. `B43_NEXT_DEBUG=y` builds debugfs and the debug
 messages, and `B43_NEXT_CALSTAT=y` on top of it the calibration statistics:
@@ -82,7 +85,7 @@ dkms add .                 # or through DKMS: dkms.conf builds the module
 ```
 
 The firmware is b43's, in `/lib/firmware/b43/`, as `b43-fwcutter` writes it,
-and b67's, in `/lib/firmware/b67/`.
+and b67's, in `/lib/firmware/b67/`, as `scripts/b67-fwcutter.py` writes it.
 
 On OpenWrt, which has no udev, the `kmod-b43-next` package
 ([openwrt/openwrt#26717](https://github.com/openwrt/openwrt/pull/26717))
@@ -123,7 +126,7 @@ start.
 
 ```
 b43-next/            b43
-b67-next/            b67, the 802.11ax cores of the BCA SoCs
+b67-next/            b67, the 802.11ax and 802.11be cores of the BCA SoCs
 bcma-next/           the bcma files a PCI, BCM6362 or BCA host needs, renamed
 ssb-next/            the ssb files a PCI or SDIO host needs, renamed
 nvram/               the SPROM from the board's NVRAM, for both buses

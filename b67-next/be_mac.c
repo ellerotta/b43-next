@@ -10,15 +10,18 @@
  * leaves it and the MLC core in reset.
  *
  * [T] is a record of the stock driver's first up in the capture of 1220-2355,
- * with multi-link, [T2] of that of 1223-1803, without. [D] is the stock
- * driver's code, [I] an inference.
+ * with multi-link, [T2] of that of 1223-1803, without; [I] is an inference.
+ * [pmap]: the stock driver run on a model of the registers with one reply
+ * changed, and what it did then.
  */
 
+#include <linux/bitfield.h>
 #include <linux/delay.h>
 #include <linux/firmware.h>
 #include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/math64.h>
+#include <linux/module.h>
 #include <linux/sizes.h>
 
 #include "b67.h"
@@ -29,6 +32,11 @@
 #include "rx.h"
 #include "tables_phy_ax.h"
 #include "xmit.h"
+
+static unsigned int modparam_ax_rx_delay_us = 100;
+module_param_named(ax_rx_delay_us, modparam_ax_rx_delay_us, uint, 0644);
+MODULE_PARM_DESC(ax_rx_delay_us,
+		 "802.11be: received data raise an interrupt after this many us, or 64 frames, from the next up on (default 100, as the stock driver)");
 
 /* What is in the window of the bus; the CPUs' memories are 32 bits wide */
 #define B67_BE_DSP_PROG			0x06000000	/* Of the PHY's DSP */
@@ -61,7 +69,6 @@
 #define B67_SHMX_HOSTF3			0x001A
 #define B67_SHMX_DBG_LEVEL		0x001C	/* Of the debug output [I] */
 #define B67_SHMX_HOSTF4			0x0020
-#define B67_SHMX_CHANSPEC		0x0062
 #define B67_SHMX_ICC_UNK_8800		0x8800	/* Four words */
 #define B67_SHMX_ICC_LINK		0x8810	/* ~0: no link of a multi-link */
 #define B67_SHMX_ICC_UNK_8814		0x8814	/* Four words */
@@ -72,13 +79,20 @@
 /* D11 registers */
 #define B67_MMIO_BE_FIFO_CTL2		0x05C	/* [I] */
 #define B67_MMIO_CM4_MACCTL		0x1F8
-#define B67_MMIO_BE_QMAP_SEL		0x364	/* A queue of the 256 */
-#define B67_MMIO_BE_QMAP		0x368	/* Its FIFO, and more [I] */
-#define B67_BE_QUEUES			256
+#define B67_MMIO_BE_QMAP_INDEX		0x364	/* An entry's number */
+#define B67_MMIO_BE_QMAP		0x368	/* Its word, B67_BE_QMAP_* */
 
-#define B67_INTRCVLAZY_FC64		0x40000064	/* 64 frames or 100 us [I] */
+/* The data FIFO's interrupt: after so many frames, or so many us [I] */
+#define  B67_INTRCVLAZY_FRAMES		GENMASK(31, 24)
+#define  B67_INTRCVLAZY_DELAY		GENMASK(23, 0)
+#define B67_BE_RX_FRAMES		64
+#define B67_BE_RX_DELAY_US_MAX		10000U		/* (policy) */
 #define B67_BE_FIFO_IRQ_RX		0x00010000
-/* In the CM7's status: AirIQ's [D mac_handler_psmx_airiq]; no handler here */
+/*
+ * In the CM7's status: cleared with the timer's at an up [T wl1 #212532], and
+ * never set in a capture. By a name in the stock driver AirIQ's [I]; no handler
+ * here
+ */
 #define B67_BE_CM7_IRQ_AIRIQ		0x00010000
 
 #define B67_M2M_IRQ_MASK0		0x008
@@ -94,6 +108,8 @@
 #define B67_BE_PMU_MACREQ_MASK		0x068C
 #define B67_BE_XTAL_KHZ			40000
 #define B67_BE_CHIPCTL3_UNK_20		0x00100000
+/* High on the 5 GHz chip: for the front end, by where stock's code sets it [I] */
+#define B67_BE_GPIO_BAND_5G		BIT(5)
 
 /* The bits of the I/O control that hold the warm reset engine's CPU [I] */
 #define B67_BE_IOCTL_WARENG_RUN		0x00100000
@@ -113,8 +129,8 @@ struct b67_be_core {
 	u8 phy_rev;
 	u16 radio;
 	/*
-	 * The MAC's clock, by the chip [D wlc_bmac_configure_macfreq]; wl0's
-	 * of its first mode, the one that stock had in both captures
+	 * The MAC's clock, by the chip: what stock writes into SHMX 0 at
+	 * every up of all captures
 	 */
 	u32 mac_hz;
 };
@@ -187,15 +203,20 @@ void b67_be_pmu_init(struct b67_wl *wl)
 	bcmn_chipco_chipctl_maskset(cc, 3, ~0, B67_BE_CHIPCTL3_UNK_20);
 }
 
-/* The GPIOs 0 to 2 to the PHY, and driven [T wl1 #209986-209997] */
+/*
+ * The GPIOs 0 to 2 low, and driven [T wl1 #209986-209997]. At 5 GHz also GPIO
+ * 5, high from the first set-up of a chanspec on [T2 wl0 #141610-141618]. That
+ * it goes by the band is read from the stock driver's code.
+ */
 void b67_be_gpio_up(struct b67_wl *wl)
 {
 	struct bcmn_drv_cc *cc = &wl->core->bus->drv_cc;
+	u32 band = b67_band_2g(wl) ? 0 : B67_BE_GPIO_BAND_5G;
 
 	bcmn_cc_write32(cc, BCMN_CC_GPIOCTL, 0);
 	bcmn_cc_write32(cc, BCMN_CC_GPIOTOUTM, GENMASK(2, 0));
-	bcmn_cc_maskset32(cc, BCMN_CC_GPIOOUT, ~GENMASK(2, 0), 0);
-	bcmn_cc_maskset32(cc, BCMN_CC_GPIOOUTEN, ~0, GENMASK(2, 0));
+	bcmn_cc_maskset32(cc, BCMN_CC_GPIOOUT, ~(GENMASK(2, 0) | band), band);
+	bcmn_cc_maskset32(cc, BCMN_CC_GPIOOUTEN, ~0, GENMASK(2, 0) | band);
 }
 
 /*
@@ -225,6 +246,22 @@ static int b67_be_m2m_reset(struct b67_wl *wl)
 		bcmn_write32(m2m, B67_M2M_IRQ_STATUS2, ~0);
 	}
 	return 0;
+}
+
+/*
+ * At the end of a down, with the status engines stopped: both M2M DMA cores in
+ * reset, so that nothing writes memory that is freed
+ */
+void b67_be_m2m_off(struct b67_wl *wl)
+{
+	struct bcmn_device *m2m;
+	unsigned int i;
+
+	for (i = 0; i < 2; i++) {
+		m2m = bcmn_find_core_unit(wl->core->bus, BCMN_CORE_M2MDMA, i);
+		if (m2m)
+			bcmn_core_disable(m2m, 0);
+	}
 }
 
 /*
@@ -282,7 +319,10 @@ int b67_be_core_up(struct b67_wl *wl)
 		return -ETIMEDOUT;
 	}
 
-	/* The PHY's reset, with stock's pauses [D wlc_bmac_phy_reset] */
+	/*
+	 * The PHY's reset [T2 wl1 #183164-183175]. Stock's pauses are 2, 1 and
+	 * 101 us [pmap]
+	 */
 	b67_ioctl_maskset(core, ~B67_BCMA_IOCTL_PHY_BW,
 			  bw | B67_BCMA_IOCTL_PHY_RESET | BCMN_IOCTL_FGC);
 	udelay(2);
@@ -423,8 +463,9 @@ static int b67_be_load_phy(struct b67_wl *wl)
 
 /*
  * The MAC's clock for the timers of both programs: in Hz, and 2^26 / MHz as the
- * TSF's fraction [T wl1 #299200.., wl0; D wlc_bmac_configure_macfreq]. With the
- * CM7's program loaded, which starts by its own copy.
+ * TSF's fraction: 0x30303 at 340 MHz [T2 wl1 #249065-249070] and 0x2a2a2 at
+ * 388.5714 MHz [T2 wl0 #77750-77755]. A third clock with another quotient would
+ * disprove it. With the CM7's program loaded, which starts by its own copy.
  */
 static int b67_be_mac_clock(struct b67_wl *wl)
 {
@@ -446,9 +487,10 @@ static int b67_be_mac_clock(struct b67_wl *wl)
 }
 
 /*
- * The programs of the CM7 and of the PHY's DSP. One that runs, of the up before
- * this one or of another driver, is put into reset first [T wl1 #1040383,
- * #935340; D wlc_coreinit]. The CM7 is started with the PSM (b67_psm_start()).
+ * The programs of the CM7 and of the PHY's DSP. A CM7 that runs, of the up
+ * before this one or of another driver, is put into reset first: stock writes 6
+ * if bit 0 of its control reads 1, else 4 [pmap: 9 values]. In the captures it
+ * read 0 [T wl1 #1040383]. The CM7 is started with the PSM (b67_psm_start()).
  */
 static int b67_be_load_cpus(struct b67_wl *wl)
 {
@@ -521,11 +563,14 @@ static void b67_be_initvalsx(struct b67_wl *wl)
 	}
 }
 
-/* What a queue of the 256 maps to: the FIFO in the low bits, valid at 15 [I] */
-static void b67_be_queue_map(struct b67_wl *wl, unsigned int queue, u32 val)
+/*
+ * The station and the TID whose frames a TX queue has, for the CM7's scheduler;
+ * 0 for none [I]
+ */
+void b67_be_queue_map(struct b67_wl *wl, unsigned int queue, u32 entry)
 {
-	b67_write32(wl, B67_MMIO_BE_QMAP_SEL, queue);
-	b67_write32(wl, B67_MMIO_BE_QMAP, val);
+	b67_write32(wl, B67_MMIO_BE_QMAP_INDEX, queue);
+	b67_write32(wl, B67_MMIO_BE_QMAP, entry);
 }
 
 /* Stock's coreinit between the initvals [T2 wl1 #257383-266132] */
@@ -543,7 +588,11 @@ static int b67_be_coreinit(struct b67_wl *wl)
 	if (err)
 		return err;
 	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_MAXBFRAMES, 8);
-	b67_write32(wl, B67_MMIO_INTRCVLAZY, B67_INTRCVLAZY_FC64);
+	b67_write32(wl, B67_MMIO_INTRCVLAZY,
+		    FIELD_PREP(B67_INTRCVLAZY_FRAMES, B67_BE_RX_FRAMES) |
+		    FIELD_PREP(B67_INTRCVLAZY_DELAY,
+			       clamp(READ_ONCE(modparam_ax_rx_delay_us), 1U,
+				     B67_BE_RX_DELAY_US_MAX)));
 	b67_write32(wl, B67_MMIO_INTRCVLAZY + 8, B67_INTRCVLAZY_FC1);
 	b67_maskset32(wl, B67_MMIO_MACCTL, ~B67_MACCTL_AP,
 		      B67_MACCTL_INFRA | B67_MACCTL_DISCPMQ);
@@ -583,7 +632,7 @@ static int b67_be_coreinit(struct b67_wl *wl)
 	if (err)
 		return err;
 	b67_rx_keep_bad(wl->rx, wl->filter & B67_MACCTL_KEEP_BAD);
-	/* [T2 wl1 #259836-259841], and in any mode [D] */
+	/* [T2 wl1 #259836-259841]; with multi-link [T wl1 #301904-301909] */
 	ihr = b67_shm_read16(wl, B67_SHM_HW, 0x0950);
 	b67_shm_write16(wl, B67_SHM_HW, 0x0950, ihr | 0x000c);
 	err = b67_be_mac_clock(wl);
@@ -643,7 +692,7 @@ int b67_be_firmware(struct b67_wl *wl)
 	b67_write32(wl, B67_MMIO_PSMX_MACCMD, 0x8000);
 	b67_shmx_write16(wl, B67_SHMX_HOSTF3, 0x0200);
 	b67_shmx_write16(wl, B67_SHMX_HOSTF3, 0x0201);
-	for (i = 0; i < B67_BE_QUEUES; i++)
+	for (i = 0; i < B67_BE_QMAP_ENTRIES; i++)
 		b67_be_queue_map(wl, i, 0);
 
 	err = b67_upload_ucode(wl, B67_SHM_UCODE, wl->fw[B67_FW_UCODE]);
@@ -754,8 +803,9 @@ int b67_be_cm7_suspend(struct b67_wl *wl)
 }
 
 /*
- * [T2 wl1 #353537-353542]; until its status is not "suspended", in stock's time
- * [D wlc_bmac_enable_macx]
+ * [T2 wl1 #353537-353542]; until its status is not "suspended": stock looks at
+ * it for 10 ms, 10 us apart, while it reads 3, and goes on at once with 0, 1, 2
+ * and 4 [pmap]
  */
 int b67_be_cm7_enable(struct b67_wl *wl)
 {

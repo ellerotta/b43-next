@@ -51,14 +51,13 @@ IMAGES = {
 # The images of the BCM6764's radios in wl.ko, by their symbols; a file has the
 # symbol's name without "d11". The words are what is written to the ucode
 # memory, to PHY table 0xed (SMC) or 0xec (WAR engine) in 32-bit cells, and to
-# the memories of the CM7 (smac), the CM4 (mlo) and the PHY DSP.
+# the memories of the CM7 (smac) and the PHY DSP. The driver does not use the
+# program of the CM4 (d11mlo_*), which is that of multi-link operation.
 WL_WORDS = [
     "d11ucode_mu139", "d11ucode_mu140",
     "d11smc_rev134", "d11wareng_v7d1",
     "d11smac_instr_mu139", "d11smac_data_mu139",
     "d11smac_instr_mu140", "d11smac_data_mu140",
-    "d11mlo_instr_mu139", "d11mlo_data_mu139",
-    "d11mlo_instr_mu140", "d11mlo_data_mu140",
     "phydsp_11be_2x2_itcm",
 ]
 WL_IV = [

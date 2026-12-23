@@ -87,6 +87,7 @@
 #define B67_MMIO_RNG			0x746	/* The 802.11ax cores' (name ours) */
 #define B67_MMIO_IFSSLOT		0x684	/* Interframe slot time */
 
+#define B67_MMIO_STS			0x7B2	/* Which statuses go to the engines of the M2M cores (inferred) */
 #define B67_MMIO_UNK_3DC		0x3DC	/* AC: 10,000,000 from the stock driver, purpose unknown */
 
 /* Of the interframe space control, b67_regs.ifsctl */
@@ -647,6 +648,7 @@ struct b67_qt {
 #define B67_CAP_SP1			BIT(8)	/* debugfs sp1 */
 #define B67_CAP_NOISE			BIT(9)	/* Background noise samples */
 #define B67_CAP_STA			BIT(10)	/* A station interface */
+#define B67_CAP_MBSS			BIT(11)	/* Several BSSes */
 
 /* A chip that b67 drives: its IDs, firmware files and limits */
 struct b67_chip {
@@ -1458,6 +1460,7 @@ struct b67_survey_at {
 enum b67_restart_why {
 	B67_RESTART_STALL,		/* A TX stall */
 	B67_RESTART_RX,			/* An RX FIFO that is dead */
+	B67_RESTART_SWITCH,		/* A channel switch that failed */
 	B67_RESTART_FATAL,		/* A fatal error, in a stall's form */
 	B67_RESTART_FATAL_FAST,		/* A fatal error, at once */
 };
@@ -1503,6 +1506,11 @@ struct b67_watch {
 	unsigned long last;		/* The last restart, in jiffies */
 	bool stalled;			/* Since then, and counted */
 	bool held;			/* Its restart waits, and is counted */
+	/*
+	 * The last channel switch of the 802.11be cores failed: the MAC is
+	 * suspended, with no TX, until one that does not, or an up
+	 */
+	bool unswitched;
 	unsigned int row;		/* Restarts in a row */
 	/* Since the probe */
 	unsigned int stalls;

@@ -5558,8 +5558,9 @@ static u32 b67_phy_ax_power_cell(const struct b67_phy_ax_power *p, u32 cell,
  * of every bandwidth, where it has the MCS, while T 30 and the PSM-X words
  * have the bytes of both (11.1.5, phy/chains.md 6.1).
  */
-int b67_phy_ax_power_mcs(u16 chanspec, unsigned int bw, unsigned int mcs,
-			 int limit, unsigned int cores)
+int b67_phy_ax_power_mcs(const struct b67_wl *wl, u16 chanspec,
+			 unsigned int bw, unsigned int mcs, int limit,
+			 unsigned int cores)
 {
 	const struct b67_phy_ax_chanspec *cs = b67_phy_ax_find(chanspec);
 	const struct b67_phy_ax_onedata *one;
@@ -5585,7 +5586,7 @@ int b67_phy_ax_power_mcs(u16 chanspec, unsigned int bw, unsigned int mcs,
  * the byte of CCK's response words (mac/tx.md 11.1.9 Q4). That the records
  * have it is inferred: they hold the bytes in force (Q9).
  */
-int b67_phy_ax_power_cck(u16 chanspec, int limit)
+int b67_phy_ax_power_cck(const struct b67_wl *wl, u16 chanspec, int limit)
 {
 	const struct b67_phy_ax_chanspec *cs = b67_phy_ax_find(chanspec);
 	struct b67_phy_ax_power p;
@@ -6204,7 +6205,8 @@ static int b67_phy_ax_power_steps(int cut)
  * down: the least of the limit's and the chanspec's target, that of its
  * frames at the most (mac/tx.md 11.1.3)
  */
-int b67_phy_ax_power_dbm(u16 chanspec, int limit, int *dbm)
+int b67_phy_ax_power_dbm(const struct b67_wl *wl, u16 chanspec, int limit,
+			 int *dbm)
 {
 	struct b67_phy_ax_power p;
 
@@ -6219,7 +6221,8 @@ int b67_phy_ax_power_dbm(u16 chanspec, int limit, int *dbm)
  * chanspec's, or the level below it, but not below the floor (mac/tx.md
  * 11.1.3 rule 1)
  */
-int b67_phy_ax_power_target(u16 chanspec, int limit, int *qdbm)
+int b67_phy_ax_power_target(const struct b67_wl *wl, u16 chanspec, int limit,
+			    int *qdbm)
 {
 	struct b67_phy_ax_power p;
 

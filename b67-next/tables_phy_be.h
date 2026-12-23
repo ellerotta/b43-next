@@ -84,7 +84,7 @@ enum b67_be_fn {
 
 /* The memories of MEM */
 enum b67_be_mem {
-	B67_BE_MEM_PPR,		/* The object window's selector 0xf, 32-bit words */
+	B67_BE_MEM_PPR,		/* The object window's 0xf, 32-bit words */
 	B67_BE_MEM_DSP,		/* The PHY DSP's data, 32-bit words, in bytes */
 	B67_BE_MEM_SHMX,	/* 16-bit words, in bytes */
 };
@@ -94,12 +94,18 @@ struct b67_be_chanspec {
 	u16 chanspec;
 	/* The PHY's init, for the chanspec */
 	const u16 * const *init;
+	/* A switch to it, from one of the same width and from another width */
+	const u16 * const *channel;
+	const u16 * const *width;
 	/*
-	 * What the stock's calibration of this router's radio left: results
-	 * of a unit, and registers that it sets up
+	 * What the stock's calibration left on the captured WR3600E: results
+	 * of a unit, and registers that it sets up. Of this chanspec or of the
+	 * nearest captured one
 	 */
 	const u16 * const *cal;
-	/* The TX power tables, those of B67_BE_POWER */
+	/* After a switch: what other chanspecs' calibrations change beside */
+	const u16 * const *rest;
+	/* The TX power tables, those of b67_be_power_level() */
 	const u16 * const *power;
 };
 

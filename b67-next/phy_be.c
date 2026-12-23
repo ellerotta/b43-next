@@ -4,50 +4,57 @@
  * The PHY of the BCM6764: rev 138 with the 20715 radio at 5 GHz, rev 136 with
  * the 20713 one at 2.4 GHz
  *
- * What the stock driver writes is known register by register, with the masks
- * of its code (docs/bcm6764.md); what most registers are is not. So an init is
- * a program of tables_phy_be.c, and only the parts whose working is understood
- * are functions here. [T n]: record n of the capture of 2026-12-23 18:03, wl1
- * if not named; [D f]: the stock's function f.
+ * What the stock driver writes is known register by register, with its masks
+ * (docs/bcm6764.md); what most registers are is not. So an init is a program of
+ * tables_phy_be.c, and only the parts whose working is understood are functions
+ * here. [T n]: record n of the capture of 2026-12-23 18:03, wl1 if not named.
+ * [pmap]: the stock driver run on a model of the registers, which starts as in
+ * that capture, with the named replies changed, and what it wrote then.
  */
 
 #include <linux/delay.h>
 #include <linux/io.h>
+#include <linux/module.h>
 #include <linux/seq_file.h>
 #include <linux/slab.h>
 
 #include "b67.h"
+#include "be.h"
 #include "main.h"
 #include "phy_be.h"
 #include "tables_phy_ax.h"
 #include "tables_phy_be.h"
 
+static bool b67_modparam_be_switch;
+module_param_named(be_switch, b67_modparam_be_switch, bool, 0444);
+MODULE_PARM_DESC(be_switch,
+		 "BCM6764 PHY: change the channel without a whole init of the PHY (default 0)");
+
 /* The PHY DSP's data memory, from the radio's window on */
 #define B67_BE_DSP_DATA			0x6080000
 #define B67_BE_DSP_DATA_LEN		0x4000
 
-/* The object window's memory of the TX power by rate [D wlc_phy_set_hwppr_*] */
+/* The object window's memory of the TX power by rate [T 342483-343102] */
 #define B67_BE_OBJ_PPR			0xf
-#define B67_BE_OBJ_IHR			3
+#define B67_BE_PPR_OFF			0x80	/* Of a rate that is off */
+
+/* The highest level and a level's target, b67_be_power_level(), in 0.25 dBm */
+#define B67_BE_POWER_DBM		10
+#define B67_BE_POWER_BACKOFF		6
+#define B67_BE_POWER_TARGET(dbm)	(4 * (dbm) + B67_BE_POWER_BACKOFF)
 
 /* The chanspec, for the microcode and for the CM7 [T 266264-266275] */
-#define B67_BE_SHM_CHANSPEC		0x00a0
-#define B67_BE_SHMX_CHANSPEC		0x0062
 
 /*
  * The power of the responses, a byte in 0.25 dB below the target, in the
  * blocks of the 8 OFDM rates and of the 4 CCK ones: a word for each bandwidth
  * from 20 MHz on [T 343501-343569], [T wl0 #655660]
  */
-#define B67_BE_SHM_RSP_OFDM(n, bw)	(0x054a + 0x20 * (n) + 2 * (bw))
-#define B67_BE_SHM_RSP_CCK(n, bw)	(0x064a + 0x22 * (n) + 2 * (bw))
+#define B67_BE_SHM_RSP_OFDM(wl, n, bw)					\
+	((wl)->chip->regs->shm_pwr_ofdm6 + 0x20 * (n) + 2 * (bw))
+#define B67_BE_SHM_RSP_CCK(wl, n, bw)					\
+	((wl)->chip->regs->shm_pwr_cck1 + 0x22 * (n) + 2 * (bw))
 #define B67_BE_RSP_NO_CCK		0x7e	/* At 5 GHz */
-
-/* The PHY's and the radio's registers of an RF core */
-static u16 b67_be_co(unsigned int core)
-{
-	return core * B67_PHY_AX_CORE_STRIDE;
-}
 
 static const struct b67_be_chanspec *b67_be_find(u16 chanspec)
 {
@@ -72,7 +79,7 @@ static void b67_be_pause(unsigned int us)
  * The sequences
  **************************************************/
 
-/* [D wlc_bmac_phyclk_fgc] */
+/* The clock forced on for the PHY [T 818712-818723]; no other bit [pmap] */
 static void b67_be_fgc(struct b67_wl *wl, bool on)
 {
 	struct bcmn_device *core = wl->core;
@@ -98,8 +105,8 @@ static void b67_be_fgc_end(struct b67_wl *wl, u16 wepctl)
 	b67_be_fgc(wl, false);
 }
 
-/* [D wlc_phy_resetcca_acphy], [T 804236-804254] */
-static void b67_be_reset_cca(struct b67_wl *wl)
+/* A reset of the CCA [T 824871-824889], with the pauses of [pmap] */
+void b67_be_reset_cca(struct b67_wl *wl)
 {
 	u16 wepctl = b67_be_fgc_begin(wl);
 
@@ -114,22 +121,32 @@ static void b67_be_reset_cca(struct b67_wl *wl)
 }
 
 /*
- * Until the bits of @mask are @val, at most @tries looks, each @us after the
- * one before. One that does not end is counted and logged; the stock driver
- * goes on then, and so do the programs.
+ * Until the bits of @mask are @val, for @tries times @us in all. A wait ends
+ * within the first looks in all captures, so those are close and the rest
+ * sleeps in between. The stock driver goes on after one that does not end; an
+ * init here does not (b67_be_tune()).
  */
-static int b67_be_poll(struct b67_wl *wl, u16 reg, u16 mask, u16 val,
-		       unsigned int us, unsigned int tries)
+#define B67_BE_POLL_CLOSE		20
+#define B67_BE_POLL_SLEEP_US		200
+int b67_be_poll(struct b67_wl *wl, u16 reg, u16 mask, u16 val,
+		unsigned int us, unsigned int tries)
 {
 	bool radio = reg & B67_BE_RADIO;
-	u16 v = 0;
+	unsigned int left = us * tries, looks, step;
+	u16 v;
 
 	reg &= ~B67_BE_RADIO;
-	while (tries--) {
+	for (looks = 0; ; looks++) {
 		v = radio ? b67_radio_read(wl, reg) : b67_phy_read(wl, reg);
 		if ((v & mask) == val)
 			return 0;
-		b67_be_pause(us);
+		if (!left)
+			break;
+		step = looks < B67_BE_POLL_CLOSE ? us :
+		       max(us, B67_BE_POLL_SLEEP_US);
+		step = min(step, left);
+		b67_be_pause(step);
+		left -= step;
 	}
 	wl->phy_be->timeouts++;
 	dev_warn(&wl->core->dev, "PHY: %s register 0x%04x stays 0x%04x, not 0x%04x of 0x%04x\n",
@@ -137,17 +154,13 @@ static int b67_be_poll(struct b67_wl *wl, u16 reg, u16 mask, u16 val,
 	return -ETIMEDOUT;
 }
 
-/* The sequences, bits of P 0x402 [T 759638], [T 818773], [T 824731] */
-#define B67_BE_RFSEQ_RX2TX		0x0001
-#define B67_BE_RFSEQ_TX2RX		0x0002
-#define B67_BE_RFSEQ_RESET2RX		0x0020
-
 /*
  * One sequence of the RF sequencer under the forced clock, with bits 1:0 of
- * the table gate's register set around it. Stock waits up to 200 ms
- * [D wlc_phy_force_rfseq_acphy], [T 759628-759655].
+ * the table gate's register set around it [T 759624-759657]. Stock looks for
+ * 200 ms, 10 us apart, while the trigger's bit of the status stays set, no
+ * other one, and goes on then [pmap].
  */
-static int b67_be_rfseq(struct b67_wl *wl, u16 trigger)
+int b67_be_rfseq(struct b67_wl *wl, u16 trigger)
 {
 	const u16 gate = B67_PHY_AX_TBL_GATE_LOCK | B67_PHY_AX_TBL_GATE_BIT0;
 	u16 mode, was, wepctl;
@@ -173,14 +186,15 @@ static int b67_be_rfseq(struct b67_wl *wl, u16 trigger)
 
 /*
  * The sequences to TX and back to RX with the TX path of both cores
- * held in reset by overrides [D wlc_phy_force_rfseq_noLoleakage_acphy],
- * [T 824970-825090]
+ * held in reset by overrides [T 824625-824771], the masks and what comes back
+ * by [pmap: each register read 0 and all ones]
  */
-static void b67_be_rfseq_quiet(struct b67_wl *wl)
+static int b67_be_rfseq_quiet(struct b67_wl *wl)
 {
 	bool is_2g = b67_band_2g(wl);
 	u16 saved[B67_PHY_AX_CORES];
 	unsigned int core;
+	int err;
 
 	for (core = 0; core < B67_PHY_AX_CORES; core++)
 		saved[core] = b67_phy_read(wl, 0x073e + b67_be_co(core));
@@ -194,8 +208,9 @@ static void b67_be_rfseq_quiet(struct b67_wl *wl)
 		b67_phy_write(wl, 0x073e + b67_be_co(core), 0x1c00);
 	b67_phy_set(wl, 0x0406, 0x0008);
 	b67_phy_clear(wl, 0x0406, 0xf000);
-	b67_be_rfseq(wl, B67_BE_RFSEQ_RX2TX);
-	b67_be_rfseq(wl, B67_BE_RFSEQ_TX2RX);
+	err = b67_be_rfseq(wl, B67_BE_RFSEQ_RX2TX);
+	if (!err)
+		err = b67_be_rfseq(wl, B67_BE_RFSEQ_TX2RX);
 	for (core = 0; is_2g && core < B67_PHY_AX_CORES; core++)
 		b67_phy_clear(wl, 0x0720 + b67_be_co(core), 0x0002);
 	for (core = 0; core < B67_PHY_AX_CORES; core++)
@@ -203,9 +218,13 @@ static void b67_be_rfseq_quiet(struct b67_wl *wl)
 	b67_phy_clear(wl, 0x0406, 0x0008);
 	for (core = 0; core < B67_PHY_AX_CORES; core++)
 		b67_phy_write(wl, 0x073e + b67_be_co(core), saved[core]);
+	return err;
 }
 
-/* What the receiver looks for: CCK, OFDM, ... [D phy_ac_rxgcrs_sel_classifier] */
+/*
+ * What the receiver looks for: CCK, OFDM. Bits 2:0 are the argument, the others
+ * follow the register [pmap: arguments 0 and 5, it read 0 and all ones]
+ */
 static void b67_be_classifier(struct b67_wl *wl, u16 classes)
 {
 	b67_phy_write(wl, B67_PHY_AX_CLASSCTL,
@@ -216,8 +235,8 @@ static void b67_be_classifier(struct b67_wl *wl, u16 classes)
 /*
  * The receiver kept in the search for a carrier, or let go: with no class but
  * bit 2, then all of the band. The registers from 0x167e and 0x33a on are of
- * the wider 5 GHz PHY's subbands [I]
- * [D phy_ac_rxgcrs_stay_in_carriersearch], [T 825492], [T wl0 #549388].
+ * the wider 5 GHz PHY's subbands [I]. [T 806576-806601], [T 813531-813556],
+ * [T wl0 #144932-144996]; the masks by [pmap].
  */
 static void b67_be_carrier_search(struct b67_wl *wl, bool stay)
 {
@@ -242,9 +261,9 @@ static void b67_be_carrier_search(struct b67_wl *wl, bool stay)
 	b67_phy_write(wl, B67_PHY_AX_CCA_OFF, cca);
 }
 
-/* The cells of a table: 32-bit ones high half first, the wider in one register */
-static void b67_be_table(struct b67_wl *wl, u16 id, u16 offset, unsigned int n,
-			 const u16 *words)
+/* A table's cells: 32-bit ones high half first, the wider in one register */
+void b67_phy_be_table(struct b67_wl *wl, u16 id, u16 offset, unsigned int n,
+		      const u16 *words)
 {
 	unsigned int per = (id >> 12) + 1, i, w;
 	u16 gate = b67_phy_read(wl, B67_PHY_AX_TBL_GATE);
@@ -261,7 +280,8 @@ static void b67_be_table(struct b67_wl *wl, u16 id, u16 offset, unsigned int n,
 					    B67_PHY_AX_TABLE_DATA_LO,
 			      words ? words[0] : 0);
 		for (w = 1; per > 2 && w < per; w++)
-			b67_write16(wl, B67_MMIO_PHY_DATA, words ? words[w] : 0);
+			b67_write16(wl, B67_MMIO_PHY_DATA,
+				    words ? words[w] : 0);
 		if (words)
 			words += per;
 	}
@@ -274,9 +294,10 @@ static void b67_be_table(struct b67_wl *wl, u16 id, u16 offset, unsigned int n,
  **************************************************/
 
 /*
- * The radio's reference resistor: the code of bits 7:2 when bit 1 says that it
- * is there, within 100 ms, else 0x2d, as for one out of its range
- * [D sub_11f968], [T 760404-760463]
+ * The radio's reference resistor [T 760362-760421]: the code of bits 7:2 when
+ * bit 1 says that it is there, within 101 looks 1 ms apart, else 0x2d, as for
+ * one out of 0x2a to 0x3a [pmap: R 0x87c with all 64 codes and with bit 1 from
+ * one of nine looks on moved R 0x83d 6:0 and 0x83c 5:0]
  */
 static void b67_be_rcal(struct b67_wl *wl)
 {
@@ -314,8 +335,9 @@ static void b67_be_rcal(struct b67_wl *wl)
 /*
  * The radio's RC time constant, for the filters of both cores: two counters
  * at the crystal's 80 MHz give their code, 0x1360 if they do not come. They
- * came within 0.6 ms each time; stock waits up to 1 s, this up to 0.1 s
- * [D sub_122538], [T 760464-760659]
+ * came within 0.6 ms each time; stock waits up to 1 s, this up to 0.1 s.
+ * [T 760422-760617]; the code fits all of 285 pairs of R 0x2f4 and 0x2f2
+ * [pmap], a pair with another code would disprove it.
  */
 #define B67_BE_RCCAL_TRIES		1000
 static void b67_be_rccal(struct b67_wl *wl)
@@ -381,13 +403,16 @@ static void b67_be_rccal(struct b67_wl *wl)
 	b67_radio_clear(wl, 0x0890, 0x0100);
 }
 
-/* The PLL's lock [D wlc_phy_radio2071x_vcocal_isdone], [T 818170] */
+#define B67_BE_R_PLL			0x0840	/* Radio; bit 0: it locks */
+
+/* The PLL's lock [T 818263-818280]; stock looks 10 times, 10 us apart [pmap] */
 static int b67_be_vcocal_done(struct b67_wl *wl)
 {
 	int err;
 
 	udelay(10);
-	err = b67_be_poll(wl, B67_BE_RADIO | 0x0840, 0x0001, 0x0001, 10, 10);
+	err = b67_be_poll(wl, B67_BE_RADIO | B67_BE_R_PLL, 0x0001, 0x0001, 10,
+			  10);
 	b67_radio_set(wl, 0x083e, 0x0040);
 	b67_radio_clear(wl, 0x082a, 0x0001);
 	b67_radio_set(wl, 0x082a, 0x0001);
@@ -395,15 +420,13 @@ static int b67_be_vcocal_done(struct b67_wl *wl)
 	return err;
 }
 
-static void b67_be_run(struct b67_wl *wl, const u16 *p, u16 co, int *err);
-
 /*
  * The calibration of the ADCs, both of each core: the program runs it with
  * the radio's registers of the list put aside, then its results go from three
  * registers, the first ADC's in bits 5:0 and the second's in 13:8, to where
- * they are used [D wlc_phy_radio2071x_afe_cal_main], [T 818658-819767]
+ * they are used [T 818794-819854], [pmap: 120 sets of values of the three]
  */
-static void b67_be_afecal(struct b67_wl *wl, int *err)
+static int b67_be_afecal(struct b67_wl *wl)
 {
 	static const u16 regs[] = {
 		0x00fc, 0x0118, 0x008d, 0x011b, 0x00d0, 0x00c1, 0x00c2, 0x00a2,
@@ -414,17 +437,23 @@ static void b67_be_afecal(struct b67_wl *wl, int *err)
 	static const u16 bbmult[] = { 0x0063, 0x0073, 0x0067, 0x0077 };
 	u16 saved[B67_PHY_AX_CORES][ARRAY_SIZE(regs)];
 	unsigned int core, i;
+	int err;
 
-	b67_be_rfseq(wl, B67_BE_RFSEQ_RX2TX);
-	/* Nothing transmitted: the baseband multipliers, which come back after */
+	err = b67_be_rfseq(wl, B67_BE_RFSEQ_RX2TX);
+	if (err)
+		return err;
+	/* Nothing transmitted: the multipliers, which come back after */
 	for (i = 0; i < ARRAY_SIZE(bbmult); i++)
-		b67_be_table(wl, 0x32, bbmult[i], 1, NULL);
+		b67_phy_be_table(wl, 0x32, bbmult[i], 1, NULL);
 	for (core = 0; core < B67_PHY_AX_CORES; core++)
 		for (i = 0; i < ARRAY_SIZE(regs); i++)
 			saved[core][i] = b67_radio_read(wl, regs[i] +
 							b67_be_co(core));
-	for (core = 0; core < B67_PHY_AX_CORES; core++)
-		b67_be_run(wl, b67_be_afe[0], b67_be_co(core), err);
+	for (core = 0; core < B67_PHY_AX_CORES; core++) {
+		err = b67_be_run(wl, b67_be_afe[0], b67_be_co(core));
+		if (err)
+			return err;
+	}
 	for (core = 0; core < B67_PHY_AX_CORES; core++)
 		for (i = 0; i < ARRAY_SIZE(regs); i++)
 			b67_radio_write(wl, regs[i] + b67_be_co(core),
@@ -446,6 +475,7 @@ static void b67_be_afecal(struct b67_wl *wl, int *err)
 			      (b >> 8 & 0x3f) << 6 | (c >> 8 & 0x3f));
 		b67_radio_set(wl, 0x00a3 + co, 0x0100);
 	}
+	return 0;
 }
 
 /*
@@ -469,7 +499,10 @@ static bool b67_be_dccal_once(struct b67_wl *wl, const u16 *done,
 	return ok;
 }
 
-/* Stock tries it 7 times [D phy_ac_dccal], and goes on without a result */
+/*
+ * Stock tries it 7 times while a bit of the registers of done bits is 0, and
+ * goes on without a result [pmap: in each of the 16 bit 0, bit 15 or all at 0]
+ */
 #define B67_BE_DCCAL_TRIES		7
 
 static void b67_be_dccal_failed(struct b67_wl *wl, const char *what)
@@ -496,8 +529,8 @@ static void b67_be_dccal_run(struct b67_wl *wl, unsigned int us)
 }
 
 /*
- * The digital rest of it [D phy_ax_dccal_digcorr_dcoe], [T 823241-823430]:
- * 0.7 ms at 80 MHz, 0.3 ms below
+ * The digital rest of it [T 823295-823484]: 0.7 ms at 80 MHz, 0.3 ms below
+ * [pmap: the pause at 0x1006, 0x1808, 0xd024, 0xd826 and 0xe02a]
  */
 static void b67_be_dccal_dcoe(struct b67_wl *wl, u16 chanspec)
 {
@@ -543,14 +576,10 @@ static void b67_be_dccal_dcoe(struct b67_wl *wl, u16 chanspec)
 	}
 }
 
-/*
- * The transmitter's power detector without a signal: the mean of 8 samples of
- * 10 bits, signed [D wlc_phy_poll_samps_acphy], [T 825604-825788]
- */
-static void b67_be_tssi_sample(struct b67_wl *wl, unsigned int core)
+/* A reset of both cores' ADCs [T 825589-825611], with the pauses of [pmap] */
+void b67_phy_be_adc_pulse(struct b67_wl *wl)
 {
-	unsigned int i, c;
-	int sum = 0;
+	unsigned int c;
 
 	for (c = 0; c < B67_PHY_AX_CORES; c++) {
 		b67_phy_write(wl, 0x0739 + b67_be_co(c), 0x0080);
@@ -564,6 +593,32 @@ static void b67_be_tssi_sample(struct b67_wl *wl, unsigned int core)
 		b67_phy_write(wl, 0x0739 + b67_be_co(c), 0);
 	}
 	udelay(1);
+}
+
+/*
+ * The idle TSSI that the power loop is right with: 64 around those of all ups
+ * of the captured board, -267 to -241 at 2.4 GHz and -497 to -475 at 5 GHz,
+ * but not the end of the converter [I]
+ */
+#define B67_BE_TSSI_2G_LOW		(-331)
+#define B67_BE_TSSI_2G_HIGH		(-177)
+#define B67_BE_TSSI_5G_LOW		(-511)
+#define B67_BE_TSSI_5G_HIGH		(-411)
+
+/*
+ * The transmitter's power detector without a signal: the mean of 8 samples of
+ * 10 bits, signed [T 825611-825793]. The sum is shifted, not divided: so for
+ * 150 sets of 8 reads of P 0x648 [pmap]; one that is not would disprove it.
+ */
+static int b67_be_tssi_sample(struct b67_wl *wl, unsigned int core)
+{
+	bool is_2g = b67_band_2g(wl);
+	int low = is_2g ? B67_BE_TSSI_2G_LOW : B67_BE_TSSI_5G_LOW;
+	int high = is_2g ? B67_BE_TSSI_2G_HIGH : B67_BE_TSSI_5G_HIGH;
+	unsigned int i;
+	int sum = 0;
+
+	b67_phy_be_adc_pulse(wl);
 	b67_be_pause(100);
 	for (i = 0; i < 8; i++) {
 		b67_phy_set(wl, 0x0395, 0x0004);
@@ -576,7 +631,13 @@ static void b67_be_tssi_sample(struct b67_wl *wl, unsigned int core)
 				     9);
 		b67_phy_clear(wl, 0x0395, 0x0004);
 	}
-	wl->phy_be->tssi[core] = sum >> 3;
+	sum >>= 3;
+	wl->phy_be->tssi[core] = sum;
+	if (sum >= low && sum <= high)
+		return 0;
+	dev_err(&wl->core->dev, "PHY: idle TSSI %d of core %u, not %d to %d: the TX power would be wrong\n",
+		sum, core, low, high);
+	return -EIO;
 }
 
 static void b67_be_tssi_set(struct b67_wl *wl, unsigned int core)
@@ -596,32 +657,45 @@ static void b67_be_tssi_set(struct b67_wl *wl, unsigned int core)
  * The programs
  **************************************************/
 
+/* The bytes of the rates that are off, which have the target in them */
+static u16 b67_be_ppr(const struct b67_wl *wl, u16 v)
+{
+	const u8 off = B67_BE_PPR_OFF | B67_BE_POWER_TARGET(B67_BE_POWER_DBM);
+	u8 now = B67_BE_PPR_OFF | wl->phy_be->target;
+	u8 low = v, high = v >> 8;
+
+	return (high == off ? now : high) << 8 | (low == off ? now : low);
+}
+
 /* n values of a memory from @offset on; how many words they take */
 static unsigned int b67_be_mem(struct b67_wl *wl, u16 mem, u16 offset,
 			       unsigned int n, const u16 *v)
 {
+	bool skip = wl->phy_be->ppr_only;
 	unsigned int i;
 
 	switch (mem) {
 	case B67_BE_MEM_PPR:
 		for (i = 0; i < n; i++)
 			b67_shm_write32(wl, B67_BE_OBJ_PPR, offset + i,
-					v[2 * i] | (u32)v[2 * i + 1] << 16);
+					b67_be_ppr(wl, v[2 * i]) |
+					(u32)b67_be_ppr(wl, v[2 * i + 1]) <<
+					16);
 		return 2 * n;
 	case B67_BE_MEM_DSP:
-		for (i = 0; i < n; i++)
+		for (i = 0; !skip && i < n; i++)
 			writel(v[2 * i] | (u32)v[2 * i + 1] << 16,
 			       wl->phy_be->dsp + offset + 4 * i);
 		return 2 * n;
 	case B67_BE_MEM_SHMX:
-		for (i = 0; i < n; i++)
+		for (i = 0; !skip && i < n; i++)
 			b67_shmx_write16(wl, offset + 2 * i, v[i]);
 		return n;
 	}
 	return 0;
 }
 
-static void b67_be_call(struct b67_wl *wl, unsigned int fn, u16 arg, int *err)
+static int b67_be_call(struct b67_wl *wl, unsigned int fn, u16 arg)
 {
 	switch (fn) {
 	case B67_BE_FN_FGC:
@@ -631,11 +705,9 @@ static void b67_be_call(struct b67_wl *wl, unsigned int fn, u16 arg, int *err)
 		b67_be_reset_cca(wl);
 		break;
 	case B67_BE_FN_RFSEQ:
-		b67_be_rfseq(wl, B67_BE_RFSEQ_RESET2RX);
-		break;
+		return b67_be_rfseq(wl, B67_BE_RFSEQ_RESET2RX);
 	case B67_BE_FN_RFSEQ_QUIET:
-		b67_be_rfseq_quiet(wl);
-		break;
+		return b67_be_rfseq_quiet(wl);
 	case B67_BE_FN_CLASSIFIER:
 		b67_be_classifier(wl, arg);
 		break;
@@ -649,12 +721,9 @@ static void b67_be_call(struct b67_wl *wl, unsigned int fn, u16 arg, int *err)
 		b67_be_rccal(wl);
 		break;
 	case B67_BE_FN_VCOCAL_DONE:
-		if (b67_be_vcocal_done(wl))
-			*err = -EIO;
-		break;
+		return b67_be_vcocal_done(wl);
 	case B67_BE_FN_AFECAL:
-		b67_be_afecal(wl, err);
-		break;
+		return b67_be_afecal(wl);
 	case B67_BE_FN_DCCAL_RUN:
 		b67_be_dccal_run(wl, arg);
 		break;
@@ -662,30 +731,31 @@ static void b67_be_call(struct b67_wl *wl, unsigned int fn, u16 arg, int *err)
 		b67_be_dccal_dcoe(wl, wl->phy_be->chanspec);
 		break;
 	case B67_BE_FN_TSSI_SAMPLE:
-		b67_be_tssi_sample(wl, arg);
-		break;
+		return b67_be_tssi_sample(wl, arg);
 	case B67_BE_FN_TSSI_SET:
 		b67_be_tssi_set(wl, arg);
 		break;
 	}
+	return 0;
 }
 
 /*
- * A program (tables_phy_be.h), its PHY and radio registers from @co on. *err
- * is set if the radio's PLL does not lock; it goes on to the end all the same,
- * so that what it began is ended.
+ * A program (tables_phy_be.h), its PHY and radio registers from @co on, to its
+ * end or the first wait that fails. The first look at the PLL (R 0x840) may:
+ * B67_BE_FN_VCOCAL_DONE looks again after it, and that one counts.
  */
-static void b67_be_run(struct b67_wl *wl, const u16 *p, u16 co, int *err)
+int b67_be_run(struct b67_wl *wl, const u16 *p, u16 co)
 {
 	unsigned int n;
 	u16 op;
+	int err;
 
 	for (;;) {
 		op = *p >> 12;
 		n = *p++ & 0x0fff;
 		switch (op) {
 		case B67_BE_OP_END:
-			return;
+			return 0;
 		case B67_BE_OP_PW:
 			for (; n--; p += 2)
 				b67_phy_write(wl, p[0] + co, p[1]);
@@ -709,22 +779,24 @@ static void b67_be_run(struct b67_wl *wl, const u16 *p, u16 co, int *err)
 					      p[1]);
 			break;
 		case B67_BE_OP_TAB:
-			b67_be_table(wl, p[0], p[1], n, p + 2);
+			b67_phy_be_table(wl, p[0], p[1], n, p + 2);
 			p += 2 + n * ((p[0] >> 12) + 1);
 			break;
 		case B67_BE_OP_TABZ:
-			b67_be_table(wl, p[0], p[1], n, NULL);
+			b67_phy_be_table(wl, p[0], p[1], n, NULL);
 			p += 2;
 			break;
 		case B67_BE_OP_TABR:
-			b67_be_table(wl, p[0], p[1], n, b67_be_tabs[p[2]]);
+			b67_phy_be_table(wl, p[0], p[1], n, b67_be_tabs[p[2]]);
 			p += 3;
 			break;
 		case B67_BE_OP_DELAY:
 			b67_be_pause(n);
 			break;
 		case B67_BE_OP_CALL:
-			b67_be_call(wl, n, *p++, err);
+			err = b67_be_call(wl, n, *p++);
+			if (err)
+				return err;
 			break;
 		case B67_BE_OP_SHM:
 			for (; n--; p += 2)
@@ -732,7 +804,7 @@ static void b67_be_run(struct b67_wl *wl, const u16 *p, u16 co, int *err)
 			break;
 		case B67_BE_OP_IHR:
 			for (; n--; p += 2)
-				b67_shm_write16(wl, B67_BE_OBJ_IHR, p[0], p[1]);
+				b67_shm_write16(wl, B67_SHM_HW, p[0], p[1]);
 			break;
 		case B67_BE_OP_D11M:
 			for (; n--; p += 3) {
@@ -744,7 +816,9 @@ static void b67_be_run(struct b67_wl *wl, const u16 *p, u16 co, int *err)
 			}
 			break;
 		case B67_BE_OP_POLL:
-			b67_be_poll(wl, p[0] + co, p[1], p[2], p[3], n);
+			err = b67_be_poll(wl, p[0] + co, p[1], p[2], p[3], n);
+			if (err && p[0] != (B67_BE_RADIO | B67_BE_R_PLL))
+				return err;
 			p += 4;
 			break;
 		case B67_BE_OP_MEM:
@@ -756,10 +830,10 @@ static void b67_be_run(struct b67_wl *wl, const u16 *p, u16 co, int *err)
 
 static int b67_be_run_list(struct b67_wl *wl, const u16 * const *list)
 {
-	int err = 0;
+	int err;
 
 	for (; *list; list++) {
-		b67_be_run(wl, *list, 0, &err);
+		err = b67_be_run(wl, *list, 0);
 		if (err)
 			return err;
 		cond_resched();
@@ -772,89 +846,150 @@ static int b67_be_run_list(struct b67_wl *wl, const u16 * const *list)
  **************************************************/
 
 /*
- * The programs are those of the user's level at the captures: a target of
- * 11.5 dBm (P 0x646, 0x2e in 0.25 dBm) and all rates 1.5 dB below it. Nothing
- * here goes above; a level below it is a larger distance of each rate from the
- * target, in 0.25 dB as the records and the responses have it.
+ * A level is a target of the power loop, 1.5 dB above it in 0.25 dBm, and all
+ * rates 1.5 dB below the target. So stock has it for its targets 0x2e, 0x56
+ * and 0x62, at 10, 20 and 23 dBm [I]: the target registers, the low byte of
+ * IHR 0x6c1 and the bytes of the rates that are off in the memory of the
+ * power by rate move together (capture 2026-12-20 23:55, wl1 #383663-407163,
+ * wl0 #197601-395937).
+ *
+ * 10 dBm is the most here. The least target is that of 0 dBm: below it, and on
+ * a board of unknown PAs, the rest is a larger distance of the rates in the
+ * records and the responses, which the memory by rate does not have.
  */
-#define B67_BE_POWER_DBM		10
-#define B67_BE_POWER_TARGET		0x2e
-#define B67_BE_POWER_BACKOFF		6
-#define B67_BE_POWER_BACKOFF_MAX	0x3e
+#define B67_BE_POWER_TARGET_MIN		B67_BE_POWER_TARGET(0)
+#define B67_BE_POWER_BACKOFF_MAX	0x3e	/* The most that a record has */
+#define B67_BE_POWER_DBM_MIN		(-20)
 
-static u16 b67_be_backoff(int limit)
+#define B67_BE_IHR_TARGET		0x06c1
+#define B67_BE_IHR_TARGET_HIGH		0x6600
+
+/* The target of a limit in dBm before its floor, in 0.25 dBm */
+static int b67_be_wanted(const struct b67_wl *wl, int limit)
 {
-	int level = clamp(limit, 0, B67_BE_POWER_DBM);
+	limit = clamp(limit, B67_BE_POWER_DBM_MIN, B67_BE_POWER_DBM);
+	return B67_BE_POWER_TARGET(limit) -
+	       (wl->phy_be->pa_known ? 0 : B67_BE_UNKNOWN_CUT);
+}
 
-	return min(B67_BE_POWER_BACKOFF + 4 * (B67_BE_POWER_DBM - level),
-		   B67_BE_POWER_BACKOFF_MAX);
+static int b67_be_target(const struct b67_wl *wl, int limit)
+{
+	return max(b67_be_wanted(wl, limit), B67_BE_POWER_TARGET_MIN);
+}
+
+/* The distance of the rates from the target, in 0.25 dB */
+static u16 b67_be_backoff(const struct b67_wl *wl, int limit)
+{
+	return min(B67_BE_POWER_BACKOFF + b67_be_target(wl, limit) -
+		   b67_be_wanted(wl, limit), B67_BE_POWER_BACKOFF_MAX);
 }
 
 /* Of the responses, and of the beacons, which take theirs from them */
 static void b67_be_power_words(struct b67_wl *wl, int limit)
 {
 	u16 chanspec = wl->phy_be->chanspec;
-	u16 backoff = b67_be_backoff(limit);
+	u16 backoff = b67_be_backoff(wl, limit);
 	u16 cck = b67_chanspec_2g(chanspec) ? backoff : B67_BE_RSP_NO_CCK;
 	unsigned int i, bw;
 
 	for (bw = 0; bw <= b67_chanspec_bw(chanspec); bw++) {
 		for (i = 0; i < 8; i++)
 			b67_shm_write16(wl, B67_SHM_SHARED,
-					B67_BE_SHM_RSP_OFDM(i, bw), backoff);
+					B67_BE_SHM_RSP_OFDM(wl, i, bw),
+					backoff);
 		for (i = 0; i < 4; i++)
 			b67_shm_write16(wl, B67_SHM_SHARED,
-					B67_BE_SHM_RSP_CCK(i, bw), cck);
+					B67_BE_SHM_RSP_CCK(wl, i, bw), cck);
 	}
 }
 
-static int b67_phy_be_power_cck(u16 chanspec, int limit)
+/*
+ * The level of a limit, with the MAC suspended and the power loop off while
+ * the target moves [T 365697-376711], [T wl0 #354184-365682]. The program has
+ * the memories of the power by rate; of those only the object window's has the
+ * target in it, so a change of the level leaves the other two, which need the
+ * CM7 suspended.
+ */
+static void b67_be_power_level(struct b67_wl *wl, int limit, bool all)
+{
+	static const u16 targets[] = { 0x0646, 0x0846, 0x1ea1, 0x20a1 };
+	const struct b67_be_chanspec *cs = b67_be_find(wl->phy_be->chanspec);
+	struct b67_phy_be *be = wl->phy_be;
+	unsigned int i;
+	u16 loop;
+
+	loop = b67_phy_read(wl, B67_PHY_AX_TPC) & B67_PHY_AX_TPC_ON;
+	b67_phy_clear(wl, B67_PHY_AX_TPC, B67_PHY_AX_TPC_ON);
+	be->target = b67_be_target(wl, limit);
+	be->ppr_only = !all;
+	b67_be_run_list(wl, cs->power);
+	be->ppr_only = false;
+	b67_shm_write16(wl, B67_SHM_HW, B67_BE_IHR_TARGET,
+			B67_BE_IHR_TARGET_HIGH | be->target);
+	for (i = 0; i < ARRAY_SIZE(targets); i++)
+		b67_phy_write(wl, targets[i], be->target);
+	b67_be_power_words(wl, limit);
+	b67_phy_set(wl, B67_PHY_AX_TPC, loop);
+}
+
+static int b67_phy_be_power_cck(const struct b67_wl *wl, u16 chanspec,
+				int limit)
 {
 	if (!b67_chanspec_2g(chanspec) || !b67_be_find(chanspec))
 		return -EINVAL;
-	return b67_be_backoff(limit);
+	return b67_be_backoff(wl, limit);
 }
 
-static int b67_phy_be_power_mcs(u16 chanspec, unsigned int bw,
-				unsigned int mcs, int limit, unsigned int cores)
+static int b67_phy_be_power_mcs(const struct b67_wl *wl, u16 chanspec,
+				unsigned int bw, unsigned int mcs, int limit,
+				unsigned int cores)
 {
 	if (!b67_be_find(chanspec) || bw > b67_chanspec_bw(chanspec))
 		return -EINVAL;
-	return b67_be_backoff(limit);
+	return b67_be_backoff(wl, limit);
 }
 
-static int b67_phy_be_power_dbm(u16 chanspec, int limit, int *dbm)
+/*
+ * The most that a frame has: the target's level, without what the records and
+ * the responses may be below it
+ */
+static int b67_phy_be_power_dbm(const struct b67_wl *wl, u16 chanspec,
+				int limit, int *dbm)
 {
 	if (!b67_be_find(chanspec))
 		return -EINVAL;
-	*dbm = (B67_BE_POWER_TARGET - b67_be_backoff(limit)) / 4;
+	*dbm = (b67_be_target(wl, limit) - B67_BE_POWER_BACKOFF) / 4;
 	return 0;
 }
 
-static int b67_phy_be_power_target(u16 chanspec, int limit, int *qdbm)
+static int b67_phy_be_power_target(const struct b67_wl *wl, u16 chanspec,
+				   int limit, int *qdbm)
 {
 	if (!b67_be_find(chanspec))
 		return -EINVAL;
-	*qdbm = B67_BE_POWER_TARGET;
+	*qdbm = b67_be_target(wl, limit);
 	return 0;
 }
 
 static bool b67_phy_be_power_changes(struct b67_wl *wl, u16 chanspec, int limit)
 {
 	return b67_be_find(chanspec) &&
-	       b67_shm_read16(wl, B67_SHM_SHARED, B67_BE_SHM_RSP_OFDM(0, 0)) !=
-	       b67_be_backoff(limit);
+	       (wl->phy_be->target != b67_be_target(wl, limit) ||
+		b67_shm_read16(wl, B67_SHM_SHARED,
+			       B67_BE_SHM_RSP_OFDM(wl, 0, 0)) !=
+		b67_be_backoff(wl, limit));
 }
 
 static int b67_phy_be_power_set(struct b67_wl *wl, u16 chanspec, int limit)
 {
-	if (!b67_be_find(chanspec))
+	if (!b67_be_find(chanspec) || chanspec != wl->phy_be->chanspec)
 		return -EINVAL;
-	b67_be_power_words(wl, limit);
+	if (b67_phy_be_power_changes(wl, chanspec, limit))
+		b67_be_power_level(wl, limit, false);
 	return 0;
 }
 
-/* The target stays, so nothing waits for the loop */
+/* The records' distances are of the new target at once: no wait for the loop */
 static bool b67_phy_be_power_staged(struct b67_wl *wl, u16 chanspec, int limit)
 {
 	return false;
@@ -899,18 +1034,49 @@ static bool b67_phy_be_known(u16 chanspec)
 	return b67_be_find(chanspec);
 }
 
-/* 0 is on [D phy_ac_ana_switch] */
+/* 0 before all that uses the PHY [T 266277], 0xf4 at a detach [T 11049] */
 static void b67_phy_be_switch_analog(struct b67_wl *wl, bool on)
 {
 	b67_write16(wl, B67_MMIO_PHY0, on ? 0 : 0x00f4);
 }
 
+/* What a program may have been in the middle of: a tone, the forced clock */
+static void b67_be_abort(struct b67_wl *wl)
+{
+	b67_phy_set(wl, B67_BE_TONE_CTL, B67_BE_TONE_CTL_STOP);
+	b67_be_fgc(wl, false);
+	b67_phy_be_switch_analog(wl, false);
+}
+
+/*
+ * What takes the PHY to a chanspec from the one before without an init: what
+ * the stock driver writes for a switch when it runs on a model of the
+ * registers [I]. It depends on the width before, not on the channel. NULL if
+ * the PHY is not as an init and its calibration left it.
+ */
+static const u16 * const *b67_be_switch_list(const struct b67_phy_be *be,
+					     const struct b67_be_chanspec *cs)
+{
+	if (!b67_modparam_be_switch || !be->chanspec || be->crs ||
+	    be->desense.level || be->txcal.ran)
+		return NULL;
+	return b67_chanspec_bw(be->chanspec) == b67_chanspec_bw(cs->chanspec) ?
+	       cs->channel : cs->width;
+}
+
 /*
  * The whole init for a chanspec, with the MAC suspended or not yet enabled:
  * the radio's power-up, the tables, the channel; then what the calibration
- * leaves, as measured on this router's own unit, and the TX power.
+ * leaves, as the stock driver measured it on the captured WR3600E at this
+ * chanspec or, where no capture has it, at the nearest one that does (cal of
+ * the table), and the TX power. It ends at the first wait that fails, but for
+ * those that stock has a value for or does without: the reference resistor,
+ * the RC constant and the DC offsets. The core is not to transmit then.
+ *
+ * With @running, from another chanspec of the band: only the channel's part of
+ * it where that is enough (b67_be_switch_list()).
  */
-static int b67_be_tune(struct b67_wl *wl, u16 chanspec)
+static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running)
 {
 	const struct b67_be_chanspec *cs = b67_be_find(chanspec);
 	static const u32 bw[] = {
@@ -919,45 +1085,57 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec)
 	};
 	struct b67_phy_be *be = wl->phy_be;
 	struct bcmn_device *core = wl->core;
+	const u16 * const *list = NULL;
 	ktime_t start = ktime_get();
-	u16 tpc;
+	u16 loop;
 	int err;
 
 	if (!cs || b67_chanspec_bw(chanspec) >= ARRAY_SIZE(bw))
 		return -EINVAL;
+	if (running)
+		list = b67_be_switch_list(be, cs);
 	be->chanspec = chanspec;
 	be->timeouts = 0;
+	be->tune++;
+	be->ring_n = 0;
 	be->crs = 0;
-	memset(be->ring, 0, sizeof(be->ring));
 	wl->ax.tbl_gate_depth = 0;
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_BE_SHM_CHANSPEC, chanspec);
-	b67_shmx_write16(wl, B67_BE_SHMX_CHANSPEC, chanspec);
+	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_CHAN, chanspec);
+	b67_shmx_write16(wl, B67_SHMX_CHANSPEC, chanspec);
 	b67_phy_be_switch_analog(wl, true);
 	bcmn_awrite32(core, BCMN_IOCTL,
 		      (bcmn_aread32(core, BCMN_IOCTL) &
 		       ~B67_BCMA_IOCTL_PHY_BW) | bw[b67_chanspec_bw(chanspec)]);
 
-	err = b67_be_run_list(wl, cs->init);
+	err = b67_be_run_list(wl, list ?: cs->init);
 	if (err) {
-		dev_err(&core->dev, "PHY init of chanspec 0x%04x: the PLL does not lock\n",
-			chanspec);
+		dev_err(&core->dev, "PHY %s chanspec 0x%04x failed (%d): no TX\n",
+			list ? "switch to" : "init of", chanspec, err);
+		b67_be_abort(wl);
 		be->chanspec = 0;
 		return err;
 	}
 
 	/* The loop of the TX power off while its tables change */
 	b67_be_carrier_search(wl, true);
-	tpc = b67_phy_read(wl, B67_PHY_AX_TPC) & B67_PHY_AX_TPC_ON;
+	loop = b67_phy_read(wl, B67_PHY_AX_TPC) & B67_PHY_AX_TPC_ON;
 	b67_phy_clear(wl, B67_PHY_AX_TPC, B67_PHY_AX_TPC_ON);
+	b67_phy_be_txcal(wl);
 	b67_be_run_list(wl, cs->cal);
-	b67_be_run_list(wl, cs->power);
-	b67_be_power_words(wl, wl->power);
-	b67_phy_set(wl, B67_PHY_AX_TPC, tpc);
+	if (list && cs->rest)
+		b67_be_run_list(wl, cs->rest);
+	b67_phy_be_txcal_load(wl);
+	/* Those of this board's PAs in place of the captured board's */
+	if (be->pa_known)
+		b67_phy_be_power_tables(wl);
+	b67_be_power_level(wl, wl->power, true);
+	b67_phy_set(wl, B67_PHY_AX_TPC, loop);
 	b67_be_carrier_search(wl, false);
 	b67_be_reset_cca(wl);
+	b67_phy_be_desense_reset(wl);
 
-	dev_info(&core->dev, "PHY init of chanspec 0x%04x: %lld us, R 0x%02x, RC 0x%04x, idle TSSI %d %d, %u without an end\n",
-		 chanspec, ktime_us_delta(ktime_get(), start), be->rcal,
+	dev_info(&core->dev, "PHY %s chanspec 0x%04x: %lld us, R 0x%02x, RC 0x%04x, idle TSSI %d %d, %u without an end\n",
+		 list ? "switch to" : "init of", chanspec, ktime_us_delta(ktime_get(), start), be->rcal,
 		 be->rccal, be->tssi[0], be->tssi[1], be->timeouts);
 	return 0;
 }
@@ -966,17 +1144,17 @@ static int b67_phy_be_init_chanspec(struct b67_wl *wl, u16 chanspec)
 {
 	wl->ax.color = B67_PHY_AX_BSS_COLOR_RESET;
 	wl->ax.sta_color_on = false;
-	return b67_be_tune(wl, chanspec);
+	return b67_be_tune(wl, chanspec, false);
 }
 
 /*
- * No move of a running radio is known from a capture, so a switch is an init:
- * tens of ms longer than stock's [I], with the MAC suspended by the caller.
+ * No move of a running radio is known from a capture, so a switch is an init
+ * unless be_switch is set. The caller has suspended the MAC.
  */
 static int b67_phy_be_switch_chanspec(struct b67_wl *wl, u16 chanspec,
 				      enum b67_phy_ax_switch how)
 {
-	int err = b67_be_tune(wl, chanspec);
+	int err = b67_be_tune(wl, chanspec, true);
 
 	if (!err)
 		b67_phy_ax_bss_color_write(wl);
@@ -994,7 +1172,7 @@ static int b67_phy_be_umsched(struct b67_wl *wl, u16 chanspec, const u16 *list)
 }
 
 /**************************************************
- * The periodic job
+ * The state (the periodic jobs are in phy_be_watch.c)
  **************************************************/
 
 static int b67_phy_be_watch_alloc(struct b67_wl *wl)
@@ -1004,6 +1182,7 @@ static int b67_phy_be_watch_alloc(struct b67_wl *wl)
 	if (!be)
 		return -ENOMEM;
 	be->wl = wl;
+	b67_phy_be_watch_init(be);
 	be->dsp = bcmn_window_map(wl->core->bus, B67_BE_DSP_DATA,
 				  B67_BE_DSP_DATA_LEN);
 	if (!be->dsp) {
@@ -1011,6 +1190,7 @@ static int b67_phy_be_watch_alloc(struct b67_wl *wl)
 		return -ENOMEM;
 	}
 	wl->phy_be = be;
+	b67_phy_be_power_init(wl);
 	return 0;
 }
 
@@ -1025,19 +1205,8 @@ static void b67_phy_be_watch_free(struct b67_wl *wl)
 	kfree(be);
 }
 
-static void b67_phy_be_watch_start(struct b67_wl *wl)
-{
-}
-
-static void b67_phy_be_watch_stop(struct b67_wl *wl)
-{
-}
-
+/* A switch is an init here, which starts the jobs' state again */
 static void b67_phy_be_watch_switch(struct b67_wl *wl, bool visit)
-{
-}
-
-static void b67_phy_be_watch_dump(struct b67_wl *wl, struct seq_file *s)
 {
 }
 
@@ -1045,7 +1214,7 @@ static void b67_phy_be_watch_dump(struct b67_wl *wl, struct seq_file *s)
  * The rest
  **************************************************/
 
-/* As stock at a BSS's start: the colour, then bit 5 of the control [T 1113410] */
+/* As stock at a BSS's start: the colour, then control bit 5 [T 1113410] */
 static void b67_phy_be_bss_color(struct b67_wl *wl, u8 color)
 {
 	b67_phy_ax_bss_color(wl, color);
@@ -1071,6 +1240,9 @@ static void b67_phy_be_dump(struct b67_wl *wl, struct seq_file *s)
 	seq_printf(s, "PHY chanspec 0x%04x, R 0x%02x, RC 0x%04x, idle TSSI %d %d, %u without an end\n",
 		   be->chanspec, be->rcal, be->rccal, be->tssi[0], be->tssi[1],
 		   be->timeouts);
+	seq_printf(s, "PA parameters %s\n", be->pa_known ? "of the board's NVM" :
+		   "not known, TX power held lower");
+	b67_phy_be_txcal_dump(wl, s);
 	seq_printf(s, "TX power loop 0x%04x 0x%04x, target 0x%04x, class 0x%04x\n",
 		   est[0], est[1], b67_phy_read(wl, B67_PHY_AX_TPC_TARGET),
 		   b67_phy_read(wl, B67_PHY_AX_CLASSCTL));

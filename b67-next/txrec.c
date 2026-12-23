@@ -91,7 +91,7 @@ static const char * const b67_rec_names[B67_REC_TYPES] = {
 #define B67_REC_LINK_WORDS		(64 / 4)
 #define B67_REC_LINK_PART_WORDS		(48 / 4)
 #define B67_REC_UNK256_WORDS		(256 / 4)
-/* Of the 802.11be cores [D wlc_ratelinkmem_upd_lmem_int] */
+/* Of the 802.11be cores: the copies' length [T2 wl1 #2220242, #2222519] */
 #define B67_REC_BE_LINK_WORDS		(0x68 / 4)
 #define B67_REC_BE_LINK_PART_WORDS	(0x60 / 4)
 
@@ -127,9 +127,11 @@ static const struct b67_rec_map b67_rec_map_ax = {
 };
 
 /*
- * [T wl1 #302548-302554, #394695, #1149650], [D wlc_ratelinkmem_hw_init]; the
- * words of shared memory X from the stock driver's table of them [L], 0xfe
- * [T wl1 #1149654]
+ * [T wl1 #302545-306643, #394695, #1149650]; the words of shared memory X
+ * [T2 wl1 #2220228-2220231, #2220244]
+ *
+ * [pmap]: the stock driver's functions run on a model of the registers and the
+ * memory of the running driver, with one input changed, and what moved then.
  */
 static const struct b67_rec_map b67_rec_map_be = {
 	.m2m		= B67_M2M_D11_SP1_BE,
@@ -240,7 +242,7 @@ static const struct b67_rec_map b67_rec_map_be = {
 /*
  * The rate record's entries of the 802.11be cores: the first words as above,
  * with a PLCP header of 8 bytes, so the PHY control begins a halfword later
- * [D wlc_tx_fill_rate_entry], [L]
+ * [L: 44 records], [pmap: one bit of a rate at a time]. STBC was in none.
  */
 #define B67_RATE_BE_W2_FORMAT		GENMASK(18, 16)
 #define B67_RATE_BE_W2_UNK		BIT(23)
@@ -253,9 +255,10 @@ static const struct b67_rec_map b67_rec_map_be = {
 
 /*
  * The link record of the 802.11be cores [L: of the stock driver's four stations
- * on 5 GHz and one on 2.4 GHz, with its own decode], [D wlc_tx_fill_link_entry
- * and what it calls]. The first copy to a slot goes one on in the count that
- * the slot's record has [D wlc_ratelinkmem_upd_lmem_int].
+ * on 5 GHz and one on 2.4 GHz, with its own decode]. The first copy to a
+ * station's slot goes one on in the count that the slot's record has, as in all
+ * 21 of the captures of 1223 [T2 wl1 #2220582-2220702]; that to the core's own
+ * slot leaves it, in all 12 [T2 wl1 #1102243-1115891].
  */
 #define B67_LINK_BE_W0_COUNT		GENMASK(6, 5)
 #define B67_LINK_BE_W0_COLOR		GENMASK(13, 8)
@@ -290,7 +293,7 @@ static const struct b67_rec_map b67_rec_map_be = {
 /*
  * The bank of the rate records that the host's own loads and stores reach, of
  * the 802.11be cores (inferred): each write goes to both, and 0 is the rest
- * [D wlc_ratelinkmem_hw_init]
+ * [T2 wl1 #2220245-2220253]
  */
 #define B67_MMIO_BE_REC_BANK		0x7F8
 #define  B67_BE_REC_BANK_0		0x0004
@@ -660,6 +663,7 @@ static int b67_txrec_command(struct b67_txrec *txrec, u8 slot,
 {
 	struct b67_wl *wl = txrec->wl;
 	u16 at = txrec->map->shmx_cmd;
+	u16 done;
 	u32 val;
 	int err;
 
@@ -681,7 +685,11 @@ static int b67_txrec_command(struct b67_txrec *txrec, u8 slot,
 		return err;
 	}
 	txrec->cmds++;
-	if (!(b67_shmx_read16(wl, at) & B67_CMD_DONE))
+	done = b67_shmx_read16(wl, at);
+	/* The 802.11be cores' has other bits too */
+	if (wl->chip->be)
+		done &= B67_CMD_DONE;
+	if (done != B67_CMD_DONE)
 		txrec->cmds_odd++;
 	return 0;
 }
@@ -721,7 +729,7 @@ static void b67_txrec_be_clear(struct b67_txrec *txrec)
  * As __b67_txrec_copy_link_cmd(), of the 802.11be cores [T2 wl1
  * #2220226-2220253, #2222505-2222524]: FRESH is the first copy to a slot. After
  * a station's, the word with the first entry's powers at 20 and 40 MHz in the
- * slot's old rate record becomes all ones [D wlc_ratelinkmem_upd_lmem_int].
+ * slot's old rate record becomes all ones [T2 wl1 #2220245-2220253].
  */
 static int b67_txrec_copy_link_be(struct b67_txrec *txrec, u8 slot, bool fresh,
 				  const u32 *words, unsigned int n_words)
@@ -740,7 +748,8 @@ static int b67_txrec_copy_link_be(struct b67_txrec *txrec, u8 slot, bool fresh,
 	}
 	b67_txrec_fill(txrec, words, n_words);
 	count = FIELD_GET(B67_LINK_BE_W0_COUNT,
-			  readl(b67_txrec_link_io(txrec, slot))) + fresh;
+			  readl(b67_txrec_link_io(txrec, slot))) +
+		(fresh && slot != B67_TXH_SLOT_SELF);
 	txrec->buf[0] = cpu_to_le32((words[0] & ~B67_LINK_BE_W0_COUNT) |
 				    (count << 5 & B67_LINK_BE_W0_COUNT));
 	err = b67_txrec_copy_link_words(txrec, slot, n_words);
@@ -1005,10 +1014,10 @@ static void b67_rate_entry(u32 *entry, const struct b67_rate *rate,
 }
 
 /*
- * The same of the 802.11be cores [D wlc_tx_fill_rate_entry], [L]: STBC and the
- * short preamble are with the bandwidth, and the power at each bandwidth is
- * there twice, of all in words 5 and 6 and of 20 and 40 MHz again, with that
- * of a beamformed frame, in word 7.
+ * The same of the 802.11be cores [L]: the short preamble is with the bandwidth,
+ * and the power at each is there twice, of all in words 5 and 6 and of 20 and
+ * 40 MHz again, with that of a beamformed frame, in word 7 [pmap]. The place of
+ * STBC is not shown by either [I].
  */
 static void b67_rate_entry_be(u32 *entry, const struct b67_rate *rate,
 			      u16 ctl, const u8 (*power)[2])
@@ -1138,11 +1147,12 @@ static int b67_rate_power(struct b67_wl *wl, u16 chanspec, unsigned int bw,
 
 	switch (rate->format) {
 	case B67_FORMAT_CCK:
-		return wl->phy->power_cck(chanspec, limit);
+		return wl->phy->power_cck(wl, chanspec, limit);
 	case B67_FORMAT_OFDM:
 		mcs = ofdm_mcs[b67_ofdm_idx[rate->legacy & 7]];
 	}
-	return wl->phy->power_mcs(chanspec, bw, mcs, limit, rate->cores);
+	return wl->phy->power_mcs(wl, chanspec, bw, mcs, limit,
+				  rate->cores);
 }
 
 /*
@@ -1304,7 +1314,10 @@ void b67_txrec_link_caps(struct b67_link *link,
 	if (link->format != B67_FORMAT_HE)
 		return;
 	link->nss = clamp_t(u8, sta->deflink.rx_nss, 1, 2);
-	/* The bits of the capabilities [D wlc_he_assoc_parse_cap_ie] */
+	/*
+	 * [pmap: one bit of the HE capabilities at a time, against none and
+	 * against all]. Stock sets LDPC for a station with that of VHT too.
+	 */
 	if (he->phy_cap_info[9] &
 	    IEEE80211_HE_PHY_CAP9_RX_1024_QAM_LESS_THAN_242_TONE_RU)
 		link->he_caps |= B67_LINK_HE_RX_1024_SMALL_RU;
@@ -1317,10 +1330,18 @@ void b67_txrec_link_caps(struct b67_link *link,
 		link->he_caps |= B67_LINK_HE_BSR;
 }
 
-/* That of a BSS without a group key is none [D wlc_key_fill_link_entry] */
+/*
+ * The algorithm in bits 3:0 and the entry in 13:4; 0 without a key [pmap: 17
+ * algorithms, 8 entries]. A key word has the slot from bit 13 on, which is not
+ * for here: with it the MAC took another entry for the frames of slot 1 and of
+ * the group key.
+ */
 static u32 b67_link_be_key(u16 key)
 {
-	return key == B67_KEYW_NO_GROUP ? 0 : key & B67_LINK_BE_W1_KEY;
+	if (key == B67_KEYW_NO_GROUP)
+		return 0;
+	return FIELD_PREP(B67_LINK_BE_W1_KEY,
+			  key & (B67_KEYW_ENTRY | B67_KEYW_ALGO));
 }
 
 /*
@@ -1456,8 +1477,9 @@ static bool b67_txrec_link_own(struct b67_txrec *txrec)
 
 /*
  * The BSS index of the fixed-rate slot's link record without a BSS: of the
- * 802.11be cores that of the own address, which the first BSS's is
- * [D wlc_tx_fill_link_entry]
+ * 802.11be cores that of the own address, which the first BSS's is: 0 of wl0,
+ * whose address ends in 0, and 1 of wl1, whose ends in 1 [L],
+ * [T2 wl0 #670331, wl1 #1115891]
  */
 u8 b67_txrec_idle_bss(const struct b67_txrec *txrec)
 {
@@ -1610,7 +1632,8 @@ int b67_txrec_load_early(struct b67_txrec *txrec)
 	if (txrec->wl->chip->be) {
 		b67_m2m_be_init(txrec->m2m);
 		b67_txrec_be_clear(txrec);
-		return 0;
+		return b67_m2m_be_coherence(txrec->m2m,
+					    txrec->wl->core->dma_dev);
 	}
 	if (modparam_ax_rec_unk256)
 		err = b67_txrec_copy_unk256(txrec);

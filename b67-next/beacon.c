@@ -973,7 +973,8 @@ static void b67_beacon_write(struct b67_wl *wl, u8 idx,
 
 /*
  * The hand-over of the templates of the 802.11be cores, to WANT
- * [T wl1 #1441730-1441867], [D wlc_mbss16_tbtt], which waits up to 100 us
+ * [T wl1 #1441730-1441867]. The stock driver looks for 100 us, 10 us apart, if
+ * the bit stays set (run on a model of the registers with that reply)
  */
 static bool b67_tpl_handover(struct b67_wl *wl, u16 want)
 {
@@ -1967,6 +1968,12 @@ static void b67_color_given(struct b67_wl *wl, struct ieee80211_vif *vif,
 	    vif->bss_conf.color_change_active)
 		return;
 	b->color_end = B67_COLOR_END_GIVEN;
+	/*
+	 * The 802.11be cores' microcode has the templates between the pre-TBTT
+	 * interrupts: at the next one, as b67_color_due() has it
+	 */
+	if (wl->chip->be)
+		return;
 	WRITE_ONCE(wl->ap.due, true);
 	b67_tsf_read(wl, &tsf);
 	b67_free_timer(wl, tsf);
@@ -2074,8 +2081,6 @@ static const char *b67_mbss_refusal(struct b67_wl *wl,
 	const struct b67_bss *other;
 	unsigned int n;
 
-	if (wl->chip->be)
-		return "one BSS alone on the 802.11be cores yet";
 	if (bss->idx == ap->first->idx)
 		return "the first BSS has its index, the low nibble of the address";
 	for (n = 0; (other = b67_bss_next_on(ap, &n)); n++) {
@@ -2887,8 +2892,7 @@ static void b67_mgd_bssid(struct b67_wl *wl, const u8 *bssid)
 		bssid = NULL;
 	if (bssid && wl->mgd.on) {
 		b67_shm_write16(wl, B67_SHM_SHARED,
-				wl->chip->regs->shm_amt_info +
-				2 * B67_AMT_BSSID, 4);
+				b67_shm_amt_info(wl, B67_AMT_BSSID), 4);
 		b67_amt_write(wl, B67_AMT_BSSID, bssid, B67_AMT_F_BSSID_STA);
 		b67_write_addr(wl, wl->chip->regs->shm_bssid, bssid);
 		return;
@@ -3567,8 +3571,7 @@ int b67_mgd_add(struct b67_wl *wl, struct ieee80211_vif *vif)
 	const char *refusal;
 	int err = -EBUSY;
 
-	/* Its words are not known of the 802.11be cores */
-	if (wl->chip->be)
+	if (!b67_cap(wl, B67_CAP_STA))
 		return -EOPNOTSUPP;
 	mutex_lock(&wl->mutex);
 	if (mgd->vif || (wl->ap.first && !wl->apsta))
@@ -4769,8 +4772,8 @@ u64 b67_ap_irq(struct b67_wl *wl, u32 reason)
 			0 : ap->bsses);
 	/*
 	 * The microcode of the 802.11be cores has the group frames of a DTIM
-	 * from the cookies alone: the stock driver writes no bits of the BSSes
-	 * by default [D wlc_mbss16_tbtt], [L]
+	 * from the cookies alone: the stock driver writes neither SHM 0x320 nor
+	 * 0x322 in any of the five captures, with both APs up, [L]
 	 */
 	if (wl->chip->be) {
 		b67_tpl_unlock(wl);
@@ -5625,10 +5628,8 @@ void b67_ap_dump(struct b67_wl *wl, struct seq_file *s)
 			   test_bit(slot, ap->rows) ? "" :
 			   ", its address in another slot's AMT row");
 		b67_dump_amt(wl, s, slot);
-		b67_dump_shm(wl, s, "",
-			     wl->chip->regs->shm_amt_info + 2 * slot, 1);
-		b67_dump_shm(wl, s, "key word",
-			     wl->chip->regs->shm_keyw + 2 * (4 + slot), 1);
+		b67_dump_shm(wl, s, "", b67_shm_amt_info(wl, slot), 1);
+		b67_dump_shm(wl, s, "key word", b67_shm_keyw(wl, slot), 1);
 	}
 	if (wl->chip->be)
 		b67_dump_tpl(wl, s, b67_tpl(wl, first->idx) - B67_TPL_BE_LEN,

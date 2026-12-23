@@ -58,6 +58,8 @@ bool b67_rx_dma_irq_ack(struct b67_rx *rx);
 void b67_rx_irq_mask(struct b67_rx *rx, bool mask);
 bool b67_rx_status_waits(const struct b67_rx *rx);
 bool b67_rx_dead(const struct b67_rx *rx);
+int b67_rx_sta_signal(const struct b67_rx *rx, unsigned int slot);
+void b67_rx_sta_forget(struct b67_rx *rx, unsigned int slot);
 struct bcmn_device *b67_rx_m2m(const struct b67_rx *rx);
 unsigned int b67_rx_episode(struct b67_rx *rx, struct sk_buff_head *frames,
 			    unsigned int budget);
@@ -78,7 +80,7 @@ void b67_rx_stop(struct b67_rx *rx);
 #define B67_TXS_WORDS			20
 
 const __le32 *b67_txs_next(struct b67_wl *wl);
-void b67_txs_done(struct b67_wl *wl);
+bool b67_txs_done(struct b67_wl *wl);
 bool b67_txs_irq_ack(struct b67_wl *wl);
 void b67_txs_irq_mask(struct b67_wl *wl, bool mask);
 

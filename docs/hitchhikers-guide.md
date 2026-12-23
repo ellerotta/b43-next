@@ -583,7 +583,7 @@ b43-next loads the same ucode and initvals as the stock driver, so
 extract them from that driver. `b43-fwcutter` takes them from a wl
 object it knows, `b43trace fw-from-capture` rebuilds them from a bus
 capture of the stock driver's up, and `scripts/b67-fwcutter.py` takes
-b67's from a dongle image. Record the driver's version with them,
+b67's from a dongle image, or from the `wl.ko` of a BCM6764. Record the driver's version with them,
 because the layout of shared memory is defined by the ucode and the
 driver has to match it.
 
@@ -1314,7 +1314,8 @@ progress on the `bcm4366c0` branch of b43-next, where
 ### Test on hardware
 
 This is the first point at which b43-next itself is built and loaded.
-It needs a kernel of version 6.18 or later with PCI and mac80211; the
+It needs a kernel of version 6.18 or later with PCI and mac80211, for
+b67-next alone 6.12 or later; the
 top-level README lists the options.
 
 ```sh
@@ -2001,6 +2002,31 @@ next initialisation. Switching back to a chanspec writes its saved
 results again and does not measure. The steps are the idle TSSI, the
 TX I/Q and LO calibration and the RX I/Q compensation, and the
 `ax_cal` parameter selects how many of them run.
+
+### The 802.11be cores
+
+b67-next also drives the two radios of the BCM6764, core revs 139 and 140,
+as 802.11ax ones. [`bcm6764.md`](bcm6764.md) has their state and what the
+stock driver does with them. The differences from the above:
+
+- The second PSM is a Cortex-M7 (CM7), loaded and reached through the
+  window of the bus. Its shared memory is there too.
+- Each station has TX queues of its own, one per TID, which the CM7's
+  program puts on the core's contexts. The frame ID has no queue number.
+- Data and management frames come in two receive rings. TX statuses are read
+  from a ring in memory, as PHY statuses are, and not from a FIFO.
+- The microcode hands the beacon's template to the host before each beacon
+  and takes it back.
+- In place of the VASIP there is a DSP of the PHY, and a second program in a
+  PHY table beside the SMC's.
+- The PHY init is a list of register writes for each chanspec. The TX and RX
+  I/Q results are those of the captured router: nothing is calibrated but
+  the converters, the DC offsets, the radio's resistor and RC constant and
+  the idle TSSI.
+
+Part of this support was not derived by the method of this guide: some facts
+were read from the stock driver's code, and the captures are not published.
+[`PROVENANCE.md`](../PROVENANCE.md#bcm6764-core-revs-139-and-140) says which.
 
 ## Appendix D. LCN40 on the HP 2230
 

@@ -38,11 +38,14 @@ struct b67_phy_ops {
 	int (*umsched)(struct b67_wl *wl, u16 chanspec, const u16 *list);
 
 	/* TX power: a rate record's words, and the loop of the target */
-	int (*power_cck)(u16 chanspec, int limit);
-	int (*power_mcs)(u16 chanspec, unsigned int bw, unsigned int mcs,
-			 int limit, unsigned int cores);
-	int (*power_dbm)(u16 chanspec, int limit, int *dbm);
-	int (*power_target)(u16 chanspec, int limit, int *qdbm);
+	int (*power_cck)(const struct b67_wl *wl, u16 chanspec, int limit);
+	int (*power_mcs)(const struct b67_wl *wl, u16 chanspec,
+			 unsigned int bw, unsigned int mcs, int limit,
+			 unsigned int cores);
+	int (*power_dbm)(const struct b67_wl *wl, u16 chanspec, int limit,
+			 int *dbm);
+	int (*power_target)(const struct b67_wl *wl, u16 chanspec, int limit,
+			    int *qdbm);
 	bool (*power_changes)(struct b67_wl *wl, u16 chanspec, int limit);
 	int (*power_set)(struct b67_wl *wl, u16 chanspec, int limit);
 	bool (*power_staged)(struct b67_wl *wl, u16 chanspec, int limit);
@@ -52,7 +55,7 @@ struct b67_phy_ops {
 	void (*power_home)(struct b67_wl *wl, u16 chanspec);
 	void (*power_resume)(struct b67_wl *wl, u16 chanspec, bool home);
 
-	/* The periodic jobs */
+	/* The periodic jobs; on the 802.11be cores the PHY's whole state too */
 	int (*watch_alloc)(struct b67_wl *wl);
 	void (*watch_free)(struct b67_wl *wl);
 	void (*watch_start)(struct b67_wl *wl);

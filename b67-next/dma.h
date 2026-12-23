@@ -63,7 +63,6 @@ struct b67_dmadesc64 {
 #define B67_DMA64_DCTL0_FRAMEEND		0x40000000
 #define B67_DMA64_DCTL0_FRAMESTART		0x80000000
 #define B67_DMA64_DCTL1_BYTECNT			0x00007FFF	/* dma.md 6.1 */
-#define B67_DMA64_DCTL1_COHERENT		0x00020000
 
 /* A descriptor of a buffer below 4 GiB, in the order of its words */
 static inline void b67_dma_desc_fill(struct b67_dmadesc64 *d, u32 ctl0,

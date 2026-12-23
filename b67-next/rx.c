@@ -171,6 +171,10 @@ MODULE_PARM_DESC(ax_rx_crc_sample,
 #define B67_RXB_LEN			6	/* As that of the status; FIFO 2: 0 */
 /* Of the RX header, 0 when posted: what b67_rx_cont_status() reads */
 #define B67_RXB_ZEROED			8
+/* 802.11be: the sender's address match entry, which is a station's slot [L] */
+#define B67_RXB_BE_TA			16
+#define  B67_RXB_BE_TA_NONE		0xFFFF
+#define  B67_RXB_BE_TA_ENTRY		0x00FF
 #define B67_RXB_MAC_STATUS		20	/* Inferred: B43_RX_MAC_* */
 #define  B67_RX_MAC_KEYIDX		0x000007E0	/* Key index */
 #define  B67_RX_MAC_DECERR		0x00000010	/* Decrypt error */
@@ -504,10 +508,17 @@ struct b67_rx {
 	enum b67_rx_crc crc_last;
 	struct b67_rx_stats stats;
 	struct b67_rx_times times;
+	/* The RX-status write index was outside its ring, since the up */
+	bool rxs_bad;
 	/* The status was outside the ring at the last look; since when */
 	bool bad;
 	unsigned long bad_since;
 	unsigned int bad_looks;		/* Since the up */
+	/*
+	 * Of the 802.11be cores' data FIFO: the mean signal of the data MPDUs
+	 * of each station's slot, in 1/16 dBm, 0 without one
+	 */
+	s16 sta_signal[B67_STAS];
 };
 
 static u16 b67_rx_reg(const struct b67_rx *rx, u16 reg)
@@ -947,6 +958,7 @@ static int b67_rx_fifo_fill(struct b67_rx *rx)
 	rx->last_entry = -1;
 	rx->run = 0;
 	rx->rest = false;
+	rx->rxs_bad = false;
 	rx->bad = false;
 	rx->bad_looks = 0;
 	for (i = 0; i < fifo->posted; i++)
@@ -1177,6 +1189,37 @@ static void b67_rx_signal(const struct b67_rx *rx, const u8 *buf,
 		st->signal = (s8)buf[B67_RXB_BE_SIGNAL];
 	else if (!st->chains)
 		st->flag |= RX_FLAG_NO_SIGNAL_VAL;
+}
+
+/*
+ * The signal of a data MPDU into its station's mean, 1/8 of each. A read and a
+ * write that b67_rx_sta_forget() comes between leave a mean of the station
+ * before, which the new one's frames soon move.
+ */
+static void b67_rx_sta_mean(struct b67_rx *rx, const u8 *buf, __le16 fc)
+{
+	int signal = (s8)buf[B67_RXB_BE_SIGNAL] * 16, mean;
+	u16 ta = get_unaligned_le16(buf + B67_RXB_BE_TA);
+	unsigned int slot = ta & B67_RXB_BE_TA_ENTRY;
+
+	if (ta == B67_RXB_BE_TA_NONE || slot >= B67_STAS || signal >= 0 ||
+	    !ieee80211_is_data(fc))
+		return;
+	mean = READ_ONCE(rx->sta_signal[slot]);
+	WRITE_ONCE(rx->sta_signal[slot],
+		   mean ? mean + (signal - mean) / 8 : signal);
+}
+
+/* The mean signal of the station of @slot in dBm; 0 if it has none yet */
+int b67_rx_sta_signal(const struct b67_rx *rx, unsigned int slot)
+{
+	return READ_ONCE(rx->sta_signal[slot]) / 16;
+}
+
+/* Another station has @slot */
+void b67_rx_sta_forget(struct b67_rx *rx, unsigned int slot)
+{
+	WRITE_ONCE(rx->sta_signal[slot], 0);
 }
 
 /*
@@ -1659,6 +1702,8 @@ static enum b67_ppdu b67_rx_status_fill(struct b67_rx *rx, const u8 *buf,
 	st->freq = freq;
 	st->device_timestamp = get_unaligned_le32(buf + B67_RXB_TSF);
 	b67_rx_signal(rx, buf, *phys, st);
+	if (rx->mgmt)
+		b67_rx_sta_mean(rx, buf, *(const __le16 *)skb->data);
 	ppdu = b67_plcp_parse(phy, len, st, rtap);
 	stats->ppdus[ppdu]++;
 	if (ppdu == B67_PPDU_HE_SU) {
@@ -2536,10 +2581,10 @@ static bool b67_rx_entries(struct b67_rx *rx)
 	bcmn_read32(rx->m2m, B67_RXS_WRITE);
 	wr = bcmn_read32(rx->m2m, B67_RXS_WRITE);
 	if (wr >= B67_RXS_ENTRIES) {
-		if (!rx->bad)
+		if (!rx->rxs_bad)
 			dev_err(rx->cdev, "RX-status write index 0x%08x: outside the ring\n",
 				wr);
-		rx->bad = true;
+		rx->rxs_bad = true;
 		return false;
 	}
 	rx->rxs_wr = wr;

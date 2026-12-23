@@ -272,15 +272,18 @@ void b67_phy_ax_defaults(struct b67_wl *wl);
 void b67_phy_ax_switch_analog(struct b67_wl *wl, bool on);
 
 const struct b67_phy_ax_chanspec *b67_phy_ax_find(u16 chanspec);
-int b67_phy_ax_power_cck(u16 chanspec, int limit);
-int b67_phy_ax_power_mcs(u16 chanspec, unsigned int bw, unsigned int mcs,
-			 int limit, unsigned int cores);
+int b67_phy_ax_power_cck(const struct b67_wl *wl, u16 chanspec, int limit);
+int b67_phy_ax_power_mcs(const struct b67_wl *wl, u16 chanspec,
+			 unsigned int bw, unsigned int mcs, int limit,
+			 unsigned int cores);
 bool b67_phy_ax_power_changes(struct b67_wl *wl, u16 chanspec, int limit);
 int b67_phy_ax_power_set(struct b67_wl *wl, u16 chanspec, int limit);
 /* The level of the least TX power target, in dBm (mac/tx.md 11.1.3 rule 1) */
 #define B67_PHY_AX_POWER_FLOOR		10
-int b67_phy_ax_power_dbm(u16 chanspec, int limit, int *dbm);
-int b67_phy_ax_power_target(u16 chanspec, int limit, int *qdbm);
+int b67_phy_ax_power_dbm(const struct b67_wl *wl, u16 chanspec, int limit,
+			 int *dbm);
+int b67_phy_ax_power_target(const struct b67_wl *wl, u16 chanspec, int limit,
+			    int *qdbm);
 bool b67_phy_ax_power_staged(struct b67_wl *wl, u16 chanspec, int limit);
 int b67_phy_ax_power_cut(struct b67_wl *wl, u16 chanspec, int limit);
 bool b67_phy_ax_power_settled(struct b67_wl *wl, u16 *loop);

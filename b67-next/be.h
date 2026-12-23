@@ -2,6 +2,7 @@
 #ifndef B67_BE_H_
 #define B67_BE_H_
 
+#include <linux/bits.h>
 #include <linux/types.h>
 
 struct b67_wl;
@@ -12,6 +13,15 @@ struct b67_wl;
  * be_mac.c, be_hwa.c and phy_be.c.
  */
 
+/* The map of the TX queues, written with b67_be_queue_map() */
+#define B67_BE_QMAP_ENTRIES		256
+#define B67_BE_QMAP_VALID		BIT(15)
+#define B67_BE_QMAP_TID			GENMASK(13, 11)
+#define B67_BE_QMAP_SLOT		GENMASK(8, 0)	/* A station's */
+
+/* Shared memory of the CM7: the chanspec, as in B67_SHM_SH_CHAN */
+#define B67_SHMX_CHANSPEC		0x0062
+
 /* be_mac.c: of the probe, the up and the down, in the order of __b67_up() */
 int b67_be_attach(struct b67_wl *wl);
 void b67_be_detach(struct b67_wl *wl);
@@ -19,11 +29,13 @@ int b67_be_fw_check(struct b67_wl *wl);
 void b67_be_pmu_init(struct b67_wl *wl);
 void b67_be_gpio_up(struct b67_wl *wl);
 int b67_be_core_up(struct b67_wl *wl);
+void b67_be_m2m_off(struct b67_wl *wl);
 int b67_be_identify(struct b67_wl *wl);
 int b67_be_firmware(struct b67_wl *wl);
 /* The shared memory's words that stock writes after the PHY's init */
 void b67_be_mac_words(struct b67_wl *wl);
 void b67_be_enable_words(struct b67_wl *wl);
+void b67_be_queue_map(struct b67_wl *wl, unsigned int queue, u32 entry);
 /* After the PSM: the CM7 at work */
 int b67_be_cm7_enable(struct b67_wl *wl);
 

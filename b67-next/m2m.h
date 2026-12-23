@@ -23,5 +23,6 @@ struct bcmn_device;
 
 void b67_m2m_be_init(struct bcmn_device *m2m);
 int b67_m2m_copy(struct bcmn_device *m2m, u32 dst, dma_addr_t src, u32 len);
+int b67_m2m_be_coherence(struct bcmn_device *m2m, struct device *dma_dev);
 
 #endif /* B67_M2M_H_ */

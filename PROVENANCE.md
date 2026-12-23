@@ -6,7 +6,9 @@ what Broadcom's drivers do on the hardware: the accesses `wl`, and `dhd` with
 its firmware on the BCA boards, make to the chip, captured on real boards
 and on b43-tools' simulated one, and the tables and ucode read out of the
 `wl` objects. The captures and the tools that took and decode them are
-public. The BCM43602 format and symbol references are listed below.
+public. The BCM43602 format and symbol references are listed below. The
+BCM6764 is an exception in two ways, its captures and its sources: see
+[its section](#bcm6764-core-revs-139-and-140).
 
 ## BCM43602 (core rev 49)
 
@@ -29,6 +31,51 @@ Paths below are relative to `43602/src`.
   `d11ucode49`, `d11ac9initvals49` and `d11ac9bsinitvals49`.
   The driver drops the `d11` prefix and appends `.fw` for its requests.
   These names establish neither availability nor successful loading.
+
+## BCM6764 (core revs 139 and 140)
+
+b67's support for the BCM6764 comes from the stock driver of a Cudy WR3600E,
+`wl.ko` and `hnd.ko` 17.10.369.61. What it is built on:
+
+1. Five captures of the driver's register accesses on that router, listed in
+   [`docs/bcm6764.md`](docs/bcm6764.md#the-captures). **They are not
+   published**, because they hold the firmware uploads. The decoder, the
+   simulator and the generator of the PHY tables are not published either.
+2. The memory of the running stock driver: descriptors, headers, station
+   records and status rings, and what its own `dump` command prints.
+3. Data of `wl.ko`: the firmware images, the initvals, and the tables of
+   register and shared memory offsets.
+4. `wl.ko` run in an emulator. For two PHY inits it ran against the capture,
+   which gives the masks of the register updates. For the other 54 it ran on
+   a model of the registers. `b67-next/tables_phy_be.c` is generated from
+   these runs.
+5. Names of registers and structures from the headers of the Broadcom driver
+   in [asuswrt-merlin.ng](https://github.com/RMerl/asuswrt-merlin.ng)
+   (`release/src-rt-5.04behnd.4916`), for the names only.
+6. The code of `wl.ko`, disassembled.
+
+The last one departs from the method of this repository, where the stock
+driver's code is not a source for what the driver does
+([the guide](docs/hitchhikers-guide.md#sources-and-scope-of-the-comparison)).
+**This is the one list of what was read from it.** In the source each place
+says "stock's code" or "the stock driver's code". Where the comment names
+nothing else, the code of `wl.ko` is the only evidence.
+
+| file in `b67-next/` | read from the stock driver's code |
+|---|---|
+| `phy_be.c` | the order and the masks of the radio's and the ADCs' calibrations, their waits and fallback values, the range of the resistor's code, the formula of the RC constant; the RF sequencer's and the carrier search's steps; which memory has the power by rate |
+| `phy_be_power.c` | the formula of the detector's tables and its rounding; its results equal the captured tables |
+| `phy_be_watch.c` | the thresholds by the noise, the temperature's scale, the steps and limits under interference |
+| `be_mac.c` | the clock of the MAC and the formula of the TSF's fraction, the pauses of the PHY's reset, when a running processor is reset first, one bit that is set in any mode, the wait for the CM7, the name of one interrupt |
+| `be_hwa.c` | that the MLC core is used with multi-link alone, the masks of the status engines' control, their idle bits, the marks of a missing PHY status |
+| `main.c` | the interframe space at 40 MHz, the CM7 suspended around a channel change |
+| `txrec.c` | the fields of the rate and link records, the station's capabilities in them, the count of the copies |
+| `xmit.c`, `xmit.h` | fields of the TX status and the TX header, when a frame counts as received, the AQM index, the reset of a queue |
+| `beacon.c` | the wait for the hand-over of the templates, no group bits in shared memory |
+
+Many of these are also seen in a capture or in the driver's memory, which
+the comment then names. The writes to the PHY DSP's data memory are in no
+capture: they come from the emulator alone.
 
 ## Captures
 

@@ -11,8 +11,11 @@
  * by the same registers; unit 1 has the status rings (rx.c).
  */
 
+#include <linux/dma-map-ops.h>
+#include <linux/dma-mapping.h>
 #include <linux/iopoll.h>
 #include <linux/kernel.h>
+#include <linux/slab.h>
 
 #include "b67.h"
 #include "dma.h"
@@ -28,6 +31,10 @@
 #define B67_M2M_BURST_512		0x00140000	/* Inferred */
 #define B67_M2M_RX_UNK_10000000		0x10000000
 #define B67_M2M_CH3_INTMASK		0x04C
+
+/* b67_m2m_be_coherence(): the bytes of a copy, as of a record; the copies */
+#define B67_M2M_TEST_LEN		256
+#define B67_M2M_TESTS			16
 
 static int b67_m2m_wait(struct bcmn_device *m2m)
 {
@@ -81,4 +88,78 @@ int b67_m2m_copy(struct bcmn_device *m2m, u32 dst, dma_addr_t src, u32 len)
 	bcmn_write32(m2m, B67_M2M_CH2 + B67_DMA64_TXINDEX,
 		     B67_M2M_COPY_BUSY | B67_M2M_COPY_UNK_4000 | len);
 	return b67_m2m_wait(m2m);
+}
+
+/*
+ * If the kernel takes the device for coherent, and could have it otherwise:
+ * whether it is. Copies in system memory, whose source and target are both
+ * dirty in the CPU's cache, the target with other data. An engine beside the
+ * caches reads old memory, and the CPU does not see what it wrote. -EIO then,
+ * before any traffic. That the 802.11 core's own engines are as this one is
+ * inferred.
+ */
+int b67_m2m_be_coherence(struct bcmn_device *m2m, struct device *dma_dev)
+{
+	unsigned int n, i, words = B67_M2M_TEST_LEN / sizeof(u32);
+	dma_addr_t src_dma, dst_dma;
+	u32 *src, *dst;
+	int err = 0;
+
+	if (!IS_ENABLED(CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE) ||
+	    !dev_is_dma_coherent(dma_dev))
+		return 0;
+	src = kmalloc(B67_M2M_TEST_LEN, GFP_KERNEL);
+	dst = kmalloc(B67_M2M_TEST_LEN, GFP_KERNEL);
+	if (!src || !dst) {
+		err = -ENOMEM;
+		goto out;
+	}
+
+	for (n = 0; !err && n < B67_M2M_TESTS; n++) {
+		for (i = 0; i < words; i++) {
+			src[i] = 0x5a000000 | n << 16 | i;
+			dst[i] = ~src[i];
+		}
+		src_dma = dma_map_single(dma_dev, src, B67_M2M_TEST_LEN,
+					 DMA_TO_DEVICE);
+		if (dma_mapping_error(dma_dev, src_dma)) {
+			err = -ENOMEM;
+			break;
+		}
+		dst_dma = dma_map_single(dma_dev, dst, B67_M2M_TEST_LEN,
+					 DMA_FROM_DEVICE);
+		if (dma_mapping_error(dma_dev, dst_dma)) {
+			dma_unmap_single(dma_dev, src_dma, B67_M2M_TEST_LEN,
+					 DMA_TO_DEVICE);
+			err = -ENOMEM;
+			break;
+		}
+		err = b67_m2m_copy(m2m, lower_32_bits(dst_dma), src_dma,
+				   B67_M2M_TEST_LEN);
+		if (err) {
+			/* The engine may still write there: never freed */
+			dev_err(&m2m->dev, "DMA not tested: copy %u not done, its buffers are kept\n",
+				n);
+			return err;
+		}
+		dma_unmap_single(dma_dev, dst_dma, B67_M2M_TEST_LEN,
+				 DMA_FROM_DEVICE);
+		dma_unmap_single(dma_dev, src_dma, B67_M2M_TEST_LEN,
+				 DMA_TO_DEVICE);
+		for (i = 0; i < words; i++) {
+			if (dst[i] == src[i])
+				continue;
+			dev_err(&m2m->dev, "DMA not coherent: copy %u, word %u 0x%08x, not 0x%08x\n",
+				n, i, dst[i], src[i]);
+			err = -EIO;
+			break;
+		}
+	}
+	if (!err)
+		dev_info(&m2m->dev, "DMA coherent: %u copies of %u bytes good\n",
+			 B67_M2M_TESTS, B67_M2M_TEST_LEN);
+out:
+	kfree(dst);
+	kfree(src);
+	return err;
 }

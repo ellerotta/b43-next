@@ -500,7 +500,7 @@ static bool b67_rc_bfer(const struct ieee80211_bss_conf *conf, u8 format)
  */
 bool b67_rc_txbf(const struct b67_wl *wl)
 {
-	return !wl->chip->be && READ_ONCE(modparam_ax_txbf) &&
+	return b67_cap(wl, B67_CAP_TXBF) && READ_ONCE(modparam_ax_txbf) &&
 	       !READ_ONCE(wl->watch.txbf_off);
 }
 

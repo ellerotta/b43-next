@@ -15,6 +15,10 @@
  *		match entries and template it has, of a core that is up.
  * stas		Read: the stations, with their rates, the BSS colour of their HE
  *		rates, and block ack sessions.
+ * restart	Write: "stall" restarts the core and has mac80211 replay its
+ *		interfaces, stations and keys, as the watch does at a TX stall;
+ *		"fatal" as at a microcode fatal error, without a wait for the
+ *		PSMs. The file watch has the counts.
  * raw_frame	Write: an 802.11 frame in hex, without FCS, to send as it is. A
  *		management frame goes out on the VO queue, others on BE.
  * record	Write: a TX record's kind, slot and words, such as
@@ -80,6 +84,8 @@
  *		and estimates and the state it read, the runs, job 4's state,
  *		window and steps, and the CRS group's high byte moves. What
  *		the jobs found: the read does not access the PHY.
+ *		On the BCM6764 always there, with the jobs of be_watch
+ *		(phy_be_watch.c).
  *
  * gapdump	Read, with ax_dbg_gapdump or ax_dbg_gapw only: the BF gap's
  *		reads and writes, a key and a value on each line, under a
@@ -584,6 +590,33 @@ static const struct file_operations radar_simulate_fops = {
 	.llseek = noop_llseek,
 };
 
+static ssize_t restart_write(struct file *file, const char __user *ubuf,
+			     size_t count, loff_t *ppos)
+{
+	struct b67_wl *wl = file->private_data;
+	char buf[8] = {};
+	int err;
+
+	if (count >= sizeof(buf))
+		return -EINVAL;
+	if (copy_from_user(buf, ubuf, count))
+		return -EFAULT;
+	if (sysfs_streq(buf, "stall"))
+		err = b67_watch_test(wl, false);
+	else if (sysfs_streq(buf, "fatal"))
+		err = b67_watch_test(wl, true);
+	else
+		err = -EINVAL;
+	return err ? err : count;
+}
+
+static const struct file_operations restart_fops = {
+	.owner = THIS_MODULE,
+	.open = simple_open,
+	.write = restart_write,
+	.llseek = noop_llseek,
+};
+
 /* The NAPIs threaded (1) or in the softirq (0), as mt76's napi_threaded */
 static int napi_threaded_get(void *data, u64 *val)
 {
@@ -620,6 +653,7 @@ void b67_debugfs_add(struct b67_wl *wl)
 	debugfs_create_file("ap", 0400, wl->dfs, wl, &ap_fops);
 	debugfs_create_file("stas", 0400, wl->dfs, wl, &stas_fops);
 	debugfs_create_file("watch", 0400, wl->dfs, wl, &watch_fops);
+	debugfs_create_file("restart", 0200, wl->dfs, wl, &restart_fops);
 	debugfs_create_file("raw_frame", 0200, wl->dfs, wl, &raw_frame_fops);
 	debugfs_create_file("record", 0600, wl->dfs, wl, &record_fops);
 	if (b67_cap(wl, B67_CAP_SP1))
@@ -636,7 +670,7 @@ void b67_debugfs_add(struct b67_wl *wl)
 	debugfs_create_bool("rx_gro", 0600, wl->dfs, &wl->rx_gro);
 	if (b67_ulofdma(wl))
 		debugfs_create_file("ul", 0600, wl->dfs, wl, &ul_fops);
-	if (wl->phywatch)
+	if (wl->phywatch || wl->phy_be)
 		debugfs_create_file("phywatch", 0400, wl->dfs, wl,
 				    &phywatch_fops);
 	if (wl->bfgap)

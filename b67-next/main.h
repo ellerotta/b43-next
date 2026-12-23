@@ -32,6 +32,7 @@ void b67_shm_write32(struct b67_wl *wl, u16 routing, u16 offset, u32 value);
 void b67_shm_write16(struct b67_wl *wl, u16 routing, u16 offset, u16 value);
 
 void b67_amt_write(struct b67_wl *wl, u16 index, const u8 *addr, u16 flags);
+int b67_stas_weakest_signal(struct b67_wl *wl);
 
 void b67_update_basic_rates(struct b67_wl *wl,
 			    struct ieee80211_supported_band *sband, u32 brates);
@@ -75,6 +76,7 @@ int b67_ul_set(struct b67_wl *wl, const char *name, bool clear, u16 val);
 u16 b67_ul_word(struct b67_wl *wl, u16 addr, u16 val);
 void b67_irq_dump(struct b67_wl *wl, struct seq_file *m);
 void b67_watch_dump(struct b67_wl *wl, struct seq_file *m);
+int b67_watch_test(struct b67_wl *wl, bool fast);
 int b67_napi_threaded(struct b67_wl *wl, bool on);
 void b67_key_table_clear(struct b67_wl *wl);
 void b67_keys_clear(struct b67_wl *wl);

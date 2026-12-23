@@ -915,8 +915,8 @@ bool b67_tpc_elem(struct b67_wl *wl, u8 *ies, unsigned int len)
 		return false;
 	elem = cfg80211_find_elem(WLAN_EID_TPC_REPORT, ies, len);
 	if (!elem || !elem->datalen ||
-	    wl->phy->power_target(READ_ONCE(wl->chanspec), b67_power_now(wl),
-				    &now))
+	    wl->phy->power_target(wl, READ_ONCE(wl->chanspec),
+				  b67_power_now(wl), &now))
 		return false;
 	/* Of 0.25 dBm, never below 0: x.25 down, x.50 and x.75 up */
 	ies[elem->data - ies] = (now + 2) / 4 + B67_TPC_BEACON_DB;
@@ -971,8 +971,8 @@ static void b67_tx_tpc(struct b67_wl *wl, struct sk_buff *skb)
 	else
 		return;
 	chanspec = READ_ONCE(wl->chanspec);
-	if (wl->phy->power_dbm(chanspec, b67_power_now(wl), &now) ||
-	    wl->phy->power_dbm(chanspec, b67_chanspec_power(wl, chanspec),
+	if (wl->phy->power_dbm(wl, chanspec, b67_power_now(wl), &now) ||
+	    wl->phy->power_dbm(wl, chanspec, b67_chanspec_power(wl, chanspec),
 				 &max))
 		return;
 	body[at] = now;
@@ -2181,6 +2181,25 @@ static u16 b67_sta_aid(const struct b67_wl *wl,
 }
 
 /*
+ * The mean signal of the weakest station of the APs in dBm, of those that sent
+ * data; 0 without one, and on the 802.11ax cores. With the mutex held.
+ */
+int b67_stas_weakest_signal(struct b67_wl *wl)
+{
+	int signal, weakest = 0;
+	unsigned int slot;
+
+	lockdep_assert_held(&wl->mutex);
+	for_each_set_bit(slot, wl->ap.slots, B67_STAS) {
+		if (!wl->ap.sta[slot] || wl->ap.sta[slot]->mgd)
+			continue;
+		signal = b67_rx_sta_signal(wl->rx, slot);
+		weakest = min(weakest, signal);
+	}
+	return weakest;
+}
+
+/*
  * A station that authenticates, before the response. One of another BSS has a
  * slot as one of the first. The AP of the station interface, before the
  * authentication, has one as a client of an AP has: which slot and AMT
@@ -2226,6 +2245,7 @@ static int b67_sta_add(struct b67_wl *wl, struct ieee80211_vif *vif,
 	s->key_next = NULL;
 	/* Its first key in the first entry of its pair (ax_ptk0) */
 	__clear_bit(slot, ap->key_second);
+	b67_rx_sta_forget(wl->rx, slot);
 	s->assoc = 0;
 	s->dl_link = 0;
 	s->ul_mpdus = 0;
@@ -5087,6 +5107,10 @@ static void b67_sta_remove(struct b67_wl *wl, struct ieee80211_sta *sta)
 	b67_tx_sta(wl->tx, slot, NULL);
 	s->rates = false;
 	frames = b67_tx_slot_pending(wl->tx, slot);
+	if (frames && wl->chip->be && wl->tuned && !b67_mac_suspend(wl)) {
+		frames = b67_tx_flush_slot(wl->tx, slot);
+		b67_mac_resume(wl);
+	}
 	if (frames)
 		b67_sta_keep(wl, slot, frames);
 	else if (wl->up)
@@ -6130,6 +6154,14 @@ static void b67_watch_stop(struct b67_wl *wl)
 	w->fatal.keep = false;
 }
 
+static const char *const b67_restart_name[] = {
+	[B67_RESTART_STALL] = "TX stall",
+	[B67_RESTART_RX] = "RX FIFO dead",
+	[B67_RESTART_SWITCH] = "channel switch failed",
+	[B67_RESTART_FATAL] = "microcode fatal error",
+	[B67_RESTART_FATAL_FAST] = "microcode fatal error",
+};
+
 static void b67_watch_wedge(struct b67_wl *wl, const char *why)
 {
 	struct b67_watch *w = &wl->watch;
@@ -6161,18 +6193,12 @@ static void b67_restart(struct b67_wl *wl, enum b67_restart_why why)
 	w->last = jiffies;
 	w->why = why;
 	w->state = B67_WATCH_RESTARTING;
-	if (why == B67_RESTART_STALL)
-		dev_err(&wl->core->dev, "TX stall: restart %u, %u in a row\n",
-			w->restarts, w->row);
-	else if (why == B67_RESTART_RX)
-		dev_err(&wl->core->dev, "RX FIFO dead: restart %u, %u in a row\n",
-			w->restarts, w->row);
-	else if (fast)
-		dev_err(&wl->core->dev, "microcode fatal error: restart %u at once\n",
-			w->restarts);
+	if (fast)
+		dev_err(&wl->core->dev, "%s: restart %u at once\n",
+			b67_restart_name[why], w->restarts);
 	else
-		dev_err(&wl->core->dev, "microcode fatal error: restart %u, %u in a row\n",
-			w->restarts, w->row);
+		dev_err(&wl->core->dev, "%s: restart %u, %u in a row\n",
+			b67_restart_name[why], w->restarts, w->row);
 	ieee80211_restart_hw(wl->hw);
 	synchronize_net();
 	w->fatal.down = fast;
@@ -6180,6 +6206,11 @@ static void b67_restart(struct b67_wl *wl, enum b67_restart_why why)
 	w->fatal.down = false;
 	w->fatal.keep = fast;
 	b67_forget(wl);
+	/*
+	 * A sample that came due since the lock was taken is queued: it would
+	 * run right after this, and take itself for the alarm
+	 */
+	wiphy_delayed_work_cancel(wl->hw->wiphy, &w->work);
 	b67_watch_arm(wl, msecs_to_jiffies(B67_TX_REPLAY_MS));
 }
 
@@ -6249,9 +6280,9 @@ static void b67_watch_txbf(struct b67_wl *wl, bool fatal)
 }
 
 /*
- * The limits of a restart of the row, at a stall or a fatal error (@fatal):
- * none after the row's last; held, once counted, while the row is long and
- * the last one recent
+ * The limits of a restart of the row, for @why, all but a fatal error's at
+ * once: none after the row's last; held, once counted, while the row is long
+ * and the last one recent
  */
 static bool b67_watch_limits(struct b67_wl *wl, unsigned long now,
 			     enum b67_restart_why why)
@@ -6259,12 +6290,8 @@ static bool b67_watch_limits(struct b67_wl *wl, unsigned long now,
 	static const char *const last[] = {
 		[B67_RESTART_STALL] = "a stall after the last restart in a row",
 		[B67_RESTART_RX] = "a dead RX FIFO after the last restart in a row",
+		[B67_RESTART_SWITCH] = "a failed channel switch after the last restart in a row",
 		[B67_RESTART_FATAL] = "a microcode fatal error after the last restart in a row",
-	};
-	static const char *const name[] = {
-		[B67_RESTART_STALL] = "TX stall",
-		[B67_RESTART_RX] = "RX FIFO dead",
-		[B67_RESTART_FATAL] = "microcode fatal error",
 	};
 	struct b67_watch *w = &wl->watch;
 
@@ -6281,7 +6308,8 @@ static bool b67_watch_limits(struct b67_wl *wl, unsigned long now,
 			w->held = true;
 			w->holds++;
 			dev_err(&wl->core->dev, "%s: restart %u in a row held, to %u ms after the last\n",
-				name[why], w->row + 1, B67_TX_HOLD_MS);
+				b67_restart_name[why], w->row + 1,
+				B67_TX_HOLD_MS);
 		}
 		return false;
 	}
@@ -6332,6 +6360,7 @@ static void b67_tx_watch(struct wiphy *wiphy, struct wiphy_work *work)
 	struct b67_watch *w = &wl->watch;
 	unsigned long now = jiffies;
 	struct b67_tx_progress p;
+	enum b67_restart_why why;
 
 	switch (w->state) {
 	case B67_WATCH_ON:
@@ -6347,9 +6376,10 @@ static void b67_tx_watch(struct wiphy *wiphy, struct wiphy_work *work)
 	}
 	if (!wl->started)
 		return;
-	if (wl->up && b67_rx_dead(wl->rx)) {
-		if (b67_watch_limits(wl, now, B67_RESTART_RX))
-			b67_restart(wl, B67_RESTART_RX);
+	if (wl->up && (w->unswitched || b67_rx_dead(wl->rx))) {
+		why = w->unswitched ? B67_RESTART_SWITCH : B67_RESTART_RX;
+		if (b67_watch_limits(wl, now, why))
+			b67_restart(wl, why);
 		else if (w->state == B67_WATCH_ON)
 			b67_watch_arm(wl, msecs_to_jiffies(B67_TX_WATCH_MS));
 		return;
@@ -6403,6 +6433,33 @@ static void b67_fatal_work(struct wiphy *wiphy, struct wiphy_work *work)
 	*oldest = now;
 	f->fast++;
 	b67_restart(wl, B67_RESTART_FATAL_FAST);
+}
+
+/*
+ * For the debugfs file restart: a restart with all that is associated, as at a
+ * TX stall, or with @fast as at a microcode fatal error, of a core that works.
+ * It counts in the row, as the watch's own.
+ */
+int b67_watch_test(struct b67_wl *wl, bool fast)
+{
+	struct b67_watch *w = &wl->watch;
+	int err = 0;
+
+	wiphy_lock(wl->hw->wiphy);
+	if (w->state != B67_WATCH_ON || !wl->started || !wl->up) {
+		err = -ENETDOWN;
+	} else if (!b67_watch_limits(wl, jiffies, B67_RESTART_STALL)) {
+		err = -EBUSY;
+	} else if (fast) {
+		spin_lock_irq(&wl->irq_lock);
+		w->fatal.at = ktime_get_mono_fast_ns();
+		spin_unlock_irq(&wl->irq_lock);
+		b67_restart(wl, B67_RESTART_FATAL_FAST);
+	} else {
+		b67_restart(wl, B67_RESTART_STALL);
+	}
+	wiphy_unlock(wl->hw->wiphy);
+	return err;
 }
 
 /*
@@ -6499,10 +6556,10 @@ static void b67_op_reconfig_complete(struct ieee80211_hw *hw,
 		return;
 	w->state = B67_WATCH_ON;
 	w->replayed++;
-	if (w->why == B67_RESTART_STALL || w->why == B67_RESTART_RX) {
+	if (w->why < B67_RESTART_FATAL) {
 		dev_info(&wl->core->dev, "%s: restart %u replayed in %u ms\n",
-			 w->why == B67_RESTART_RX ? "RX FIFO dead" : "TX stall",
-			 w->restarts, jiffies_to_msecs(jiffies - w->last));
+			 b67_restart_name[w->why], w->restarts,
+			 jiffies_to_msecs(jiffies - w->last));
 	} else {
 		spin_lock_irq(&wl->irq_lock);
 		at = w->fatal.at;
@@ -6838,7 +6895,7 @@ static int b67_op_get_txpower(struct ieee80211_hw *hw,
 	/* None set yet, as mac80211 tells it */
 	if (power == INT_MIN)
 		return -EINVAL;
-	return wl->phy->power_dbm(chanspec, power, dbm);
+	return wl->phy->power_dbm(wl, chanspec, power, dbm);
 }
 
 static void b67_op_sw_scan_start(struct ieee80211_hw *hw,
@@ -8260,8 +8317,11 @@ static void b67_p2p_hw(struct ieee80211_hw *hw)
 		hw->wiphy->num_iftype_ext_capab -= 2;
 		return;
 	}
-	hw->wiphy->interface_modes |= BIT(NL80211_IFTYPE_P2P_GO) |
-				      BIT(NL80211_IFTYPE_P2P_CLIENT);
+	hw->wiphy->interface_modes |= BIT(NL80211_IFTYPE_P2P_GO);
+	if (b67_cap(hw->priv, B67_CAP_STA))
+		hw->wiphy->interface_modes |= BIT(NL80211_IFTYPE_P2P_CLIENT);
+	else
+		hw->wiphy->num_iftype_ext_capab--;
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 18, 0)
 	hw->wiphy->bss_param_support &= ~(WIPHY_BSS_PARAM_P2P_CTWINDOW |
 					  WIPHY_BSS_PARAM_P2P_OPPPS);
@@ -8604,14 +8664,18 @@ static int b67_probe(struct bcmn_device *core)
 			ieee80211_hw_set(hw, HOST_BROADCAST_PS_BUFFERING);
 		}
 		wl->apsta = modparam_ax_apsta && b67_cap(wl, B67_CAP_STA);
-		b67_combinations(wl);
-		/* With ax_dfs, the radar widths for mac80211's CAC */
-		hw->wiphy->iface_combinations = b67_radar_comb(wl,
-							       &wl->if_comb);
-		hw->wiphy->n_iface_combinations = 1;
 		b67_addrs(wl);
 		hw->wiphy->addresses = wl->addrs;
-		hw->wiphy->n_addresses = 1 + B67_MBSS + wl->apsta;
+		hw->wiphy->n_addresses = 1;
+		/* One interface alone is no combination */
+		if (b67_cap(wl, B67_CAP_MBSS)) {
+			b67_combinations(wl);
+			/* With ax_dfs, the radar widths for mac80211's CAC */
+			hw->wiphy->iface_combinations =
+				b67_radar_comb(wl, &wl->if_comb);
+			hw->wiphy->n_iface_combinations = 1;
+			hw->wiphy->n_addresses += B67_MBSS + wl->apsta;
+		}
 		hw->wiphy->available_antennas_tx = B67_PHY_AX_CORE_MASK;
 		hw->wiphy->available_antennas_rx = B67_PHY_AX_CORE_MASK;
 		ieee80211_hw_set(hw, REPORTS_TX_ACK_STATUS);
@@ -8812,7 +8876,6 @@ MODULE_PARM_DESC(ax_chanspec,
 #define B67_PSMX_IRQ_MASK		0x00002000
 #define B67_MMIO_UNK_6A2		0x6A2
 #define B67_PWRUP_DLY			0x0612
-#define B67_MMIO_UNK_7B2		0x7B2
 #define B67_MMIO_UNK_884		0x884
 #define  B67_UNK_884_GPIO		0x0002	/* Set with the GPIO handover */
 #define B67_SHM_SH_UNK_056		0x0056
@@ -8874,8 +8937,9 @@ static const struct b67_regs b67_regs_ax = {
 
 /*
  * MMIO as the capture's writes have it, at the places of the AX ones in the
- * same functions; shared memory by the tables of offsets of both that the
- * stock driver has [D], and the capture
+ * same functions; shared memory by the tables of offsets in the stock driver's
+ * data, and by the capture of 1223-1803, which has accesses of all of these but
+ * 0x4ee and 0x3d4
  */
 static const struct b67_regs b67_regs_be = {
 	.ifsctl			= 0x69a,
@@ -8962,7 +9026,7 @@ static const struct b67_chip b67_chips[] = {
 				  B67_CAP_AMSDU_TX | B67_CAP_MBSSID |
 				  B67_CAP_DFS | B67_CAP_GAPDUMP |
 				  B67_CAP_SP1 | B67_CAP_NOISE |
-				  B67_CAP_STA,
+				  B67_CAP_STA | B67_CAP_MBSS,
 		.amt_entries	= 256,
 		.pmq_words	= 256,
 		.keys		= 256,
@@ -8970,7 +9034,10 @@ static const struct b67_chip b67_chips[] = {
 		.qt		= &b67_qt_ax,
 		.phy		= &b67_phy_ax_ops,
 	},
-	/* The BCM6764: without a capability that this driver has no proof of */
+	/*
+	 * The BCM6764: with the capabilities that ran on the 2.4 GHz radio alone;
+	 * the 5 GHz one has not run on hardware yet
+	 */
 	{
 		.chip_id	= BCMN_CHIP_ID_BCM6764_5G,
 		.core_rev	= 139,
@@ -8984,6 +9051,7 @@ static const struct b67_chip b67_chips[] = {
 		.cm7_data	= "smac_data_mu139",
 		.phydsp		= "phydsp_11be_2x2_itcm",
 		.chanspec	= { 0xe02a, 0xe02a },	/* 36/80 */
+		.caps		= B67_CAP_AMSDU_TX,
 		.amt_entries	= 512,
 		.pmq_words	= 512,
 		.keys		= 512,
@@ -9005,6 +9073,7 @@ static const struct b67_chip b67_chips[] = {
 		.cm7_data	= "smac_data_mu140",
 		.phydsp		= "phydsp_11be_2x2_itcm",
 		.chanspec	= { 0x1006, 0x1006 },	/* 6/20 */
+		.caps		= B67_CAP_AMSDU_TX,
 		.amt_entries	= 512,
 		.pmq_words	= 512,
 		.keys		= 512,
@@ -10094,7 +10163,7 @@ static int b67_coreinit(struct b67_wl *wl, u32 keep)
 	b67_write16(wl, regs->unk_878, B67_UNK_878_IDLE);
 	b67_write16(wl, regs->unk_87e, 0x0010);
 	b67_rx_status_init(wl->rx);
-	b67_write16(wl, B67_MMIO_UNK_7B2, 0x1500);
+	b67_write16(wl, B67_MMIO_STS, 0x1500);
 	b67_write32(wl, B67_MMIO_PSMX_IRQ_MASK, B67_PSMX_IRQ_MASK);
 	b67_write16(wl, B67_MMIO_UNK_72E, 0x4412);
 	b67_write16(wl, B67_MMIO_UNK_730, 0x0004);
@@ -10859,6 +10928,8 @@ static void b67_off(struct b67_wl *wl, bool clocked)
 		}
 	}
 	bcmn_core_disable(core, 0);
+	if (wl->chip->be)
+		b67_be_m2m_off(wl);
 	/* In reset, RCV0 writes them no more */
 	b67_rx_release(wl->rx);
 	dev_info(&core->dev, "down: wrapper ioctl 0x%08x, resetctrl 0x%08x\n",
@@ -10954,7 +11025,7 @@ static void b67_tx_ifs(struct b67_wl *wl, u16 chanspec)
 
 	/*
 	 * Its halves in a word each, and no register [T wl1 #394456-394461]; at
-	 * 40 MHz by the stock driver's code [D wlc_bmac_ifsctl_vht_set]
+	 * 40 MHz 3 and 3 [1223-1829 wl1 #2025310-2025315, wl0 #4000060-4000065]
 	 */
 	if (wl->chip->be) {
 		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_IFSCTL1,
@@ -11114,6 +11185,7 @@ static int __b67_up(struct b67_wl *wl)
 		WRITE_ONCE(wl->visit, 0);
 		wl->switches = 0;
 		wl->switch_errs = 0;
+		wl->watch.unswitched = false;
 		wl->switch_us_max = 0;
 		wl->visits = 0;
 		wl->visit_errs = 0;
@@ -11309,16 +11381,25 @@ static bool b67_visit_ready(struct b67_wl *wl, u16 chanspec, int power)
 	return !err;
 }
 
-/* The PHY's switch, with the MAC suspended: at the fast clock if dynamic */
+/*
+ * The PHY's switch, with the MAC suspended: at the fast clock if dynamic, and
+ * on the 802.11be cores with the CM7 suspended too, from before the chanspec to
+ * the end [1220-2355 wl0 #425249-449064], [1223-1803 wl0 #382993-406784]
+ */
 static int b67_switch(struct b67_wl *wl, u16 chanspec,
 		      enum b67_phy_ax_switch how)
 {
-	int err;
+	int err = 0;
 
 	b67_radar_switch(wl);
 	if (wl->ht_dynamic)
 		bcmn_core_set_clockmode(wl->core, BCMN_CLKMODE_FAST);
-	err = wl->phy->switch_chanspec(wl, chanspec, how);
+	if (wl->chip->be)
+		err = b67_be_cm7_suspend(wl);
+	if (!err)
+		err = wl->phy->switch_chanspec(wl, chanspec, how);
+	if (wl->chip->be)
+		b67_be_cm7_resume(wl);
 	if (!err)
 		wl->phy->watch_switch(wl, how == B67_PHY_AX_SWITCH_VISIT);
 	if (wl->ht_dynamic)
@@ -11523,6 +11604,8 @@ int b67_set_chanspec(struct b67_wl *wl, u16 chanspec, int power)
 		dev_err(&wl->core->dev, "switch from chanspec 0x%04x to 0x%04x failed (%d)\n",
 			old, chanspec, err);
 		wl->switch_errs++;
+		/* The next look of the watch restarts the core */
+		wl->watch.unswitched = wl->chip->be;
 		b67_tx_resume(wl);
 		return err;
 	}
@@ -11564,6 +11647,7 @@ int b67_set_chanspec(struct b67_wl *wl, u16 chanspec, int power)
 	b67_radar_update(wl);
 	b67_tx_open(wl);
 	b67_tx_resume(wl);
+	wl->watch.unswitched = false;
 	wl->switches++;
 	wl->switch_us_max = max(wl->switch_us_max, us);
 	return 0;

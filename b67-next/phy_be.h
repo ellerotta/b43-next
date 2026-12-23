@@ -8,9 +8,48 @@
 #include "phy_ax.h"
 
 struct b67_wl;
+struct seq_file;
 
-/* The noise measurements that the CCA's thresholds follow */
+/* The ticks' noise that the thresholds follow */
 #define B67_BE_NOISE_RING	8
+
+/* The parameters of a PA by width (or CCK) and range of the band, 4 each */
+#define B67_BE_PA_SETS		4
+#define B67_BE_PA_RANGES	5
+#define B67_BE_PA_PARAMS	4
+#define B67_BE_EST_CELLS	128
+
+/* On a board of unknown PAs the target is lower by this, in 0.25 dB */
+#define B67_BE_UNKNOWN_CUT	40
+
+/* The registers whose gains a desense level adds to, and its counters */
+#define B67_BE_LESI_GAINS	13
+#define B67_BE_COUNTERS		4
+
+/* The receiver's sensitivity under interference (b67_be_desense_step()) */
+struct b67_be_desense {
+	int level;			/* In dB below the full one */
+	bool half;
+	int low, high;			/* The last levels too low, too high */
+	unsigned int ticks;		/* Below the limit, at this level */
+	bool skip;			/* The tick after a step */
+	u32 ring[4];			/* False carriers of the last ticks */
+	unsigned int pos;
+	u16 last[B67_BE_COUNTERS];	/* The microcode's counters */
+	bool based;			/* @last is of the tick before */
+	u32 count;			/* The last tick's */
+};
+
+/* The PHY's own TX calibration, by RF core, beside the captured one */
+struct b67_be_txcal {
+	bool ran, used;
+	int err;
+	unsigned int us;
+	s16 iq[B67_PHY_AX_CORES][2], was_iq[B67_PHY_AX_CORES][2];
+	s16 lo[B67_PHY_AX_CORES], was_lo[B67_PHY_AX_CORES];
+	/* Between I and Q, as the tap of the filter that corrects it */
+	s16 delay[B67_PHY_AX_CORES], was_delay[B67_PHY_AX_CORES];
+};
 
 /* The state of the BCM6764's PHY, struct b67_wl's phy_be */
 struct b67_phy_be {
@@ -21,15 +60,65 @@ struct b67_phy_be {
 	u16 rcal, rccal;
 	s16 tssi[B67_PHY_AX_CORES];	/* The idle TSSI */
 	unsigned int timeouts;
-	/* The periodic job */
+	/* The board's PAs (phy_be_power.c), if its NVM has them */
+	bool pa_known;
+	u8 target;			/* Of the power loop, in 0.25 dBm */
+	bool ppr_only;			/* Only the memory with the target */
+	s16 pa[B67_PHY_AX_CORES][B67_BE_PA_SETS][B67_BE_PA_RANGES]
+	      [B67_BE_PA_PARAMS];
+	u16 est[3 * B67_BE_EST_CELLS];	/* A table while it is made */
+	unsigned int tune;		/* Counts the inits and switches */
+	struct b67_be_txcal txcal;	/* Of the last init */
+	/* The periodic jobs (phy_be_watch.c), under the mutex but @ticks */
 	struct delayed_work work;
-	bool on;
-	s8 noise[B67_PHY_AX_CORES];	/* The last one, in dBm */
-	s8 ring[B67_PHY_AX_CORES][B67_BE_NOISE_RING];
-	u8 ring_pos;
-	s8 floor[B67_PHY_AX_CORES];	/* What the thresholds are for */
-	u8 crs;				/* The threshold in force */
-	unsigned int noise_runs, noise_errs, crs_moves;
+	unsigned int ticks;
+	s8 noise[B67_PHY_AX_CORES];	/* The last tick's, in dBm */
+	s8 ring[B67_PHY_AX_CORES][B67_BE_NOISE_RING];	/* As levels */
+	unsigned int ring_n;		/* 0 since the last init */
+	s8 level[B67_PHY_AX_CORES];	/* What the thresholds are for */
+	s8 ref[B67_PHY_AX_CORES];	/* The core's level at its last move */
+	u8 crs;				/* The threshold, 0: the init's */
+	struct b67_be_desense desense;
+	u16 lesi_gain[B67_BE_LESI_GAINS];	/* The init's */
+	u8 crs_init;
+	unsigned int desense_steps;
+	int temp, temp_max;		/* In millidegrees C */
+	unsigned int noise_runs, noise_misses, crs_moves;
+	unsigned int temp_runs, temp_misses, watch_errs;
 };
+
+/* The generator of the calibration's and the idle TSSI's tones [T 825788] */
+#define B67_BE_TONE_CTL			0x0460
+#define  B67_BE_TONE_CTL_STOP		0x0002
+
+/* The RF sequencer's sequences [T 759638], [T 818773], [T 824731] */
+#define B67_BE_RFSEQ_RX2TX	0x0001
+#define B67_BE_RFSEQ_TX2RX	0x0002
+#define B67_BE_RFSEQ_RESET2RX	0x0020
+
+/* The PHY's and the radio's registers of an RF core */
+static inline u16 b67_be_co(unsigned int core)
+{
+	return core * B67_PHY_AX_CORE_STRIDE;
+}
+
+int b67_be_run(struct b67_wl *wl, const u16 *p, u16 co);
+int b67_be_poll(struct b67_wl *wl, u16 reg, u16 mask, u16 val,
+		unsigned int us, unsigned int tries);
+int b67_be_rfseq(struct b67_wl *wl, u16 trigger);
+void b67_be_reset_cca(struct b67_wl *wl);
+void b67_phy_be_txcal(struct b67_wl *wl);
+void b67_phy_be_txcal_load(struct b67_wl *wl);
+void b67_phy_be_txcal_dump(struct b67_wl *wl, struct seq_file *s);
+void b67_phy_be_table(struct b67_wl *wl, u16 id, u16 offset, unsigned int n,
+		      const u16 *words);
+void b67_phy_be_power_init(struct b67_wl *wl);
+void b67_phy_be_power_tables(struct b67_wl *wl);
+void b67_phy_be_adc_pulse(struct b67_wl *wl);
+void b67_phy_be_desense_reset(struct b67_wl *wl);
+void b67_phy_be_watch_init(struct b67_phy_be *be);
+void b67_phy_be_watch_start(struct b67_wl *wl);
+void b67_phy_be_watch_stop(struct b67_wl *wl);
+void b67_phy_be_watch_dump(struct b67_wl *wl, struct seq_file *s);
 
 #endif /* B67_PHY_BE_H_ */

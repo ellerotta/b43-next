@@ -8,6 +8,7 @@
  * addresses, which the scan moves into the window.
  */
 
+#include <linux/dma-map-ops.h>
 #include <linux/dma-mapping.h>
 #include <linux/io.h>
 #include <linux/module.h>
@@ -20,7 +21,20 @@
 
 #include "bcmn_private.h"
 
-#define BCMN_HOST_SOC_BCA_IRQS	5
+#define BCMN_HOST_SOC_BCA_IRQS	3
+
+/*
+ * The decode configuration of a master's UBUS port: whether its accesses to
+ * memory are coherent with the CPUs' caches is said by the port, by the
+ * master, or by the port's cache configuration. The reset and the stock value.
+ */
+#define BCMN_UBUS_PORT_CTL		0xA00
+#define  BCMN_UBUS_PORT_CACHE_SEL	0x30
+#define  BCMN_UBUS_PORT_CACHE_CFG	0x20
+#define  BCMN_UBUS_PORT_CTL_RESET	0x04
+#define BCMN_UBUS_PORT_CACHE		0xA04
+#define  BCMN_UBUS_PORT_CACHE_ON	0x01
+#define BCMN_UBUS_PORT_SIZE		0x1000
 
 /* The interrupt line of a core: its name in the node, or its index there */
 struct bcmn_host_soc_bca_irq {
@@ -35,6 +49,8 @@ struct bcmn_host_soc_bca_data {
 	u32 window_bp;
 	/* What ChipCommon reports, 0 for the node's brcm,devid */
 	u16 chip_id;
+	/* The UBUS ports of each WLAN's masters, by brcm,coreid */
+	phys_addr_t ubus[2][2];
 	/* The lines used, up to an entry without a core */
 	struct bcmn_host_soc_bca_irq irqs[BCMN_HOST_SOC_BCA_IRQS + 1];
 };
@@ -53,6 +69,15 @@ static uint bcmn_host_soc_bca_buses = 0x3;
 module_param_named(buses, bcmn_host_soc_bca_buses, uint, 0444);
 MODULE_PARM_DESC(buses,
 		 "WLANs of the BCM6764 to take, a mask: 1 for 5 GHz, 2 for 2.4 GHz (3)");
+
+/*
+ * What the node's dma-coherent says for good. The kernel must map memory as
+ * outer shareable: this cannot be told from here.
+ */
+static bool bcmn_host_soc_bca_coherent;
+module_param_named(dma_coherent, bcmn_host_soc_bca_coherent, bool, 0444);
+MODULE_PARM_DESC(dma_coherent,
+		 "The DMA of the BCM6764's WLANs is coherent with the CPUs' caches (0)");
 
 static u8 bcmn_host_soc_bca_read8(struct bcmn_device *core, u16 offset)
 {
@@ -309,6 +334,77 @@ static int bcmn_host_soc_bca_get_irqs(struct platform_device *pdev,
 	return 0;
 }
 
+static void bcmn_host_soc_bca_assign_coherent(struct device *dev, bool on)
+{
+#ifdef CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 2, 0)
+	dev_assign_dma_coherent(dev, on);
+#else
+	dev->dma_coherent = on;
+#endif
+#endif
+}
+
+/* The node may get another driver, which counts on what it had */
+static void bcmn_host_soc_bca_not_coherent(void *dev)
+{
+	bcmn_host_soc_bca_assign_coherent(dev, false);
+}
+
+/* As the stock kernel has the port, which stays so to the SoC's reset */
+static int bcmn_host_soc_bca_ubus_port(struct device *dev, phys_addr_t port)
+{
+	void __iomem *io = ioremap(port, BCMN_UBUS_PORT_SIZE);
+	u32 ctl, cache;
+
+	if (!io)
+		return -ENOMEM;
+	ctl = readl(io + BCMN_UBUS_PORT_CTL);
+	cache = readl(io + BCMN_UBUS_PORT_CACHE);
+	dev_info(dev, "UBUS port %pa: control 0x%08x, cache 0x%08x\n", &port,
+		 ctl, cache);
+	if (ctl == BCMN_UBUS_PORT_CTL_RESET && !cache) {
+		writel(BCMN_UBUS_PORT_CACHE_ON, io + BCMN_UBUS_PORT_CACHE);
+		writel((ctl & ~BCMN_UBUS_PORT_CACHE_SEL) |
+		       BCMN_UBUS_PORT_CACHE_CFG, io + BCMN_UBUS_PORT_CTL);
+		ctl = readl(io + BCMN_UBUS_PORT_CTL);
+		cache = readl(io + BCMN_UBUS_PORT_CACHE);
+	}
+	iounmap(io);
+	if (ctl != (BCMN_UBUS_PORT_CTL_RESET | BCMN_UBUS_PORT_CACHE_CFG) ||
+	    cache != BCMN_UBUS_PORT_CACHE_ON)
+		return dev_err_probe(dev, -EIO,
+				     "UBUS port %pa not coherent: control 0x%08x, cache 0x%08x\n",
+				     &port, ctl, cache);
+	return 0;
+}
+
+/*
+ * By the parameter or the node's dma-coherent. Before the first DMA mask,
+ * mapping and allocation of the device. Where the kernel has no other than
+ * coherent devices, nothing is to be set.
+ */
+static int bcmn_host_soc_bca_dma_coherent(struct device *dev,
+					  const phys_addr_t *ports)
+{
+	int err;
+
+	if (!IS_ENABLED(CONFIG_ARCH_HAS_SYNC_DMA_FOR_DEVICE) ||
+	    (!bcmn_host_soc_bca_coherent && !dev_is_dma_coherent(dev)))
+		return 0;
+	err = bcmn_host_soc_bca_ubus_port(dev, ports[0]);
+	if (!err)
+		err = bcmn_host_soc_bca_ubus_port(dev, ports[1]);
+	if (err)
+		return err;
+	dev_info(dev, "DMA coherent with the CPUs' caches\n");
+	if (dev_is_dma_coherent(dev))
+		return 0;
+	bcmn_host_soc_bca_assign_coherent(dev, true);
+	return devm_add_action_or_reset(dev, bcmn_host_soc_bca_not_coherent,
+					dev);
+}
+
 static int bcmn_host_soc_bca_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -354,6 +450,12 @@ static int bcmn_host_soc_bca_probe(struct platform_device *pdev)
 	err = bcmn_host_soc_bca_get_irqs(pdev, data, host);
 	if (err)
 		return err;
+
+	if (!data->chip_id) {
+		err = bcmn_host_soc_bca_dma_coherent(dev, data->ubus[unit]);
+		if (err)
+			return err;
+	}
 
 	/* The DMA engines of the slices take 32-bit addresses */
 	err = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
@@ -429,16 +531,19 @@ static const struct bcmn_host_soc_bca_data bcmn_host_soc_bca_bcm47622 = {
  * Both WLANs of the BCM6764 have their EROM's addresses at 0x90000000, the
  * CPU address of the 5 GHz one [T wl0 #3, wl1 #10031]. The nodes list ten
  * lines without names: CCM, D11MAC, M2MDMA, WDRST, M2MDMA1, MLC, PHY and
- * three THERM. Stock requests these five.
+ * three THERM. Stock requests the lines of MLC and PHY too.
  */
 static const struct bcmn_host_soc_bca_data bcmn_host_soc_bca_bcm6764 = {
 	.window_bp	= 0x90000000,
+	/* WIFI0 and MLO0, WIFI1 and MLO1 of the SoC's device tree */
+	.ubus		= {
+		{ 0x83060000, 0x83070000 },
+		{ 0x83068000, 0x83078000 },
+	},
 	.irqs		= {
 		{ BCMN_CORE_80211, 0, .index = 1 },
 		{ BCMN_CORE_M2MDMA, 0, .index = 2 },
 		{ BCMN_CORE_M2MDMA, 1, .index = 4 },
-		{ BCMN_CORE_MLC, 0, .index = 5 },
-		{ BCMN_CORE_PHY_AC, 0, .index = 6 },
 	},
 };
 

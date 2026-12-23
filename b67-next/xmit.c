@@ -271,8 +271,9 @@ MODULE_PARM_DESC(ax_tx_log,
 
 /*
  * The 802.11be cores, D11 rev 139 and 140. [T] is the capture of the stock
- * driver on the BCM6764 with its multi-link off, [L] its running rings, [D] its
- * code.
+ * driver on the BCM6764 with its multi-link off, [L] its running rings. [pmap]:
+ * its functions run on a model of the registers and the memory of the running
+ * driver, with one input changed, and what moved then.
  *
  * Queues 0 to 127, of which 4 on are those of stations: from the first frame
  * of a station's TID on one is its own, as its entry in the queues' map says,
@@ -285,8 +286,8 @@ MODULE_PARM_DESC(ax_tx_log,
  * Queue Q is selected as Q << 8. The XMT engine's index is bits 19:4 of the
  * address of the descriptor after the last [T wl0 #670672]; the AQM engine's
  * is the slot after the last, and above it how often the ring went around
- * [L, D dma_txdesc, dma_txcommit]. Its ring has the entries of register 0x110
- * and starts at a multiple of 64 KiB, or its index would not start at 0.
+ * [L]. Its ring has the entries of register
+ * 0x110 and starts at a multiple of 64 KiB, or its index would not start at 0.
  */
 #define B67_BE_QUEUES			128
 #define B67_BE_QUEUE_SELF		0
@@ -299,12 +300,6 @@ MODULE_PARM_DESC(ax_tx_log,
 #define B67_BE_AQM_INDEX_WRAPS		GENMASK(15, 12)
 /* Bit 17 of an AQM descriptor's first word: a coherent fetch of the frame */
 #define B67_AQM_C0_COHERENT		BIT(17)
-/* The map of the queues: an entry's number, then its word */
-#define B67_MMIO_BE_QMAP_INDEX		0x364
-#define B67_MMIO_BE_QMAP		0x368
-#define  B67_BE_QMAP_VALID		BIT(15)
-#define  B67_BE_QMAP_TID		GENMASK(13, 11)
-#define  B67_BE_QMAP_SLOT		GENMASK(8, 0)
 /*
  * The queues' suspend requests and states, a bit each, in three words of a
  * bank of 96 queues [T wl1 #2234030-2234051]
@@ -316,8 +311,16 @@ MODULE_PARM_DESC(ax_tx_log,
 /* Stock waits up to 80 ms for each, and 10 ms for its AQM engine's end */
 #define B67_BE_SUSPEND_US		80000
 #define B67_BE_AQM_STOP_US		10000
-/* Free queues under which those of slots without a station are given back */
+/*
+ * Free queues, beside one for each slot that has none, under which those of
+ * slots without a station are given back
+ */
 #define B67_BE_QUEUES_LOW		8
+
+static uint modparam_ax_be_queues = B67_BE_QUEUES;
+module_param_named(ax_be_queues, modparam_ax_be_queues, uint, 0444);
+MODULE_PARM_DESC(ax_be_queues,
+		 "802.11be cores: TX queues in use, of which 4 are not of stations, 5 to 128 (test)");
 
 /*
  * UL OFDMA (ofdma-ul.md 9.2.1 [M]): the frames of an event on queue 0x25,
@@ -446,7 +449,8 @@ static const struct {
 #define B67_TXS_W4_CTS			GENMASK(31, 24)	/* Received */
 #define B67_TXS_W7_COUNT		GENMASK(27, 24)	/* Of the rate record */
 /*
- * The words of a TX status of the 802.11be cores [L; D wlc_bmac_mactxs_parse].
+ * The words of a TX status of the 802.11be cores [L]; the bounds of the fields
+ * by [pmap: one bit of the 12 words at a time, against zeros and ones].
  * Each try of a frame at the head of its queue has one. With MORE it says only
  * what the try did, and another try follows; the last one completes FRAMES
  * frames of the queue from that of the frame ID on, whose low seven bits are
@@ -695,6 +699,13 @@ struct b67_tx {
 	unsigned int queues_shared;	/* Frames on that of another TID */
 	unsigned int queues_none;	/* Frames that there was none for */
 	unsigned int queues_back;	/* Given back */
+	unsigned int queues_end;	/* The number after the last to give */
+	unsigned int queues_free;	/* Of stations', not given */
+	unsigned int slots_none;	/* Slots that have none */
+	unsigned int left_flushed;	/* Frames of stations that left */
+	/* A queue did not stop: b67_tx_progress() tells no more statuses */
+	bool hung;
+	unsigned int hung_status;	/* The count of them as it did not */
 	struct b67_be_turn turns[B67_TXQS];	/* Of each access class */
 	u16 group_sn[B67_BSSES];	/* The next group data's */
 
@@ -958,6 +969,8 @@ struct b67_tx *b67_tx_alloc(struct b67_wl *wl,
 	tx->rings = tx->be ? B67_BE_QUEUES : B67_TX_QUEUES;
 	tx->queues = tx->be ? B67_BE_QUEUES : B67_TXQS_ALL;
 	tx->group_q = tx->be ? B67_BE_QUEUE_GROUP : B67_TXQ_GROUP;
+	tx->queues_end = clamp_t(unsigned int, modparam_ax_be_queues,
+				 B67_BE_QUEUE_STA + 1, B67_BE_QUEUES);
 	if (tx->be && dev_is_dma_coherent(tx->dma_dev)) {
 		tx->ctl_coherent = B67_DMA64_COHERENT;
 		tx->aqm_coherent = B67_AQM_C0_COHERENT;
@@ -1015,7 +1028,7 @@ struct b67_tx *b67_tx_alloc(struct b67_wl *wl,
 	__skb_queue_head_init(&tx->group_out);
 	__skb_queue_head_init(&tx->waiting);
 	seqcount_spinlock_init(&tx->ul.seq, &tx->lock);
-	if (b67_modparam_ax_ulofdma && !tx->be) {
+	if (b67_ulofdma(wl)) {
 		tx->ul.buf = dma_alloc_coherent(tx->dma_dev,
 						B67_UL_BUFS *
 						sizeof(*tx->ul.buf),
@@ -1243,7 +1256,7 @@ static void b67_txhdr_fill(struct b67_txhdr *txhdr, const struct sk_buff *skb,
 	/*
 	 * The slot of QoS data has its TID too, in a session or not, as the
 	 * stock driver's (ofdma-dl.md 16.16.4). EAPOL's has bits of its own,
-	 * but on BE the TID [D wlc_d11hdrs_rev128].
+	 * but on BE the TID [pmap: EAPOL and IPv4 at the TIDs 0 to 7]
 	 */
 	if (!cl->eapol || flags & B67_TXH_F_BE)
 		slots |= FIELD_PREP(B67_TXH_SLOT_TID, tid);
@@ -1289,8 +1302,9 @@ static void b67_txhdr_fill(struct b67_txhdr *txhdr, const struct sk_buff *skb,
 
 /*
  * What the header has more on the 802.11be cores: the queue, and the count of
- * the changes of the station among the frames of the access class [D
- * wlc_low_txq_hw_fill]; what the microcode does with it is not known. With the
+ * the changes of the station among the frames of the access class (inferred,
+ * from 841 headers [L]: the same number while one station's follow, steps of 2
+ * with two stations); what the microcode does with it is not known. With the
  * lock held.
  */
 static void b67_be_txhdr_fill(struct b67_tx *tx, struct b67_txhdr *txhdr,
@@ -1850,9 +1864,28 @@ static bool b67_txq_room(const struct b67_tx *tx,
 }
 
 /*
+ * The queue on the 802.11be cores for frames of a TID that has none of its own:
+ * 0 for a new one, or one of another of the slot's TIDs. A slot gets a second
+ * one only while the free ones outnumber the slots without any, so that each
+ * station has one, for the frames that let it join. With no queue at all it is
+ * 0 too. With the lock held.
+ */
+static unsigned int b67_be_queue_other(const struct b67_tx *tx, u8 slot)
+{
+	unsigned int i;
+
+	if (tx->queues_free > tx->slots_none)
+		return 0;
+	for (i = 0; i < IEEE80211_NUM_UPS; i++)
+		if (tx->queue_of[slot][i])
+			return tx->queue_of[slot][i];
+	return 0;
+}
+
+/*
  * The same of the 802.11be cores, for the frames of an access category to a
  * station, on the queues of its two TIDs, or with @sta NULL to none: a queue
- * that the station has not got yet is empty
+ * that the station is to get is empty
  */
 static bool b67_be_room(const struct b67_tx *tx, unsigned int ac,
 			const struct b67_sta *sta)
@@ -1869,7 +1902,8 @@ static bool b67_be_room(const struct b67_tx *tx, unsigned int ac,
 		return b67_txq_room(tx, &tx->q[B67_BE_QUEUE_SELF]) &&
 		       b67_txq_room(tx, &tx->q[tx->group_q]);
 	for (i = 0; i < ARRAY_SIZE(tids[ac]); i++) {
-		qi = tx->queue_of[sta->slot][tids[ac][i]];
+		qi = tx->queue_of[sta->slot][tids[ac][i]] ?:
+		     b67_be_queue_other(tx, sta->slot);
 		if (qi && !b67_txq_room(tx, &tx->q[qi]))
 			return false;
 	}
@@ -1964,6 +1998,11 @@ void b67_tx_progress(struct b67_tx *tx, struct b67_tx_progress *p)
 	spin_lock_bh(&tx->lock);
 	p->status = tx->status;
 	p->paused = tx->paused;
+	/* A stall from then on, for the restart that alone helps */
+	if (tx->hung) {
+		p->posted = max(p->posted, 1U);
+		p->status = tx->hung_status;
+	}
 	spin_unlock_bh(&tx->lock);
 }
 
@@ -2679,50 +2718,43 @@ static void b67_tx_amsdu_count(struct b67_tx *tx, struct b67_sta *sta,
 }
 
 /*
- * An entry of the queues' map of the 802.11be cores: the station and the TID
- * whose frames a queue has, for the CM7's scheduler. With the lock held.
- */
-static void b67_be_queue_map(struct b67_tx *tx, unsigned int qi, u16 entry)
-{
-	b67_write32(tx->wl, B67_MMIO_BE_QMAP_INDEX, qi);
-	b67_write32(tx->wl, B67_MMIO_BE_QMAP, entry);
-}
-
-/*
- * The queue of a station's frames of a TID on the 802.11be cores, which gets a
- * free one at the first of them; without one, that of another of its TIDs; or
- * 0 with neither. With the lock held.
+ * The queue of a station's frames of a TID on the 802.11be cores: a new one at
+ * the first of them, or that of another of its TIDs (b67_be_queue_other()); 0
+ * with neither. With the lock held.
  */
 static unsigned int b67_be_queue(struct b67_tx *tx, u8 slot, u8 tid)
 {
 	u8 *of = tx->queue_of[slot];
-	unsigned int qi, i;
+	unsigned int qi;
 
 	if (of[tid])
 		return of[tid];
-	qi = find_next_zero_bit(tx->queues_had, B67_BE_QUEUES,
-				B67_BE_QUEUE_STA);
-	if (qi < B67_BE_QUEUES) {
-		__set_bit(qi, tx->queues_had);
-		of[tid] = qi;
-		b67_be_queue_map(tx, qi, B67_BE_QMAP_VALID |
-				 FIELD_PREP(B67_BE_QMAP_TID, tid) |
-				 FIELD_PREP(B67_BE_QMAP_SLOT, slot));
+	qi = b67_be_queue_other(tx, slot);
+	if (qi) {
+		tx->queues_shared++;
 		return qi;
 	}
-	for (i = 0; i < IEEE80211_NUM_UPS; i++)
-		if (of[i]) {
-			tx->queues_shared++;
-			return of[i];
-		}
-	tx->queues_none++;
-	return 0;
+	if (!tx->queues_free) {
+		tx->queues_none++;
+		return 0;
+	}
+	qi = find_next_zero_bit(tx->queues_had, tx->queues_end,
+				B67_BE_QUEUE_STA);
+	__set_bit(qi, tx->queues_had);
+	tx->queues_free--;
+	if (!memchr_inv(of, 0, sizeof(tx->queue_of[slot])))
+		tx->slots_none--;
+	of[tid] = qi;
+	b67_be_queue_map(tx->wl, qi, B67_BE_QMAP_VALID |
+			 FIELD_PREP(B67_BE_QMAP_TID, tid) |
+			 FIELD_PREP(B67_BE_QMAP_SLOT, slot));
+	return qi;
 }
 
 /*
  * After a write of a station's link record: the entries of its queues are
  * written again, as the stock driver does after each [T wl0
- * #1142013-1182150, D wlc_puqmgr_update_puqlmidx]
+ * #1142013-1182150]
  */
 void b67_tx_link_written(struct b67_tx *tx, u8 slot)
 {
@@ -2734,7 +2766,7 @@ void b67_tx_link_written(struct b67_tx *tx, u8 slot)
 	for (tid = 0; tid < IEEE80211_NUM_UPS; tid++) {
 		qi = tx->queue_of[slot][tid];
 		if (qi)
-			b67_be_queue_map(tx, qi, B67_BE_QMAP_VALID |
+			b67_be_queue_map(tx->wl, qi, B67_BE_QMAP_VALID |
 					 FIELD_PREP(B67_BE_QMAP_TID, tid) |
 					 FIELD_PREP(B67_BE_QMAP_SLOT, slot));
 	}
@@ -2974,10 +3006,12 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	 * Those of b67_op_tx() for a queue of an access category wait after
 	 * those that do, and for room, which a status makes: the pulls of
 	 * mac80211's TX queues stop short of it (b67_txq_room()). Those of
-	 * 0x24 and of a user are refused: others would wait for them.
+	 * 0x24 and of a user are refused, and of BE those of a station whose
+	 * queue is full: others would wait for them.
 	 */
 	if (waits && !(flags & B67_TX_F_TURN) &&
-	    (tx->be ? qi != tx->group_q : qi < B67_TXQS) &&
+	    (tx->be ? qi == B67_BE_QUEUE_SELF || (qi != tx->group_q && !full) :
+		      qi < B67_TXQS) &&
 	    (full || (tx->waits && !(flags & B67_TX_F_WAITED)))) {
 		if (full && !(flags & B67_TX_F_WAITED))
 			q->full++;
@@ -3299,7 +3333,8 @@ static bool b67_tx_to_group(const struct b67_tx_meta *meta,
 /*
  * Whether the status of the 802.11be cores says that the frame @i of those that
  * it completes was received: with one frame the ACK's bit counts too, as for
- * the stock driver [D wlc_bmac_mactxs_parse, wlc_ampdu_dotxstatus_ncons]
+ * the stock driver, which takes a status of 2 frames or more as acknowledged
+ * with either value of the bit [pmap: 0, 1, 2, 3, 63 and 4095 frames]
  */
 static bool b67_be_txs_received(const struct b67_txstatus *stat,
 				unsigned int i)
@@ -4188,22 +4223,24 @@ static void b67_be_handle(struct b67_tx *tx, struct b67_txstatus *stat,
 static bool b67_be_status(struct b67_tx *tx, struct sk_buff_head *done,
 			  struct sk_buff_head *group, unsigned int budget)
 {
+	__le32 rec[B67_TXS_WORDS];
 	struct b67_txstatus stat;
-	const __le32 *rec;
+	const __le32 *ring;
 	unsigned int i;
 
 	for (i = 0; i < budget; i++) {
-		rec = b67_txs_next(tx->wl);
-		if (!rec)
+		ring = b67_txs_next(tx->wl);
+		if (!ring)
 			break;
+		/* Read once: the ring may be uncached memory */
+		memcpy(rec, ring, sizeof(rec));
 		b67_be_txs_read(&stat, rec);
 		spin_lock_bh(&tx->lock);
 		b67_txs_note(tx, &stat);
 		b67_be_handle(tx, &stat, done, group);
 		spin_unlock_bh(&tx->lock);
 	}
-	b67_txs_done(tx->wl);
-	return i == budget;
+	return b67_txs_done(tx->wl) || i == budget;
 }
 
 /*
@@ -4405,7 +4442,8 @@ static u32 b67_tx_engine_init(struct b67_wl *wl, u16 engine,
 
 /*
  * One engine of a queue of the 802.11be cores, on an empty ring, as the stock
- * driver writes it [T wl0 #690461-692261]. With the lock held.
+ * driver writes it [capture of 2026-12-20, multi-link on, wl0
+ * #690461-692261]. With the lock held.
  */
 static void b67_be_engine_init(struct b67_tx *tx, unsigned int qi, u16 engine)
 {
@@ -4503,7 +4541,11 @@ static bool b67_be_queue_stop(struct b67_tx *tx, unsigned int qi, bool wait)
 	return !busy && !(stat & B67_DMA64_TXSTAT);
 }
 
-/* A queue as the init finds it, with none in flight, but its rings' memory */
+/*
+ * A queue as the init finds it, with none in flight, but its rings' memory and
+ * the count of its frame IDs: a status that is in the ring still is of no
+ * later frame
+ */
 static void b67_txq_reset(struct b67_txq *q)
 {
 	q->xmt_wr = 0;
@@ -4511,7 +4553,6 @@ static void b67_txq_reset(struct b67_txq *q)
 	q->aqm_rd = 0;
 	q->epoch = false;
 	q->aqm_wraps = 0;
-	q->ids = 0;
 	memset(&q->head, 0, sizeof(q->head));
 	memset(&q->run, 0, sizeof(q->run));
 	q->posted = 0;
@@ -4526,57 +4567,127 @@ static void b67_txq_reset(struct b67_txq *q)
 	q->refills = 0;
 }
 
+/* The frames of a queue that stopped go onto @gone; with the lock held */
+static void b67_be_queue_purge(struct b67_tx *tx, struct b67_txq *q,
+			       struct sk_buff_head *gone)
+{
+	struct b67_tx_meta *meta;
+
+	while (b67_txq_len(q)) {
+		meta = b67_txq_meta(q, q->aqm_rd);
+		b67_tx_unmap(tx, meta);
+		tx->slot_pending[meta->slot]--;
+		if (meta->ps)
+			tx->ps_pending[meta->slot]--;
+		if (meta->mic)
+			tx->key_pending[meta->slot]--;
+		if (meta->ampdu)
+			tx->ampdu_len[meta->slot] -= b67_tx_meta_len(meta);
+		__skb_queue_tail(gone, meta->skb);
+		meta->skb = NULL;
+		q->aqm_rd = (q->aqm_rd + 1) & (q->aqm_slots - 1);
+		tx->left_flushed++;
+	}
+}
+
+/*
+ * The queues of a slot without a station are given back, with the MAC and the
+ * CM7 suspended: each is unknown to the CM7 again only after its reset, as the
+ * stock driver does it whenever a queue changes hands [T wl1
+ * #2234018-2234074]. Frames that are in flight go
+ * onto @gone. After a queue that does not stop, whose frames the hardware may
+ * read still, none is given back until the restart that it asks for; returns
+ * false then.
+ */
+static bool b67_be_slot_back(struct b67_tx *tx, u8 slot,
+			     struct sk_buff_head *gone)
+{
+	unsigned int tid, qi;
+	bool stopped;
+
+	for (tid = 0; tid < IEEE80211_NUM_UPS; tid++) {
+		qi = tx->queue_of[slot][tid];
+		if (!qi)
+			continue;
+		stopped = b67_be_queue_stop(tx, qi, true);
+		spin_lock_bh(&tx->lock);
+		tx->queue_of[slot][tid] = 0;
+		if (!stopped) {
+			tx->hung = true;
+			tx->hung_status = tx->status;
+			spin_unlock_bh(&tx->lock);
+			dev_err(tx->cdev, "TX queue %u does not stop: left to the TX watchdog's restart, none with ax_tx_watch_ms=0\n",
+				qi);
+			return false;
+		}
+		b67_be_queue_purge(tx, &tx->q[qi], gone);
+		b67_be_suspend(tx, qi, false);
+		b67_be_queue_map(tx->wl, qi, 0);
+		b67_txq_reset(&tx->q[qi]);
+		b67_be_engine_init(tx, qi, B67_MMIO_XMT);
+		b67_be_engine_init(tx, qi, B67_MMIO_AQM);
+		__clear_bit(qi, tx->queues_had);
+		tx->queues_free++;
+		tx->queues_back++;
+		if (!memchr_inv(tx->queue_of[slot], 0,
+				sizeof(tx->queue_of[slot])))
+			tx->slots_none++;
+		if (!tx->slot_pending[slot])
+			__clear_bit(slot, tx->link_wait);
+		spin_unlock_bh(&tx->lock);
+	}
+	return true;
+}
+
 /*
  * The queues of the slots that have no station and no frames in flight, once
- * few others are free: each is unknown to the CM7 again only after its reset,
- * as the stock driver does it whenever a queue changes hands [T wl1
- * #2234018-2234074, D wlc_bmac_free_puq_unhook]. With the MAC suspended, in
- * process context. Not on the AX cores, whose queues have no owners.
+ * stations are about to get no second one. With the MAC suspended, in process
+ * context. Not on the AX cores, whose queues have no owners.
  */
 void b67_tx_reclaim(struct b67_tx *tx)
 {
-	DECLARE_BITMAP(back, B67_BE_QUEUES);
-	unsigned int slot, tid, qi;
+	struct sk_buff_head gone;
+	unsigned int slot;
 	bool few;
 
 	if (!tx->be)
 		return;
 	spin_lock_bh(&tx->lock);
-	few = tx->on && bitmap_weight(tx->queues_had, B67_BE_QUEUES) >
-			B67_BE_QUEUES - B67_BE_QUEUE_STA - B67_BE_QUEUES_LOW;
+	few = tx->on && !tx->hung &&
+	      tx->queues_free < tx->slots_none + B67_BE_QUEUES_LOW;
 	spin_unlock_bh(&tx->lock);
-	if (!few || b67_be_cm7_suspend(tx->wl))
+	if (!few)
 		return;
-	bitmap_zero(back, B67_BE_QUEUES);
-	spin_lock_bh(&tx->lock);
-	for_each_clear_bit(slot, tx->joined, B67_STAS) {
-		if (tx->slot_pending[slot])
-			continue;
-		for (tid = 0; tid < IEEE80211_NUM_UPS; tid++) {
-			qi = tx->queue_of[slot][tid];
-			if (qi)
-				__set_bit(qi, back);
-			tx->queue_of[slot][tid] = 0;
-		}
-	}
-	spin_unlock_bh(&tx->lock);
-	for_each_set_bit(qi, back, B67_BE_QUEUES) {
-		/* A queue that does not stop has no other station */
-		if (!b67_be_queue_stop(tx, qi, true)) {
-			dev_warn(tx->cdev, "TX queue %u does not stop\n", qi);
-			continue;
-		}
-		spin_lock_bh(&tx->lock);
-		b67_be_suspend(tx, qi, false);
-		b67_be_queue_map(tx, qi, 0);
-		b67_txq_reset(&tx->q[qi]);
-		b67_be_engine_init(tx, qi, B67_MMIO_XMT);
-		b67_be_engine_init(tx, qi, B67_MMIO_AQM);
-		__clear_bit(qi, tx->queues_had);
-		tx->queues_back++;
-		spin_unlock_bh(&tx->lock);
-	}
+	__skb_queue_head_init(&gone);
+	/* The caller's mutex keeps stations from joining */
+	if (!b67_be_cm7_suspend(tx->wl))
+		for_each_clear_bit(slot, tx->joined, B67_STAS)
+			if (!b67_tx_slot_pending(tx, slot) &&
+			    !b67_be_slot_back(tx, slot, &gone))
+				break;
 	b67_be_cm7_resume(tx->wl);
+}
+
+/*
+ * After b67_tx_leave() and a wait for the frames in flight of the station that
+ * left: those that are not done yet are freed and its queues given back, so
+ * that no later station of the slot gets either. With the MAC suspended, in
+ * process context. Returns the frames that are left: on the AX cores all, as
+ * their queues are of all stations, and those of a queue that does not stop.
+ */
+unsigned int b67_tx_flush_slot(struct b67_tx *tx, u8 slot)
+{
+	struct sk_buff_head gone;
+
+	if (tx->be && tx->on && !tx->hung) {
+		__skb_queue_head_init(&gone);
+		if (!b67_be_cm7_suspend(tx->wl))
+			b67_be_slot_back(tx, slot, &gone);
+		b67_be_cm7_resume(tx->wl);
+		ieee80211_purge_tx_queue(tx->hw, &gone);
+		wake_up_all(&tx->drained);
+	}
+	return b67_tx_slot_pending(tx, slot);
 }
 
 /* UL OFDMA's, with 0x25's rings at their start as the init writes them */
@@ -4698,6 +4809,10 @@ static void b67_tx_reset(struct b67_tx *tx)
 	tx->queues_shared = 0;
 	tx->queues_none = 0;
 	tx->queues_back = 0;
+	tx->queues_free = tx->queues_end - B67_BE_QUEUE_STA;
+	tx->slots_none = B67_STAS;
+	tx->left_flushed = 0;
+	tx->hung = false;
 	memset(tx->turns, 0, sizeof(tx->turns));
 	for (i = 0; i < tx->queues; i++) {
 		struct b67_txq *q = &tx->q[i];
@@ -4708,6 +4823,7 @@ static void b67_tx_reset(struct b67_tx *tx)
 			memset(q->aqm, 0, q->aqm_slots * sizeof(*q->aqm));
 		}
 		b67_txq_reset(q);
+		q->ids = 0;
 	}
 }
 
@@ -5014,9 +5130,11 @@ static void b67_be_queues_dump(const struct b67_tx *tx, struct seq_file *s)
 {
 	unsigned int slot, tid;
 
-	seq_printf(s, "queues of stations: %u had, %u given back, %u frames on that of another TID, %u without one; slot:TID=queue",
+	seq_printf(s, "queues of stations: %u of %u had, %u given back%s, %u frames flushed, %u on that of another TID, %u without one; slot:TID=queue",
 		   bitmap_weight(tx->queues_had, B67_BE_QUEUES),
-		   tx->queues_back, tx->queues_shared, tx->queues_none);
+		   tx->queues_end - B67_BE_QUEUE_STA, tx->queues_back,
+		   tx->hung ? ", one does not stop" : "", tx->left_flushed,
+		   tx->queues_shared, tx->queues_none);
 	for (slot = 0; slot < B67_STAS; slot++)
 		for (tid = 0; tid < IEEE80211_NUM_UPS; tid++)
 			if (tx->queue_of[slot][tid])

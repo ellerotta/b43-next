@@ -74,8 +74,8 @@ struct sk_buff_head;
  * fields without a name nothing is known, the number is their offset from
  * tso_info in decimal.
  *
- * The 802.11be cores have the same one, with these differences [L; D
- * wlc_d11hdrs_rev128, wlc_low_txq_hw_fill]: the frame ID has no queue, whose
+ * The 802.11be cores have the same one, with these differences [L: 841 headers
+ * of the running stock driver]: the frame ID has no queue, whose
  * number is in @be_queue instead, and each queue has a count of its own;
  * @unk_24 is the number of the rate record, and with B67_TXH_MAC_FIX_RATE
  * bits 14:12 pick the entry of the fixed record; @be_turns counts, for each
@@ -127,7 +127,8 @@ struct b67_txhdr {
 #define B67_TXH_MAC_LFRM		0x0100	/* Long frame retry limit */
 /*
  * On queue 0x24 (inferred). Stock's BE driver sets it on the frames for
- * stations that doze too: past the PMQ [D wlc_d11hdrs_rev128]
+ * stations that doze too: past the PMQ (inferred). Of all bits of a station's
+ * state, changed one at a time in a run of its function, only one brings it.
  */
 #define B67_TXH_MAC_GROUP		0x0200
 #define B67_TXH_MAC_AGG			0x0400	/* In a session (inferred) */
@@ -258,6 +259,7 @@ const struct b67_dl_layout *b67_tx_layout(u16 chanspec,
 					  unsigned int users);
 bool b67_tx_keys_off(struct b67_tx *tx);
 void b67_tx_reclaim(struct b67_tx *tx);
+unsigned int b67_tx_flush_slot(struct b67_tx *tx, u8 slot);
 void b67_tx_link_written(struct b67_tx *tx, u8 slot);
 void b67_tx_key(struct b67_tx *tx, u8 slot,
 		struct ieee80211_key_conf *key);

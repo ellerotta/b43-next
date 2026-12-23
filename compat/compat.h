@@ -41,7 +41,8 @@
 #include <linux/hrtimer.h>
 #include <linux/ktime.h>
 
-#ifndef NETDEV_NAPI_THREADED_ENABLED
+/* Enumerators since 6.17, which the preprocessor does not see */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 17, 0)
 #define NETDEV_NAPI_THREADED_DISABLED	false
 #define NETDEV_NAPI_THREADED_ENABLED	true
 #endif
@@ -64,7 +65,9 @@ static inline ktime_t b43n_us_to_ktime(u64 us)
 #define us_to_ktime	b43n_us_to_ktime
 
 /* 802.11-2020 table 9-376, of ieee80211.h's enum ieee80211_radio_measurement_actioncode */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(6, 17, 0)
 #define WLAN_RM_ACTION_LINK_MEASUREMENT_REQUEST	2
+#endif
 #endif
 
 /* Kbuild looks for the kernel's typed allocators in its slab.h */

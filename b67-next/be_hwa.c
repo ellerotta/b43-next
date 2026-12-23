@@ -16,8 +16,12 @@
  *
  * The BCM6764 also has a block that takes the indexes of all the rings of the
  * 802.11 core, and their interrupts, in its MLC core (HWA-lite). The stock
- * driver uses it only where its multi-link is on [D wlc_bmac_attach]; b67 has
- * the indexes in the 802.11 core, as on the other cores.
+ * driver uses it only where its multi-link is on: 4744 accesses in the capture
+ * of 1220-2355, none in the four of 1223 without. b67 has the indexes in the
+ * 802.11 core, as on the other cores.
+ *
+ * [pmap]: the stock driver run on a model of the registers with one reply
+ * changed, and what it did then.
  */
 
 #include <linux/bitfield.h>
@@ -48,7 +52,8 @@
 #define  B67_STS_CTL_UNK_3F		0x0000003F
 #define  B67_STS_CTL_UNK_STOCK		0x00000001
 #define B67_STS_DEBUG			0x0C
-#define  B67_STS_DEBUG_BUSY		0x00003FFE	/* 0 once it is idle [D] */
+/* The stop of the ring waits while one of them is set, for no other [pmap] */
+#define  B67_STS_DEBUG_BUSY		0x00003FFE
 #define B67_STS_RING_LO			0x10
 #define B67_STS_RING_HI			0x14
 #define B67_STS_ENTRIES			0x18
@@ -75,9 +80,9 @@
 
 /*
  * Whether the 802.11 core hands its statuses to the engines: three bits for
- * each, of the masks' fields [D wlc_sts_xfer_init]
+ * each in B67_MMIO_STS [T2 wl1 #330394-330425]. The masks are the bits that do
+ * not follow what the register read [pmap: it read 0 and all ones].
  */
-#define B67_MMIO_STS			0x07B2
 #define  B67_STS_ON_TXS			0x0015
 #define  B67_STS_ON_TXS_MASK		0x0075
 #define  B67_STS_ON_RXS			0x1500
@@ -99,7 +104,10 @@
 #define B67_RXS_SIZE			240
 #define B67_RXS_REF			18
 #define B67_RXS_PHYS			100
-/* In place of that length: there is none [D sts_xfer_handler_phyrxstatus] */
+/*
+ * In place of that length: there is none. With these two and with 0 the stock
+ * driver takes no signal from the record, with 11 others it does [pmap].
+ */
 #define  B67_RXS_PHYS_NONE		0xFFFF
 #define  B67_RXS_PHYS_BAD		0xDEAD
 #define B67_RXS_ALLOC			SZ_512K
@@ -133,6 +141,7 @@ struct b67_hwa {
 	unsigned int txs_n;
 	unsigned int txs_waits;		/* Records found behind their index */
 	unsigned int txs_lost;
+	bool txs_waited;		/* For a lost one, at this look */
 	unsigned int txs_max;		/* Records at one look */
 	unsigned int rxs_n;
 	unsigned int rxs_other;		/* Passed over, of no frame */
@@ -227,6 +236,7 @@ void b67_hwa_init(struct b67_wl *wl)
 	struct bcmn_device *m2m = hwa->m2m;
 
 	/* Records of an earlier set-up must not pass for new ones */
+	hwa->txs_waited = false;
 	memset(hwa->txs, 0, B67_TXS_ENTRIES * B67_TXS_SIZE);
 	memset(hwa->rxs, 0, B67_RXS_ENTRIES * B67_RXS_SIZE);
 	hwa->txs_wr = 0;
@@ -371,13 +381,16 @@ static unsigned int b67_sts_write(struct b67_wl *wl, u16 regs,
 /*
  * The next TX status, or NULL. The index is read once all those before it were
  * taken. It may be ahead of the record in memory, whose word 0 is 0 until it
- * is written; that is waited for, as nothing would raise it again.
+ * is written; that is waited for, as nothing would raise it again. One that
+ * does not come is lost, and the look to b67_txs_done() waits for no other: it
+ * ends at the next that is not written, which the look after it takes up.
  */
 const __le32 *b67_txs_next(struct b67_wl *wl)
 {
 	struct b67_hwa *hwa = wl->hwa;
 	unsigned int i, n;
 	const __le32 *e;
+	bool lost;
 
 	if (!hwa->on)
 		return NULL;
@@ -392,34 +405,50 @@ const __le32 *b67_txs_next(struct b67_wl *wl)
 			hwa->txs_max = max(hwa->txs_max, n);
 		}
 		e = hwa->txs + hwa->txs_rd * B67_TXS_WORDS;
+		lost = false;
+		for (i = 0; !(READ_ONCE(*e) & cpu_to_le32(B67_TXS_W0_WRITTEN));
+		     i++) {
+			if (hwa->txs_waited)
+				return NULL;
+			if (i == B67_TXS_WRITTEN_US) {
+				hwa->txs_waited = true;
+				lost = true;
+				break;
+			}
+			udelay(1);
+		}
 		hwa->txs_rd = (hwa->txs_rd + 1) % B67_TXS_ENTRIES;
 		hwa->txs_n++;
-		for (i = 0; ; i++) {
-			if (READ_ONCE(*e) & cpu_to_le32(B67_TXS_W0_WRITTEN)) {
-				dma_rmb();
-				hwa->txs_waits += !!i;
-				return e;
-			}
-			if (i == B67_TXS_WRITTEN_US)
-				break;
-			udelay(1);
+		if (!lost) {
+			dma_rmb();
+			hwa->txs_waits += !!i;
+			return e;
 		}
 		hwa->txs_lost++;
 	}
 }
 
-/* Gives back the TX statuses that were taken, their word 0 cleared before */
-void b67_txs_done(struct b67_wl *wl)
+/*
+ * Gives back the TX statuses that were taken, their word 0 cleared before.
+ * Returns whether the look ended before the index, after a lost one: nothing
+ * raises the rest again.
+ */
+bool b67_txs_done(struct b67_wl *wl)
 {
 	struct b67_hwa *hwa = wl->hwa;
+	bool left = hwa->txs_waited && hwa->txs_rd != hwa->txs_wr;
 
-	if (!hwa->on || hwa->txs_given == hwa->txs_rd)
-		return;
+	hwa->txs_waited = false;
+	if (!hwa->on)
+		return false;
+	if (hwa->txs_given == hwa->txs_rd)
+		return left;
 	while (hwa->txs_given != hwa->txs_rd) {
 		hwa->txs[hwa->txs_given * B67_TXS_WORDS] = 0;
 		hwa->txs_given = (hwa->txs_given + 1) % B67_TXS_ENTRIES;
 	}
 	bcmn_write32(hwa->m2m, B67_STS_TXS + B67_STS_READ, hwa->txs_given);
+	return left;
 }
 
 /*
@@ -481,7 +510,7 @@ const u8 *b67_hwa_rxs_find(struct b67_wl *wl, u16 ref)
 		if (!diff) {
 			memcpy(hwa->phys, e + B67_RXS_PHYS, B67_PHYS_LEN);
 			len = get_unaligned_le16(hwa->phys);
-			hwa->phys_ok = len != B67_RXS_PHYS_NONE &&
+			hwa->phys_ok = len && len != B67_RXS_PHYS_NONE &&
 				       len != B67_RXS_PHYS_BAD;
 			hwa->phys_ref = ref;
 		} else {
