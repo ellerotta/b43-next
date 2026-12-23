@@ -131,8 +131,8 @@ static void b67_radar_on(struct b67_wl *wl, u16 chanspec)
 	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_RADAR,
 			B67_RADAR_THRESH1);
 	b67_phy_write(wl, B67_PHY_RADAR_ENABLE, 1);
-	b67_phy_ax_radar_fields(wl, chanspec);
-	b67_phy_ax_radar_extra(wl, chanspec);
+	wl->phy->radar_fields(wl, chanspec);
+	wl->phy->radar_extra(wl, chanspec);
 	b67_radar_hostf1(wl, true);
 }
 

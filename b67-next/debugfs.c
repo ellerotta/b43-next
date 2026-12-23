@@ -450,7 +450,9 @@ static const struct file_operations ul_fops = {
 
 static int phywatch_show(struct seq_file *s, void *unused)
 {
-	b67_phy_ax_watch_dump(s->private, s);
+	struct b67_wl *wl = s->private;
+
+	wl->phy->watch_dump(wl, s);
 	return 0;
 }
 DEFINE_SHOW_ATTRIBUTE(phywatch);

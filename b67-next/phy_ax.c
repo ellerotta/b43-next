@@ -5559,7 +5559,7 @@ static u32 b67_phy_ax_power_cell(const struct b67_phy_ax_power *p, u32 cell,
  * have the bytes of both (11.1.5, phy/chains.md 6.1).
  */
 int b67_phy_ax_power_mcs(u16 chanspec, unsigned int bw, unsigned int mcs,
-			 int limit, u8 cores)
+			 int limit, unsigned int cores)
 {
 	const struct b67_phy_ax_chanspec *cs = b67_phy_ax_find(chanspec);
 	const struct b67_phy_ax_onedata *one;
@@ -6679,8 +6679,10 @@ void b67_phy_ax_sta_color(struct b67_wl *wl, int color)
 }
 
 /* The defaults of the AX-PHY state at the probe */
-void b67_phy_ax_defaults(struct b67_phy_ax *ax)
+void b67_phy_ax_defaults(struct b67_wl *wl)
 {
+	struct b67_phy_ax *ax = &wl->ax;
+
 	ax->txchain = B67_PHY_AX_CORE_MASK;
 	ax->rxchain = B67_PHY_AX_CORE_MASK;
 	ax->color = B67_PHY_AX_BSS_COLOR_RESET;
@@ -6692,3 +6694,64 @@ void b67_phy_ax_switch_analog(struct b67_wl *wl, bool on)
 {
 	b67_write16(wl, B67_MMIO_PHY0, on ? 0 : 0x00f4);
 }
+
+static bool b67_phy_ax_chandata(unsigned int i, u16 *chanspec, u32 *flags)
+{
+	const struct b67_phy_ax_chanspec *cs;
+
+	*flags = 0;
+	if (i < b67_phy_ax_n_chanspecs) {
+		cs = &b67_phy_ax_chanspecs[i];
+	} else if (i - b67_phy_ax_n_chanspecs < b67_phy_ax_n_wide_chanspecs) {
+		cs = &b67_phy_ax_wide_chanspecs[i - b67_phy_ax_n_chanspecs];
+		*flags = B67_CHANDATA_WIDE;
+	} else {
+		return false;
+	}
+	*chanspec = cs->chanspec;
+	if (cs->power_unknown)
+		*flags |= B67_CHANDATA_NO_POWER;
+	return true;
+}
+
+static bool b67_phy_ax_known(u16 chanspec)
+{
+	return b67_phy_ax_find(chanspec);
+}
+
+const struct b67_phy_ops b67_phy_ax_ops = {
+	.defaults		= b67_phy_ax_defaults,
+	.chandata		= b67_phy_ax_chandata,
+	.known			= b67_phy_ax_known,
+	.init_chanspec		= b67_phy_ax_init_chanspec,
+	.switch_chanspec	= b67_phy_ax_switch_chanspec,
+	.switch_analog		= b67_phy_ax_switch_analog,
+	.cal_done		= b67_phy_ax_cal_done,
+	.umsched		= b67_phy_ax_umsched,
+	.power_cck		= b67_phy_ax_power_cck,
+	.power_mcs		= b67_phy_ax_power_mcs,
+	.power_dbm		= b67_phy_ax_power_dbm,
+	.power_target		= b67_phy_ax_power_target,
+	.power_changes		= b67_phy_ax_power_changes,
+	.power_set		= b67_phy_ax_power_set,
+	.power_staged		= b67_phy_ax_power_staged,
+	.power_cut		= b67_phy_ax_power_cut,
+	.power_settled		= b67_phy_ax_power_settled,
+	.power_loop		= b67_phy_ax_power_loop,
+	.power_home		= b67_phy_ax_power_home,
+	.power_resume		= b67_phy_ax_power_resume,
+	.watch_alloc		= b67_phy_ax_watch_alloc,
+	.watch_free		= b67_phy_ax_watch_free,
+	.watch_start		= b67_phy_ax_watch_start,
+	.watch_stop		= b67_phy_ax_watch_stop,
+	.watch_switch		= b67_phy_ax_watch_switch,
+	.watch_dump		= b67_phy_ax_watch_dump,
+	.bss_color		= b67_phy_ax_bss_color,
+	.bss_color_write	= b67_phy_ax_bss_color_write,
+	.bss_color_change	= b67_phy_ax_bss_color_change,
+	.sta_color		= b67_phy_ax_sta_color,
+	.radar_fields		= b67_phy_ax_radar_fields,
+	.radar_extra		= b67_phy_ax_radar_extra,
+	.dump			= b67_phy_ax_dump,
+	.cores_regs		= b67_phy_ax_cores_regs,
+};

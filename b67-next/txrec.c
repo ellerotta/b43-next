@@ -891,8 +891,8 @@ bool b67_rate_he32(void)
  * Which MCS has the power of a rate at a bandwidth, of OFDM by its modulation
  * and code rate
  */
-static int b67_rate_power(u16 chanspec, unsigned int bw, int limit,
-			  const struct b67_rate *rate)
+static int b67_rate_power(struct b67_wl *wl, u16 chanspec, unsigned int bw,
+			  int limit, const struct b67_rate *rate)
 {
 	/* By the OFDM rate's index: 6 and 9 Mbit/s that of MCS 0, then 1 to 6 */
 	static const u8 ofdm_mcs[8] = { 0, 0, 1, 2, 3, 4, 5, 6 };
@@ -900,11 +900,11 @@ static int b67_rate_power(u16 chanspec, unsigned int bw, int limit,
 
 	switch (rate->format) {
 	case B67_FORMAT_CCK:
-		return b67_phy_ax_power_cck(chanspec, limit);
+		return wl->phy->power_cck(chanspec, limit);
 	case B67_FORMAT_OFDM:
 		mcs = ofdm_mcs[b67_ofdm_idx[rate->legacy & 7]];
 	}
-	return b67_phy_ax_power_mcs(chanspec, bw, mcs, limit, rate->cores);
+	return wl->phy->power_mcs(chanspec, bw, mcs, limit, rate->cores);
 }
 
 /*
@@ -917,7 +917,7 @@ static int b67_rate_power(u16 chanspec, unsigned int bw, int limit,
  * stock driver's entries of one core have 0x7e there, of every rate at
  * 36/20 and at 149/80 (phy/chains.md 6.1), and none of them is beamformed.
  */
-static int b67_rate_fill(u16 chanspec, int limit,
+static int b67_rate_fill(struct b67_wl *wl, u16 chanspec, int limit,
 			 const struct b67_rate *rate, u16 ctl, u32 *entry)
 {
 	struct b67_rate r = *rate;
@@ -931,7 +931,7 @@ static int b67_rate_fill(u16 chanspec, int limit,
 	no_bf = !b67_rate_bf_power(rate->format, rate->streams, rate->mcs) ||
 		rate->cores != B67_RATE_CORES;
 	for (bw = 0; bw <= rate->bw; bw++) {
-		own = b67_rate_power(chanspec, bw, limit, rate);
+		own = b67_rate_power(wl, chanspec, bw, limit, rate);
 		if (own < 0)
 			return own;
 		power[bw][0] = own;
@@ -994,7 +994,8 @@ int b67_txrec_load_rate_at(struct b67_txrec *txrec, u16 chanspec, int power)
 	for (i = 0; i < B67_RATE_ENTRIES; i++) {
 		b67_rate_legacy(&rate, i < B67_RATE_ENTRIES - 1 ? low : last,
 				wl->ax.txchain);
-		err = b67_rate_fill(chanspec, power, &rate, B67_RATE_CTL_LAST,
+		err = b67_rate_fill(wl, chanspec, power, &rate,
+				    B67_RATE_CTL_LAST,
 				    &words[1 + i * B67_RATE_ENTRY_WORDS]);
 		if (err)
 			return err;
@@ -1032,7 +1033,7 @@ int b67_txrec_sta_rates(struct b67_txrec *txrec, u8 slot,
 		      0 : B67_RATE_CTL_USE_RTS;
 		if (i == B67_RATE_ENTRIES - 1)
 			ctl |= B67_RATE_CTL_LAST;
-		err = b67_rate_fill(txrec->wl->chanspec,
+		err = b67_rate_fill(txrec->wl, txrec->wl->chanspec,
 				    b67_power_now(txrec->wl), &rates[i], ctl,
 				    &words[1 + i * B67_RATE_ENTRY_WORDS]);
 		if (err)
