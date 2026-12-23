@@ -1647,8 +1647,8 @@ static void b67_phy_ax_cal_rxiq(struct b67_phy_ax_cal_run *r)
 			b67_phy_read(wl, B67_PHY_AX_IQ_COMP + i +
 				     c * B67_PHY_AX_CORE_STRIDE);
 	fsleep(10);
-	for (i = 0; i < B67_SHM_SH_NOISE_HALVES; i++)
-		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_NOISE + 2 * i,
+	for (i = 0; i < B67_NOISE_HALVES; i++)
+		b67_shm_write16(wl, B67_SHM_SHARED, wl->chip->regs->shm_noise + 2 * i,
 				0);
 	r->res.valid |= B67_PHY_AX_CAL_RXIQ;
 }

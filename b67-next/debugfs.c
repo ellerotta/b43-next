@@ -622,15 +622,19 @@ void b67_debugfs_add(struct b67_wl *wl)
 	debugfs_create_file("watch", 0400, wl->dfs, wl, &watch_fops);
 	debugfs_create_file("raw_frame", 0200, wl->dfs, wl, &raw_frame_fops);
 	debugfs_create_file("record", 0600, wl->dfs, wl, &record_fops);
-	debugfs_create_file("sp1", 0600, wl->dfs, wl, &sp1_fops);
+	if (b67_cap(wl, B67_CAP_SP1))
+		debugfs_create_file("sp1", 0600, wl->dfs, wl, &sp1_fops);
 	debugfs_create_file("bss_color", 0600, wl->dfs, wl, &bss_color_fops);
-	debugfs_create_file("sr", 0600, wl->dfs, wl, &sr_fops);
-	debugfs_create_bool("loop_home", 0600, wl->dfs, &wl->ax.power_home_on);
+	if (b67_cap(wl, B67_CAP_SR))
+		debugfs_create_file("sr", 0600, wl->dfs, wl, &sr_fops);
+	if (!wl->chip->be)
+		debugfs_create_bool("loop_home", 0600, wl->dfs,
+				    &wl->ax.power_home_on);
 	debugfs_create_file_unsafe("napi_threaded", 0600, wl->dfs, wl,
 				   &napi_threaded_fops);
 	/* The frames to the stack by GRO (1) or as lists (0) */
 	debugfs_create_bool("rx_gro", 0600, wl->dfs, &wl->rx_gro);
-	if (b67_modparam_ax_ulofdma)
+	if (b67_ulofdma(wl))
 		debugfs_create_file("ul", 0600, wl->dfs, wl, &ul_fops);
 	if (wl->phywatch)
 		debugfs_create_file("phywatch", 0400, wl->dfs, wl,

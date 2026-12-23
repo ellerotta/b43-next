@@ -114,8 +114,8 @@ void b67_rc_report(struct b67_rc *rc, u8 count, u8 i,
 void b67_rc_last(struct b67_rc *rc, struct rate_info *info);
 bool b67_rc_settled(struct b67_rc *rc, u8 bw);
 bool b67_rc_mu_gi(struct b67_rc *rc, u8 count, u8 gi);
-bool b67_rc_status(struct b67_rc *rc, u8 count, const u8 *tries,
-		   const u8 *acks, unsigned int mpdus, bool no_cts);
+bool b67_rc_status(struct b67_rc *rc, u8 count, const u16 *tries,
+		   const u16 *acks, unsigned int mpdus, bool no_cts);
 void b67_rc_power_up(struct b67_rc *rc);
 bool b67_rc_update(struct b67_rc *rc);
 bool b67_rc_fast(struct b67_rc *rc);

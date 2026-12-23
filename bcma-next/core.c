@@ -164,8 +164,9 @@ static int bcmn_agent_reset(struct bcmn_device *core,
 /*
  * Reset a core and take it out of reset with its clock on: bits are the
  * core's ioctrl bits during and after the reset, resetbits those set only
- * while it is held. A core with a second master wrapper is reset through
- * it first. Returns -ETIMEDOUT if a wrapper stays in reset. May sleep.
+ * while it is held. A core with more than one master wrapper is reset through
+ * the second, the third and then the first [T wl1 #209737-209775]. Returns
+ * -ETIMEDOUT if a wrapper stays in reset. May sleep.
  */
 int bcmn_core_reset(struct bcmn_device *core, u32 bits, u32 resetbits)
 {
@@ -180,17 +181,26 @@ int bcmn_core_reset(struct bcmn_device *core, u32 bits, u32 resetbits)
 		.read = ops->aread32_wrap2,
 		.write = ops->awrite32_wrap2,
 	};
+	const struct bcmn_agent wrap3 = {
+		.name = "third wrapper",
+		.read = ops->aread32_wrap3,
+		.write = ops->awrite32_wrap3,
+	};
 	bool fgc_pulse = bcmn_core_reset_pulses_fgc(core);
-	int err = 0;
+	int err = 0, err3 = 0;
 
-	if (core->wrap2) {
-		if (!wrap2.read || !wrap2.write)
-			return -EOPNOTSUPP;
+	if ((core->wrap2 && !(wrap2.read && wrap2.write)) ||
+	    (core->wrap3 && !(wrap3.read && wrap3.write)))
+		return -EOPNOTSUPP;
+
+	if (core->wrap2)
 		err = bcmn_agent_reset(core, &wrap2, bits, resetbits,
 				       fgc_pulse);
-	}
+	if (core->wrap3)
+		err3 = bcmn_agent_reset(core, &wrap3, bits, resetbits,
+					fgc_pulse);
 	return bcmn_agent_reset(core, &wrap, bits, resetbits, fgc_pulse) ?:
-	       err;
+	       err ?: err3;
 }
 
 void bcmn_core_set_clockmode(struct bcmn_device *core,

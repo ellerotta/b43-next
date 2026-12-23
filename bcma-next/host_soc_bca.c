@@ -8,6 +8,7 @@
  * addresses, which the scan moves into the window.
  */
 
+#include <linux/dma-mapping.h>
 #include <linux/io.h>
 #include <linux/module.h>
 #include <linux/of.h>
@@ -19,19 +20,39 @@
 
 #include "bcmn_private.h"
 
+#define BCMN_HOST_SOC_BCA_IRQS	5
+
+/* The interrupt line of a core: its name in the node, or its index there */
+struct bcmn_host_soc_bca_irq {
+	u16 core;
+	u8 unit;
+	u8 index;
+	const char *name;
+};
+
 struct bcmn_host_soc_bca_data {
 	/* Backplane address at the start of a slice's window */
 	u32 window_bp;
-	/* What ChipCommon reports */
+	/* What ChipCommon reports, 0 for the node's brcm,devid */
 	u16 chip_id;
+	/* The lines used, up to an entry without a core */
+	struct bcmn_host_soc_bca_irq irqs[BCMN_HOST_SOC_BCA_IRQS + 1];
 };
 
 struct bcmn_host_soc_bca {
 	struct bcmn_bus		bus;
 	struct dev_pm_domain_list *pd_list;
-	int			irq_d11;
-	int			irq_m2m;
+	int			irqs[BCMN_HOST_SOC_BCA_IRQS];
 };
+
+/*
+ * Several drivers can share the WLANs of a BCM6764: the nodes left out here
+ * stay free for another one.
+ */
+static uint bcmn_host_soc_bca_buses = 0x3;
+module_param_named(buses, bcmn_host_soc_bca_buses, uint, 0444);
+MODULE_PARM_DESC(buses,
+		 "WLANs of the BCM6764 to take, a mask: 1 for 5 GHz, 2 for 2.4 GHz (3)");
 
 static u8 bcmn_host_soc_bca_read8(struct bcmn_device *core, u16 offset)
 {
@@ -156,51 +177,71 @@ static void bcmn_host_soc_bca_block_write(struct bcmn_device *core,
 }
 #endif /* CONFIG_BCMN_BLOCKIO */
 
-static u32 bcmn_host_soc_bca_aread32(struct bcmn_device *core, u16 offset)
+static u32 bcmn_host_soc_bca_agent_read(struct bcmn_device *core,
+					void __iomem *wrap, const char *name,
+					u16 offset)
 {
-	if (!core->io_wrap) {
+	if (!wrap) {
 		dev_warn_once(core->bus->dev,
-			      "core 0x%03x: agent read at 0x%03x without a wrapper\n",
-			      core->id.id, offset);
+			      "core 0x%03x: agent read at 0x%03x without a %s\n",
+			      core->id.id, offset, name);
 		return ~0;
 	}
-	return readl(core->io_wrap + offset);
+	return readl(wrap + offset);
+}
+
+static void bcmn_host_soc_bca_agent_write(struct bcmn_device *core,
+					  void __iomem *wrap, const char *name,
+					  u16 offset, u32 value)
+{
+	if (!wrap) {
+		dev_warn_once(core->bus->dev,
+			      "core 0x%03x: agent write 0x%08x at 0x%03x without a %s\n",
+			      core->id.id, value, offset, name);
+		return;
+	}
+	writel(value, wrap + offset);
+}
+
+static u32 bcmn_host_soc_bca_aread32(struct bcmn_device *core, u16 offset)
+{
+	return bcmn_host_soc_bca_agent_read(core, core->io_wrap, "wrapper",
+					    offset);
 }
 
 static void bcmn_host_soc_bca_awrite32(struct bcmn_device *core, u16 offset,
 				       u32 value)
 {
-	if (!core->io_wrap) {
-		dev_warn_once(core->bus->dev,
-			      "core 0x%03x: agent write 0x%08x at 0x%03x without a wrapper\n",
-			      core->id.id, value, offset);
-		return;
-	}
-	writel(value, core->io_wrap + offset);
+	bcmn_host_soc_bca_agent_write(core, core->io_wrap, "wrapper", offset,
+				      value);
 }
 
 static u32 bcmn_host_soc_bca_aread32_wrap2(struct bcmn_device *core,
 					   u16 offset)
 {
-	if (!core->io_wrap2) {
-		dev_warn_once(core->bus->dev,
-			      "core 0x%03x: agent read at 0x%03x without a second wrapper\n",
-			      core->id.id, offset);
-		return ~0;
-	}
-	return readl(core->io_wrap2 + offset);
+	return bcmn_host_soc_bca_agent_read(core, core->io_wrap2,
+					    "second wrapper", offset);
 }
 
 static void bcmn_host_soc_bca_awrite32_wrap2(struct bcmn_device *core,
 					     u16 offset, u32 value)
 {
-	if (!core->io_wrap2) {
-		dev_warn_once(core->bus->dev,
-			      "core 0x%03x: agent write 0x%08x at 0x%03x without a second wrapper\n",
-			      core->id.id, value, offset);
-		return;
-	}
-	writel(value, core->io_wrap2 + offset);
+	bcmn_host_soc_bca_agent_write(core, core->io_wrap2,
+				      "second wrapper", offset, value);
+}
+
+static u32 bcmn_host_soc_bca_aread32_wrap3(struct bcmn_device *core,
+					   u16 offset)
+{
+	return bcmn_host_soc_bca_agent_read(core, core->io_wrap3,
+					    "third wrapper", offset);
+}
+
+static void bcmn_host_soc_bca_awrite32_wrap3(struct bcmn_device *core,
+					     u16 offset, u32 value)
+{
+	bcmn_host_soc_bca_agent_write(core, core->io_wrap3,
+				      "third wrapper", offset, value);
 }
 
 static const struct bcmn_host_ops bcmn_host_soc_bca_ops = {
@@ -218,16 +259,55 @@ static const struct bcmn_host_ops bcmn_host_soc_bca_ops = {
 	.awrite32	= bcmn_host_soc_bca_awrite32,
 	.aread32_wrap2	= bcmn_host_soc_bca_aread32_wrap2,
 	.awrite32_wrap2	= bcmn_host_soc_bca_awrite32_wrap2,
+	.aread32_wrap3	= bcmn_host_soc_bca_aread32_wrap3,
+	.awrite32_wrap3	= bcmn_host_soc_bca_awrite32_wrap3,
 };
 
 /*
  * A single power domain is attached and powered on by the driver core.
  * Several (one per PMB device of the slice) are attached here, on until
- * the driver is unbound.
+ * the driver is unbound. A node without one, as the BCM6764's, has to be
+ * powered already: a read of a slice without power may never complete [I].
  */
 static const struct dev_pm_domain_attach_data bcmn_host_soc_bca_pd_data = {
 	.pd_flags = PD_FLAG_DEV_LINK_ON,
 };
+
+/*
+ * The BCM6764's nodes: which of the WLANs it is, and its chip ID. The node
+ * says both, so that nothing of a WLAN that is not wanted is touched.
+ */
+static int bcmn_host_soc_bca_node_chip(struct device *dev, u32 *chip_id,
+				       u32 *unit)
+{
+	int err;
+
+	err = of_property_read_u32(dev->of_node, "brcm,coreid", unit);
+	if (!err)
+		err = of_property_read_u32(dev->of_node, "brcm,devid", chip_id);
+	if (err)
+		return dev_err_probe(dev, err, "no brcm,coreid or brcm,devid\n");
+	if (*unit >= 2 || !(bcmn_host_soc_bca_buses & BIT(*unit)))
+		return -ENODEV;
+	return 0;
+}
+
+static int bcmn_host_soc_bca_get_irqs(struct platform_device *pdev,
+				      const struct bcmn_host_soc_bca_data *data,
+				      struct bcmn_host_soc_bca *host)
+{
+	const struct bcmn_host_soc_bca_irq *irq;
+	int i;
+
+	for (i = 0, irq = data->irqs; irq->core; i++, irq++) {
+		host->irqs[i] = irq->name ?
+			platform_get_irq_byname(pdev, irq->name) :
+			platform_get_irq(pdev, irq->index);
+		if (host->irqs[i] < 0)
+			return host->irqs[i];
+	}
+	return 0;
+}
 
 static int bcmn_host_soc_bca_probe(struct platform_device *pdev)
 {
@@ -237,11 +317,18 @@ static int bcmn_host_soc_bca_probe(struct platform_device *pdev)
 	struct bcmn_device *core;
 	struct bcmn_bus *bus;
 	struct resource *res;
-	int err;
+	u32 chip_id, unit;
+	int err, i;
 
 	data = of_device_get_match_data(dev);
 	if (!data)
 		return -ENODEV;
+	chip_id = data->chip_id;
+	if (!chip_id) {
+		err = bcmn_host_soc_bca_node_chip(dev, &chip_id, &unit);
+		if (err)
+			return err;
+	}
 
 	host = devm_kzalloc(dev, sizeof(*host), GFP_KERNEL);
 	if (!host)
@@ -264,12 +351,14 @@ static int bcmn_host_soc_bca_probe(struct platform_device *pdev)
 	if (!bus->mmio)
 		return -ENOMEM;
 
-	host->irq_d11 = platform_get_irq_byname(pdev, "d11mac");
-	if (host->irq_d11 < 0)
-		return host->irq_d11;
-	host->irq_m2m = platform_get_irq_byname(pdev, "m2mdma");
-	if (host->irq_m2m < 0)
-		return host->irq_m2m;
+	err = bcmn_host_soc_bca_get_irqs(pdev, data, host);
+	if (err)
+		return err;
+
+	/* The DMA engines of the slices take 32-bit addresses */
+	err = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
+	if (err)
+		return dev_err_probe(dev, err, "no 32-bit DMA\n");
 
 	if (!dev->pm_domain) {
 		err = devm_pm_domain_attach_list(dev, &bcmn_host_soc_bca_pd_data,
@@ -286,23 +375,25 @@ static int bcmn_host_soc_bca_probe(struct platform_device *pdev)
 	bus->window_size = resource_size(res);
 
 	bcmn_init_bus(bus);
-	if (bus->chipinfo.id != data->chip_id) {
+	if (!data->chip_id)
+		bus->unit = unit;
+	if (bus->chipinfo.id != chip_id) {
 		dev_err(dev, "unexpected chip id 0x%04x\n", bus->chipinfo.id);
 		return -ENODEV;
 	}
 
-	/* Scanned first for the interrupts of the 802.11 and M2M DMA cores */
+	/* Scanned first for the interrupts of the cores */
 	err = bcmn_bus_scan(bus);
 	if (err) {
 		bcmn_err(bus, "Failed to scan: %d\n", err);
 		goto err_unregister_cores;
 	}
 
-	list_for_each_entry(core, &bus->cores, list) {
-		if (core->id.id == BCMN_CORE_80211)
-			core->irq = host->irq_d11;
-		else if (core->id.id == BCMN_CORE_M2MDMA)
-			core->irq = host->irq_m2m;
+	for (i = 0; data->irqs[i].core; i++) {
+		core = bcmn_find_core_unit(bus, data->irqs[i].core,
+					   data->irqs[i].unit);
+		if (core)
+			core->irq = host->irqs[i];
 	}
 
 	err = bcmn_bus_register(bus);
@@ -328,12 +419,37 @@ static void bcmn_host_soc_bca_remove(struct platform_device *pdev)
 static const struct bcmn_host_soc_bca_data bcmn_host_soc_bca_bcm47622 = {
 	.window_bp	= 0x84000000,
 	.chip_id	= BCMN_CHIP_ID_BCM63178,
+	.irqs		= {
+		{ BCMN_CORE_80211, 0, .name = "d11mac" },
+		{ BCMN_CORE_M2MDMA, 0, .name = "m2mdma" },
+	},
+};
+
+/*
+ * Both WLANs of the BCM6764 have their EROM's addresses at 0x90000000, the
+ * CPU address of the 5 GHz one [T wl0 #3, wl1 #10031]. The nodes list ten
+ * lines without names: CCM, D11MAC, M2MDMA, WDRST, M2MDMA1, MLC, PHY and
+ * three THERM. Stock requests these five.
+ */
+static const struct bcmn_host_soc_bca_data bcmn_host_soc_bca_bcm6764 = {
+	.window_bp	= 0x90000000,
+	.irqs		= {
+		{ BCMN_CORE_80211, 0, .index = 1 },
+		{ BCMN_CORE_M2MDMA, 0, .index = 2 },
+		{ BCMN_CORE_M2MDMA, 1, .index = 4 },
+		{ BCMN_CORE_MLC, 0, .index = 5 },
+		{ BCMN_CORE_PHY_AC, 0, .index = 6 },
+	},
 };
 
 static const struct of_device_id bcmn_host_soc_bca_of_match[] = {
 	{
 		.compatible = "brcm,bcm6755-wlan-bus-axi",
 		.data = &bcmn_host_soc_bca_bcm47622,
+	},
+	{
+		.compatible = "brcm,bcm963xx-vpcie",
+		.data = &bcmn_host_soc_bca_bcm6764,
 	},
 	{ }
 };

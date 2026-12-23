@@ -8,20 +8,34 @@
 
 #include "main.h"
 
-/* A TX status, as xmit.c's b67_txs_read() decodes it (tx.md 5.2) */
+/* The words of a TX status that are kept: of the AX cores all, 8 */
+#define B67_TXS_RAW		12
+
+/*
+ * A TX status, as xmit.c's b67_txs_read() decodes it (tx.md 5.2), or
+ * b67_be_txs_read()
+ */
 struct b67_txstatus {
 	u16 cookie;		/* The frame ID from the TX header */
 	u8 supp_reason;		/* B67_TXST_SUPP_* */
 	u8 acked;		/* Acknowledged */
-	u8 rate_tries[B67_STA_RATES];	/* Attempts at each rate block */
-	u8 rate_acked[B67_STA_RATES];	/* Of them acknowledged */
-	u8 mpdus;		/* MPDUs the status covers */
-	u8 mpdus_acked;		/* Of them acknowledged */
-	u8 mpdu_index;		/* The MPDU being reported, from 0 */
+	u16 rate_tries[B67_STA_RATES];	/* Attempts at each rate block */
+	u16 rate_acked[B67_STA_RATES];	/* Of them acknowledged */
+	u16 mpdus;		/* MPDUs the status covers */
+	u16 mpdus_acked;	/* Of them acknowledged */
+	u16 mpdu_index;		/* The MPDU being reported, from 0 */
+	u16 ppdus;		/* Its tries, 0 if the rates' tell them */
+	u32 us;			/* The time of the exchange on the air */
+	u8 count;		/* That of the rate record it was sent with */
 	bool mu;		/* Of a user of an HE MU PPDU */
+	bool tried;		/* It was on the air, if only its RTS */
+	bool no_cts;		/* No CTS came for its RTS */
+	bool pm;		/* PM indicated */
 	u16 ba_ssn;		/* A-MPDU: sequence number of the first MPDU */
 	u64 ba_bitmap;		/* A-MPDU: block ack bitmap from ba_ssn */
-	u32 raw[8];		/* The two packages, as read */
+	/* BE: a bit for each of @mpdus and those after them, in the record */
+	const __le32 *received;
+	u32 raw[B67_TXS_RAW];	/* The two packages, or the record's start */
 };
 
 bool b67_txstatus_ba_has(const struct b67_txstatus *status,
@@ -59,6 +73,17 @@ struct sk_buff_head;
  * rates, the cipher and the key, which are in the records of the slot. Of the
  * fields without a name nothing is known, the number is their offset from
  * tso_info in decimal.
+ *
+ * The 802.11be cores have the same one, with these differences [L; D
+ * wlc_d11hdrs_rev128, wlc_low_txq_hw_fill]: the frame ID has no queue, whose
+ * number is in @be_queue instead, and each queue has a count of its own;
+ * @unk_24 is the number of the rate record, and with B67_TXH_MAC_FIX_RATE
+ * bits 14:12 pick the entry of the fixed record; @be_turns counts, for each
+ * access class, how often the frames change to another station; group data
+ * has a sequence number of the host's. Stock may have the frame's lifetime
+ * above bit 5 of @hdr_len and the time of the post in @unk_18, both 0 on what
+ * it sends from its flow cache; the ID of a TWT session is in @unk_28, and
+ * bits 14:12 of @unk_06 are its scheduler's.
  */
 struct b67_txhdr {
 	__u8 toe[4];			/* TX offload header */
@@ -74,7 +99,10 @@ struct b67_txhdr {
 	__le32 unk_18;			/* Time on probe responses, else 0 */
 	__le16 slot;			/* AMT index of the records, and TID */
 	__le16 unk_24;
-	__u8 unk_26[6];			/* Always 0 */
+	__le16 be_turns;		/* 0 on AX, as all after it */
+	__le16 unk_28;
+	__u8 be_queue;
+	__u8 unk_31;
 } __packed;
 
 /* The TX offload header's second byte, by the class of the frame */
@@ -97,7 +125,11 @@ struct b67_txhdr {
 #define B67_TXH_MAC_AMPDU		0x0040	/* Aggregatable */
 #define B67_TXH_MAC_IACK		0x0080	/* Expect an immediate ACK */
 #define B67_TXH_MAC_LFRM		0x0100	/* Long frame retry limit */
-#define B67_TXH_MAC_GROUP		0x0200	/* On queue 0x24 (inferred) */
+/*
+ * On queue 0x24 (inferred). Stock's BE driver sets it on the frames for
+ * stations that doze too: past the PMQ [D wlc_d11hdrs_rev128]
+ */
+#define B67_TXH_MAC_GROUP		0x0200
 #define B67_TXH_MAC_AGG			0x0400	/* In a session (inferred) */
 #define B67_TXH_MAC_ASEQ		0x0800	/* ucode assigns the sequence number */
 #define B67_TXH_MAC_STMSDU		0x4000	/* First MSDU */
@@ -127,6 +159,11 @@ struct b67_txhdr {
 #define B67_TXH_F_CRYPT			0x10	/* With the slot's key, by the hardware */
 #define B67_TXH_F_AMPDU			0x20	/* In a block ack session */
 #define B67_TXH_F_SVHT			0x40	/* To VHT or HE, not in one */
+#define B67_TXH_F_GROUP			0x80	/* On the queue of a DTIM's */
+/* On the 802.11be cores */
+#define B67_TXH_F_BE			0x100
+#define B67_TXH_F_PS			0x200	/* To a station that dozes */
+#define B67_TXH_F_SEQ			0x400	/* The host's sequence number */
 
 /* The driver's own frame, which mac80211 does not know */
 #define B67_TX_F_RAW			0x01
@@ -220,6 +257,8 @@ void b67_tx_switched(struct b67_tx *tx, u8 slot,
 const struct b67_dl_layout *b67_tx_layout(u16 chanspec,
 					  unsigned int users);
 bool b67_tx_keys_off(struct b67_tx *tx);
+void b67_tx_reclaim(struct b67_tx *tx);
+void b67_tx_link_written(struct b67_tx *tx, u8 slot);
 void b67_tx_key(struct b67_tx *tx, u8 slot,
 		struct ieee80211_key_conf *key);
 bool b67_tx_group(struct b67_tx *tx, u8 bss, u16 *id);

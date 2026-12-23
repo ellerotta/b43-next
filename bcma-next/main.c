@@ -113,13 +113,17 @@ bool bcmn_wait_value(struct bcmn_device *core, u16 reg, u32 mask, u32 value,
 static void bcmn_release_core_dev(struct device *dev)
 {
 	struct bcmn_device *core = container_of(dev, struct bcmn_device, dev);
-	if (core->io_addr)
-		iounmap(core->io_addr);
-	if (core->io_wrap)
-		iounmap(core->io_wrap);
-	if (core->io_wrap2)
-		iounmap(core->io_wrap2);
+
+	bcmn_unmap_core(core);
 	kfree(core);
+}
+
+void __iomem *bcmn_window_map(struct bcmn_bus *bus, u32 offset, size_t len)
+{
+	if (!len || offset >= bus->window_size ||
+	    len > bus->window_size - offset)
+		return NULL;
+	return ioremap(bus->window_phys + offset, len);
 }
 
 static bool bcmn_is_core_needed_early(u16 core_id)
@@ -262,6 +266,7 @@ void bcmn_init_bus(struct bcmn_bus *bus)
 {
 	scoped_guard(mutex, &bcmn_buses_mutex)
 		bus->num = bcmn_bus_next_num++;
+	bus->unit = bus->num;
 
 	INIT_LIST_HEAD(&bus->cores);
 	bus->nr_cores = 0;

@@ -21,6 +21,7 @@
 #include <linux/bitfield.h>
 #include <linux/bitmap.h>
 #include <linux/ieee80211.h>
+#include <linux/iopoll.h>
 #include <linux/math64.h>
 #include <linux/moduleparam.h>
 #include <linux/mutex.h>
@@ -49,9 +50,19 @@
  * that comes 5 ms before a beacon with a DTIM. Each BSS has a template and
  * shared memory words of its own, by an index that is the low nibble of the
  * BSSID.
+ *
+ * The microcode of the 802.11be cores (rev 139 and 140) hands the templates
+ * over to the host and takes them back (b67_tpl_lock()), which it does for the
+ * pre-TBTT interrupt of each TBTT alone, 10 ms before it: all that is written
+ * for a beacon, the counts of a countdown too, is written there. One template
+ * is 1 KiB, and begins with its length.
  */
 
-#define B67_TPL(idx)			(0x0200 + B67_TPL_SIZE * (idx))
+/* The templates of the 802.11be cores [T wl0 #848734, wl1 #1441742] */
+#define B67_TPL_BE_SIZE			0x400
+#define B67_TPL_BE_LEN			4	/* A word before the PLCP header */
+
+#define B67_TPL_BASE			0x0200
 
 #define B67_SHM_SH_BEACUS		0x002C	/* Air time of a beacon, in us */
 #define B67_SHM_SH_TPL_LEN(idx)		(0x0160 + 2 * (idx))
@@ -60,9 +71,20 @@
 #define  B67_TXLMT			0x2637	/* Long 6 and 2, short 7 and 3 */
 #define B67_SHM_SH_BSS_ADDR		0x0308	/* Three halfwords */
 #define B67_SHM_SH_N_BSS		0x030E
-#define B67_SHM_SH_BSS_MASK		0x0314	/* Inferred */
-#define B67_SHM_SH_UNK_31A		0x031A
-#define  B67_UNK_31A			0x1388	/* Before a BSS (ap.md 3.1) */
+/*
+ * The 802.11be cores: the most BSSes, and the hand-over of the templates, what
+ * the host wants and what it has, as the microcode answers
+ * [T wl1 #1441730-1441867]
+ */
+#define B67_SHM_SH_BE_MAX_BSS		0x0312
+#define B67_SHM_SH_BE_TPL_STATE		0x0318
+#define B67_SHM_SH_BE_TPL_WANT		0x031A
+#define  B67_TPL_NONE			0	/* At a pre-TBTT interrupt */
+#define  B67_TPL_HOST			1
+#define  B67_TPL_BACK			2
+#define B67_MACCMD_BE_TPL		0x00004000
+#define B67_TPL_HANDOVER_US		100
+/* Of the 802.11ax cores alone */
 #define B67_SHM_SH_N_BSS2		0x0320
 #define B67_SHM_SH_GROUP		0x0322	/* A bit a BSS with group frames */
 #define B67_SHM_SH_TPL_END		0x0324	/* Inferred */
@@ -70,7 +92,6 @@
 #define  B67_MCASTCOOKIE_NONE		0xFFFF
 #define B67_SHM_SH_SSIDLEN(idx)		(0x0368 + (idx))	/* A byte */
 #define  B67_SSIDLEN_HIDDEN		0x80
-#define B67_SHM_SH_BSSID		0x0456	/* Three halfwords */
 /*
  * 32-bit words that the stock driver zeroes as a STA enters PM 1, objects
  * 0xec-0xee and 0x6fb (sta-mode.md 6.2 "Stock session 6d" [M]); what they
@@ -85,24 +106,28 @@ static const u8 b67_bss_addr_mask[ETH_ALEN] = {
 };
 
 /*
- * The power in the response blocks of the legacy rates at 20 MHz, +0xe of each
- * block (ap.md 3.4): of OFDM 6, 9, 12, 18, 24, 36, 48 and 54 MBit/s, and of
- * CCK 1, 2, 5.5 and 11 MBit/s, in that order
+ * From the power in the response block of a legacy rate (b67_regs.shm_pwr_*) to
+ * that of the next: OFDM 6, 9, 12, 18, 24, 36, 48 and 54 MBit/s, and CCK 1, 2,
+ * 5.5 and 11 MBit/s, in that order; on the 802.11be cores
+ * [T wl1 #1427654-1427725]
  */
-#define B67_SHM_SH_PWR_OFDM6		0x0512
-#define  B67_SHM_SH_PWR_OFDM_STEP	0x20
-#define B67_SHM_SH_PWR_CCK1		0x0612
-#define  B67_SHM_SH_PWR_CCK_STEP	0x22	/* To that of 2 MBit/s, ... */
+#define B67_SHM_SH_PWR_OFDM_STEP	0x20
+#define B67_SHM_SH_PWR_CCK_STEP		0x22
 
 #define B67_HOSTF1_BSS			0x0004	/* Without it no DTIM_TBTT, no beacon */
+#define B67_HOSTF2_BE_AP		0x0010	/* [T wl1 #1428166] */
 /*
  * The beacons' PHY control: the rate's byte, the PLCP code of b67's hw_value,
  * above 0x40 and the format, as in the rate entries' +8 and +9 (ap.md 12.4
  * [I]); 0x0b41 of OFDM 6 MBit/s, 0x0a40 of CCK 1 MBit/s and 0x0044 of HE MCS 0
- * [M]. What bit 6 is, is not known.
+ * [M]. What bit 6 is, is not known. On the 802.11be cores it is bit 7, as in
+ * their rate entries, and SHM 0x98 has OFDM 6 MBit/s whatever the beacons' rate
+ * [T wl1 #1428133-1428138, wl0 #834047-834052].
  */
 #define B67_BEACPHYCTL_RATE		GENMASK(15, 8)
 #define B67_BEACPHYCTL_UNK_40		0x0040
+#define B67_BEACPHYCTL_BE_UNK_80	0x0080
+#define B67_BEACPHYCTL_BE_OFDM6		0x0B81
 #define B67_BEACPHYCTL_FORMAT		GENMASK(2, 0)
 /*
  * SHM 0x1c of OFDM and of CCK (ap.md 3.5 [M], at 6 and 1 MBit/s; 12.6 [M], of
@@ -114,6 +139,7 @@ static const u8 b67_bss_addr_mask[ETH_ALEN] = {
 
 #define B67_MMIO_PRETBTT		0x712	/* Inferred */
 #define B67_PRETBTT_US			5000
+#define B67_PRETBTT_BE_US		10000	/* [T wl1 #1428170-1428176] */
 /*
  * A STA's at its join, in SHM 0x96 and 0x712 (sta-mode.md 6.2 "Station beacon
  * delivery" [M])
@@ -152,7 +178,26 @@ static void b67_bssid_write(struct b67_wl *wl, const u8 *bssid)
 
 	b67_amt_write(wl, B67_AMT_BSSID, bssid,
 		      bssid ? B67_AMT_F_BSSID : 0);
-	b67_write_addr(wl, B67_SHM_SH_BSSID, bssid ?: none);
+	b67_write_addr(wl, wl->chip->regs->shm_bssid, bssid ?: none);
+}
+
+static u16 b67_pretbtt_us(const struct b67_wl *wl)
+{
+	return wl->chip->be ? B67_PRETBTT_BE_US : B67_PRETBTT_US;
+}
+
+/* Where the image of a BSS's template goes, from its PLCP header on */
+static u16 b67_tpl(const struct b67_wl *wl, unsigned int idx)
+{
+	if (wl->chip->be)
+		return B67_TPL_BASE + B67_TPL_BE_SIZE * idx + B67_TPL_BE_LEN;
+	return B67_TPL_BASE + B67_TPL_SIZE * idx;
+}
+
+/* The frame's offset in the template, as SHM 0x1e counts it */
+static u16 b67_tpl_frame(const struct b67_wl *wl)
+{
+	return B67_TPL_HDR + (wl->chip->be ? B67_TPL_BE_LEN : 0);
 }
 
 /* The table of the SSIDs, by the BSS index */
@@ -717,7 +762,8 @@ static int b67_beacon_get(struct b67_wl *wl, struct ieee80211_vif *vif,
 	ssid = cfg80211_find_elem(WLAN_EID_SSID, skb->data + ies,
 				  skb->len - ies);
 	ssid_len = ssid ? ssid->datalen : 0;
-	if (timbpos && B67_TPL_HDR + offs.tim_offset - ssid_len != timbpos) {
+	if (timbpos &&
+	    b67_tpl_frame(wl) + offs.tim_offset - ssid_len != timbpos) {
 		dev_err_ratelimited(&wl->core->dev, "beacon with the TIM at %u and an SSID of %u bytes: not where the first BSS has the TIM\n",
 				    offs.tim_offset, ssid_len);
 		goto out;
@@ -819,9 +865,9 @@ static u16 b67_beacon_key(const struct b67_beacon *b)
 }
 
 /* Where the TIM is, less the SSID's length, which the microcode adds */
-static u16 b67_timbpos(const struct b67_beacon *b)
+static u16 b67_timbpos(const struct b67_wl *wl, const struct b67_beacon *b)
 {
-	return B67_TPL_HDR + b->tim - b->ssid_len;
+	return b67_tpl_frame(wl) + b->tim - b->ssid_len;
 }
 
 /*
@@ -882,17 +928,18 @@ static u16 b67_nontx_held(struct b67_wl *wl, const struct b67_bss *tx)
 }
 
 /* That of the templates in use but one, which all have it; 0 if none is */
-static u16 b67_timbpos_others(const struct b67_ap *ap,
+static u16 b67_timbpos_others(const struct b67_wl *wl,
 			      const struct b67_beacon *b)
 {
+	const struct b67_ap *ap = &wl->ap;
 	const struct b67_bss *bss = ap->first;
 	unsigned int n;
 
 	if (&bss->beacon != b && bss->beacon.written)
-		return b67_timbpos(&bss->beacon);
+		return b67_timbpos(wl, &bss->beacon);
 	for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++)
 		if (bss->beacon.written && &bss->beacon != b)
-			return b67_timbpos(&bss->beacon);
+			return b67_timbpos(wl, &bss->beacon);
 	return 0;
 }
 
@@ -904,17 +951,93 @@ static void b67_beacon_write(struct b67_wl *wl, u8 idx,
 			     const struct b67_beacon *b)
 {
 	u8 hidden = b->hidden ? B67_SSIDLEN_HIDDEN : 0;
+	u8 len[B67_TPL_BE_LEN];
 
 	if (hidden)
 		b67_ssid_len(wl, idx, 0xFF, hidden);
-	b67_tpl_write(wl, B67_TPL(idx), b->tpl, B67_TPL_HDR);
-	b67_tpl_write(wl, B67_TPL(idx) + B67_TPL_HDR, b->tpl + B67_TPL_HDR,
-		      b->len);
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_TPL_LEN(idx),
-			B67_TPL_HDR + b->len);
+	if (wl->chip->be) {
+		put_unaligned_le32(B67_TPL_HDR + b->len, len);
+		b67_tpl_write(wl, b67_tpl(wl, idx) - B67_TPL_BE_LEN, len,
+			      B67_TPL_BE_LEN);
+	}
+	b67_tpl_write(wl, b67_tpl(wl, idx), b->tpl, B67_TPL_HDR);
+	b67_tpl_write(wl, b67_tpl(wl, idx) + B67_TPL_HDR,
+		      b->tpl + B67_TPL_HDR, b->len);
+	if (!wl->chip->be)
+		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_TPL_LEN(idx),
+				B67_TPL_HDR + b->len);
 	b67_ssid_len(wl, idx, 0, b->ssid_len | hidden);
 	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_TIMBPOS,
-			b67_timbpos(b));
+			b67_timbpos(wl, b));
+}
+
+/*
+ * The hand-over of the templates of the 802.11be cores, to WANT
+ * [T wl1 #1441730-1441867], [D wlc_mbss16_tbtt], which waits up to 100 us
+ */
+static bool b67_tpl_handover(struct b67_wl *wl, u16 want)
+{
+	u32 val;
+
+	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_BE_TPL_WANT, want);
+	b67_write32(wl, B67_MMIO_MACCMD, B67_MACCMD_BE_TPL);
+	if (read_poll_timeout_atomic(b67_read32, val,
+				     !(val & B67_MACCMD_BE_TPL), 10,
+				     B67_TPL_HANDOVER_US, false, wl,
+				     B67_MMIO_MACCMD))
+		return false;
+	return b67_shm_read16(wl, B67_SHM_SHARED,
+			      B67_SHM_SH_BE_TPL_STATE) == want;
+}
+
+/*
+ * At a pre-TBTT interrupt: whether the host has the templates and the words of
+ * the beacons until b67_tpl_unlock(). It has not while the microcode has not
+ * raised the interrupt anew since the last time, whose state is there until
+ * then [L]: then the TBTT goes with what is there.
+ */
+static bool b67_tpl_lock(struct b67_wl *wl)
+{
+	u32 cmd = b67_read32(wl, B67_MMIO_MACCMD);
+	u16 state = b67_shm_read16(wl, B67_SHM_SHARED,
+				   B67_SHM_SH_BE_TPL_STATE);
+
+	if (!(cmd & B67_MACCMD_BE_TPL) && state == B67_TPL_NONE &&
+	    b67_tpl_handover(wl, B67_TPL_HOST))
+		return true;
+	if (!wl->ap.tpl_refused++)
+		dev_info(&wl->core->dev, "templates not handed over: maccommand 0x%08x, SHM 0x%03x %u, then %u\n",
+			 cmd, B67_SHM_SH_BE_TPL_STATE, state,
+			 b67_shm_read16(wl, B67_SHM_SHARED,
+					B67_SHM_SH_BE_TPL_STATE));
+	return false;
+}
+
+static void b67_tpl_unlock(struct b67_wl *wl)
+{
+	if (!b67_tpl_handover(wl, B67_TPL_BACK))
+		dev_err_ratelimited(&wl->core->dev, "templates not taken back: maccommand 0x%08x, SHM 0x%03x %u\n",
+				    b67_read32(wl, B67_MMIO_MACCMD),
+				    B67_SHM_SH_BE_TPL_STATE,
+				    b67_shm_read16(wl, B67_SHM_SHARED,
+						   B67_SHM_SH_BE_TPL_STATE));
+}
+
+/*
+ * Of the 802.11be cores, with the beacons stopped and the MAC suspended: the
+ * next pre-TBTT interrupt writes the template of the BSS, as at a start,
+ * and only then the microcode has a beacon to send: that without a BSS it sends
+ * none and raises the interrupt is so before the first
+ * [T wl1 #1439270-1441852].
+ */
+static void b67_beacons_anew(struct b67_wl *wl)
+{
+	struct b67_bss *bss = wl->ap.first;
+
+	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS, 0);
+	bss->beacon.written = false;
+	bss->cntdwn = B67_CNTDWN_NONE;
+	b67_bss_beacon_dirty(bss);
 }
 
 /* The signal extension of OFDM on 2.4 GHz (802.11 ERP-OFDM), in us */
@@ -953,8 +1076,9 @@ static u16 b67_beacon_pwr(const struct b67_wl *wl,
 	for (r = wl->sband.bitrates; r < rate; r++)
 		k += b67_rate_cck(r) == cck;
 	if (cck)
-		return B67_SHM_SH_PWR_CCK1 + k * B67_SHM_SH_PWR_CCK_STEP;
-	return B67_SHM_SH_PWR_OFDM6 + k * B67_SHM_SH_PWR_OFDM_STEP;
+		return wl->chip->regs->shm_pwr_cck1 +
+		       k * B67_SHM_SH_PWR_CCK_STEP;
+	return wl->chip->regs->shm_pwr_ofdm6 + k * B67_SHM_SH_PWR_OFDM_STEP;
 }
 
 static u16 b67_beacon_btsfoff(const struct b67_wl *wl)
@@ -998,16 +1122,20 @@ b67_beacon_rate_of(const struct b67_wl *wl,
 static void b67_beacon_phy(struct b67_wl *wl)
 {
 	const struct ieee80211_rate *rate = b67_beacon_rate(wl);
+	bool be = wl->chip->be;
 	/* As a rate entry's: which 20 MHz of the channel (inferred) */
-	u16 subband = FIELD_GET(B67_CHANSPEC_SB, wl->chanspec) << 2;
+	u16 subband = FIELD_GET(B67_CHANSPEC_SB, wl->chanspec) << (be ? 3 : 2);
 	u16 phyctl, pwr;
 
 	phyctl = FIELD_PREP(B67_BEACPHYCTL_RATE,
 			    FIELD_GET(B67_RATE_CODE, rate->hw_value)) |
-		 B67_BEACPHYCTL_UNK_40 |
+		 (be ? B67_BEACPHYCTL_BE_UNK_80 : B67_BEACPHYCTL_UNK_40) |
 		 FIELD_PREP(B67_BEACPHYCTL_FORMAT,
 			    FIELD_GET(B67_RATE_FORMAT, rate->hw_value));
 	b67_beacon_phyctl(wl, phyctl, subband);
+	if (be)
+		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_BEACPHYCTL2,
+				B67_BEACPHYCTL_BE_OFDM6);
 	pwr = b67_shm_read16(wl, B67_SHM_SHARED,
 			     b67_beacon_pwr(wl, rate)) & 0xFF;
 	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_BEACPWR,
@@ -1061,8 +1189,10 @@ static void b67_beacon_rate_said(struct b67_wl *wl, const struct b67_bss *bss)
 static void b67_beacon_replcp(struct b67_wl *wl, struct b67_bss *bss)
 {
 	b67_beacon_plcp(wl, &bss->beacon);
-	if (bss->beacon.written)
-		b67_tpl_write(wl, B67_TPL(bss->idx), bss->beacon.tpl,
+	if (wl->chip->be)
+		b67_bss_beacon_dirty(bss);
+	else if (bss->beacon.written)
+		b67_tpl_write(wl, b67_tpl(wl, bss->idx), bss->beacon.tpl,
 			      B67_TPL_HDR);
 }
 
@@ -1167,17 +1297,56 @@ static void b67_beacon_int(struct b67_wl *wl, u16 beacon_int)
 }
 
 /*
+ * The BSSes' address at 0x308. On the 802.11be cores the stock driver has that
+ * of the BSSes in addition there, the first BSS's of index 0 as a locally
+ * administered one [T wl1 #1418959-1418967, #1428058-1428066].
+ */
+static void b67_bss_addr(struct b67_wl *wl, const u8 *addr)
+{
+	u8 block[ETH_ALEN];
+
+	if (wl->chip->be) {
+		ether_addr_copy(block, addr);
+		block[0] |= 0x02;
+		block[ETH_ALEN - 1] &= ~(B67_BSSES - 1);
+		addr = block;
+	}
+	b67_write_addr(wl, B67_SHM_SH_BSS_ADDR, addr);
+}
+
+/*
  * Of the start of a BSS of index @idx: the mask of the BSS index, the
- * multicast cookie of @idx and the BSSes' address @addr at 0x308
+ * multicast cookie of @idx and the BSSes' address of @addr
  */
 static void b67_bss_words(struct b67_wl *wl, unsigned int idx,
 			  const u8 *addr)
 {
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_BSS_MASK,
+	b67_shm_write16(wl, B67_SHM_SHARED, wl->chip->regs->shm_bss_mask,
 			B67_BSSES - 1);
 	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_MCASTCOOKIE(idx),
 			B67_MCASTCOOKIE_NONE);
-	b67_write_addr(wl, B67_SHM_SH_BSS_ADDR, addr);
+	b67_bss_addr(wl, addr);
+}
+
+/* As SHM 0x96, before a BSS (ap.md 3.1) */
+static void b67_pretbtt2_word(struct b67_wl *wl)
+{
+	b67_shm_write16(wl, B67_SHM_SHARED, wl->chip->regs->shm_pretbtt2,
+			b67_pretbtt_us(wl));
+}
+
+/*
+ * The end of the templates, or on the 802.11be cores the number of them
+ * [T wl1 #1147526-1147528]
+ */
+static void b67_tpl_end_word(struct b67_wl *wl)
+{
+	if (wl->chip->be)
+		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_BE_MAX_BSS,
+				B67_BSSES);
+	else
+		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_TPL_END,
+				b67_tpl(wl, B67_BSSES));
 }
 
 /* The retry limits of the queues (M_AC_TXLMT) */
@@ -1204,9 +1373,8 @@ static void b67_txlmt_words(struct b67_wl *wl)
  */
 void b67_up_words(struct b67_wl *wl)
 {
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_UNK_31A, B67_UNK_31A);
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_TPL_END,
-			B67_TPL(B67_BSSES));
+	b67_pretbtt2_word(wl);
+	b67_tpl_end_word(wl);
 	b67_bss_words(wl, b67_bss_idx(wl->addr), wl->addr);
 	b67_txlmt_words(wl);
 }
@@ -1228,7 +1396,7 @@ void b67_self_blank(struct b67_wl *wl, bool blank)
 		b67_write_addr(wl, B67_SHM_SH_BSS_ADDR, ones);
 		b67_amt_write(wl, B67_AMT_SELF, NULL, 0);
 	} else if (!wl->ap.on) {
-		b67_write_addr(wl, B67_SHM_SH_BSS_ADDR, wl->addr);
+		b67_bss_addr(wl, wl->addr);
 		b67_amt_write(wl, B67_AMT_SELF, wl->addr, B67_AMT_F_SELF);
 	}
 }
@@ -1241,10 +1409,9 @@ static int b67_bss_begin(struct b67_wl *wl)
 	int err;
 
 	b67_write_addr(wl, B67_SHM_SH_MACADDR, vif->addr);
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_UNK_31A, B67_UNK_31A);
+	b67_pretbtt2_word(wl);
 	b67_write_ssid(wl, bss->idx, vif->cfg.ssid, vif->cfg.ssid_len);
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_TPL_END,
-			B67_TPL(B67_BSSES));
+	b67_tpl_end_word(wl);
 	b67_bss_words(wl, bss->idx, vif->addr);
 	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF1,
 			b67_shm_read16(wl, B67_SHM_SHARED,
@@ -1255,7 +1422,9 @@ static int b67_bss_begin(struct b67_wl *wl)
 	if (err)
 		return err;
 	b67_beacon_phy(wl);
-	b67_txrec_slot(wl->txrec, B67_TXH_SLOT_SELF);
+	/* On the 802.11be cores at the up alone (b67_txrec_load()) */
+	if (!wl->chip->be)
+		b67_txrec_slot(wl->txrec, B67_TXH_SLOT_SELF);
 	b67_mac_resume(wl);
 	err = b67_txrec_load_rate(wl->txrec);
 	b67_switch_words(wl);
@@ -1286,11 +1455,16 @@ static int b67_bss_set(struct b67_wl *wl,
 	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_BTSFOFF,
 			b67_beacon_btsfoff(wl));
 	b67_beacon_first(wl);
+	if (wl->chip->be)
+		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF2,
+				b67_shm_read16(wl, B67_SHM_SHARED,
+					       B67_SHM_SH_HOSTF2) |
+				B67_HOSTF2_BE_AP);
 	b67_maskset32(wl, B67_MMIO_MACCTL, ~0, B67_MACCTL_AP);
 	b67_maskset32(wl, B67_MMIO_MACCTL, ~B67_MACCTL_DISCPMQ, 0);
-	b67_write16(wl, B67_MMIO_PRETBTT, B67_PRETBTT_US);
+	b67_write16(wl, B67_MMIO_PRETBTT, b67_pretbtt_us(wl));
 	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_PRETBTT,
-			B67_PRETBTT_US);
+			b67_pretbtt_us(wl));
 	b67_maskset32(wl, B67_MMIO_MACCTL, ~0, B67_MACCTL_BEACPROMISC);
 	return b67_txrec_bss(wl->txrec, bss->idx, bss->key, false);
 }
@@ -1317,7 +1491,15 @@ static void b67_bss_end(struct b67_wl *wl)
 	b67_write_addr(wl, B67_SHM_SH_MACADDR, wl->addr);
 	if (wl->tuned)
 		b67_mac_resume(wl);
+	/*
+	 * With AP clear, as at the stock driver's `bss down`, record #11175 to
+	 * #11209 of wl1 in its capture
+	 */
+	if (wl->chip->be)
+		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS, 0);
 	b67_write_ssid(wl, idx, NULL, 0);
+	if (wl->chip->be)
+		b67_ssid_len(wl, idx, 0, 0);
 	if (err)
 		dev_err(&wl->core->dev, "BSS not stopped in order (%d)\n",
 			err);
@@ -1365,7 +1547,7 @@ static void b67_mbss_end(struct b67_wl *wl, struct b67_bss *bss)
 			B67_SHM_SH_MCASTCOOKIE(bss->idx),
 			B67_MCASTCOOKIE_NONE);
 	b67_ssid_len(wl, bss->idx, 0, 0);
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_BSS_MASK,
+	b67_shm_write16(wl, B67_SHM_SHARED, wl->chip->regs->shm_bss_mask,
 			B67_BSSES - 1);
 	if (wl->tuned)
 		err = b67_mac_suspend(wl);
@@ -1473,6 +1655,7 @@ static int b67_ap_start(struct b67_wl *wl,
 	ap->group_early = 0;
 	ap->group_missed = 0;
 	ap->dtim_kept = 0;
+	ap->tpl_refused = 0;
 	ap->pmq_on = 0;
 	ap->pmq_off = 0;
 	ap->pmq_other = 0;
@@ -1541,7 +1724,7 @@ static int b67_ap_start(struct b67_wl *wl,
 	/* After a CAC, the end of the radar's hold (phy/dfs.md 6) */
 	b67_radar_apply(wl);
 	dev_info(&wl->core->dev, "BSS %u: template at 0x%04x, %u bytes, TIM at %u, interval %u TU, DTIM period %u: maccontrol 0x%08x\n",
-		 bss->idx, B67_TPL(bss->idx), bss->beacon.len, bss->beacon.tim,
+		 bss->idx, b67_tpl(wl, bss->idx), bss->beacon.len, bss->beacon.tim,
 		 ap->beacon_int, conf->dtim_period,
 		 b67_read32(wl, B67_MMIO_MACCTL));
 out:
@@ -1592,6 +1775,9 @@ void b67_ap_move(struct b67_wl *wl)
  */
 static void b67_bss_arrive(struct b67_wl *wl, struct b67_bss *bss, u64 tbtt)
 {
+	/* Written anew by the interrupt before it */
+	if (wl->chip->be)
+		return;
 	if (bss->beacon.written &&
 	    b67_beacon_dtim(wl, bss->vif, &bss->beacon, tbtt))
 		b67_beacon_write(wl, bss->idx, &bss->beacon);
@@ -1609,6 +1795,8 @@ static void b67_ap_arrive(struct b67_wl *wl)
 	unsigned int n;
 	u64 tbtt;
 
+	if (wl->chip->be)
+		b67_beacons_anew(wl);
 	tbtt = b67_tbtt_next(wl, ap->beacon_int);
 	b67_bss_arrive(wl, ap->first, tbtt);
 	for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++)
@@ -1674,7 +1862,7 @@ void b67_ap_power(struct b67_wl *wl)
 
 	if (!ap->on)
 		return;
-	if (b67_beacon_rate(wl) != wl->sband.bitrates)
+	if (wl->chip->be || b67_beacon_rate(wl) != wl->sband.bitrates)
 		b67_beacon_phy(wl);
 	if (ap->first->beacon.tpc)
 		b67_bss_beacon_dirty(ap->first);
@@ -1717,9 +1905,20 @@ static void b67_ap_new_beacons(struct b67_wl *wl)
 	unsigned int n;
 	int err;
 
+	if (wl->chip->be) {
+		err = b67_mac_suspend(wl);
+		if (err) {
+			dev_err(&wl->core->dev, "no beacons on chanspec 0x%04x (%d)\n",
+				wl->chanspec, err);
+			return;
+		}
+		b67_ap_arrive(wl);
+		b67_mac_resume(wl);
+		return;
+	}
 	clear_bit(B67_AP_BEACON, &bss->dirty);
 	err = b67_beacon_get(wl, bss->vif, &bss->beacon,
-			     b67_timbpos_others(ap, &bss->beacon), 0);
+			     b67_timbpos_others(wl, &bss->beacon), 0);
 	if (!err)
 		err = b67_mac_suspend(wl);
 	if (err) {
@@ -1732,7 +1931,7 @@ static void b67_ap_new_beacons(struct b67_wl *wl)
 	for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++) {
 		clear_bit(B67_AP_BEACON, &bss->dirty);
 		if (b67_beacon_get(wl, bss->vif, &bss->beacon,
-				   b67_timbpos_others(ap, &bss->beacon), 0)) {
+				   b67_timbpos_others(wl, &bss->beacon), 0)) {
 			b67_bss_beacon_dirty(bss);
 			continue;
 		}
@@ -1875,6 +2074,8 @@ static const char *b67_mbss_refusal(struct b67_wl *wl,
 	const struct b67_bss *other;
 	unsigned int n;
 
+	if (wl->chip->be)
+		return "one BSS alone on the 802.11be cores yet";
 	if (bss->idx == ap->first->idx)
 		return "the first BSS has its index, the low nibble of the address";
 	for (n = 0; (other = b67_bss_next_on(ap, &n)); n++) {
@@ -1977,7 +2178,7 @@ static int b67_mbss_start(struct b67_wl *wl, struct b67_bss *bss,
 	/* Its group frames go on 0x24, after a nontransmitted BSS's hold */
 	b67_bss_hold(wl, bss, false);
 	err = b67_beacon_get(wl, vif, &bss->beacon,
-			     b67_timbpos_others(ap, &bss->beacon), 0);
+			     b67_timbpos_others(wl, &bss->beacon), 0);
 	if (err)
 		goto out;
 	bss->key = b67_beacon_key(&bss->beacon);
@@ -2011,7 +2212,7 @@ static int b67_mbss_start(struct b67_wl *wl, struct b67_bss *bss,
 	b67_bss_beacon_dirty(bss);
 	b67_sr_update(wl);
 	dev_info(&wl->core->dev, "BSS %u with BSS %u: slot 0x%02x, template at 0x%04x, %u bytes, TIM at %u\n",
-		 bss->idx, ap->first->idx, bss->slot, B67_TPL(bss->idx),
+		 bss->idx, ap->first->idx, bss->slot, b67_tpl(wl, bss->idx),
 		 bss->beacon.len, bss->beacon.tim);
 out:
 	mutex_unlock(&wl->mutex);
@@ -2686,9 +2887,10 @@ static void b67_mgd_bssid(struct b67_wl *wl, const u8 *bssid)
 		bssid = NULL;
 	if (bssid && wl->mgd.on) {
 		b67_shm_write16(wl, B67_SHM_SHARED,
-				B67_SHM_SH_STA_UNK(B67_AMT_BSSID), 4);
+				wl->chip->regs->shm_amt_info +
+				2 * B67_AMT_BSSID, 4);
 		b67_amt_write(wl, B67_AMT_BSSID, bssid, B67_AMT_F_BSSID_STA);
-		b67_write_addr(wl, B67_SHM_SH_BSSID, bssid);
+		b67_write_addr(wl, wl->chip->regs->shm_bssid, bssid);
 		return;
 	}
 	b67_bssid_write(wl, bssid);
@@ -3365,6 +3567,9 @@ int b67_mgd_add(struct b67_wl *wl, struct ieee80211_vif *vif)
 	const char *refusal;
 	int err = -EBUSY;
 
+	/* Its words are not known of the 802.11be cores */
+	if (wl->chip->be)
+		return -EOPNOTSUPP;
 	mutex_lock(&wl->mutex);
 	if (mgd->vif || (wl->ap.first && !wl->apsta))
 		goto out;
@@ -3801,7 +4006,7 @@ static bool b67_cntdwn_late(struct b67_wl *wl, struct ieee80211_vif *vif,
 		at = ALIGN_DOWN(B67_TPL_HDR + b->cntdwn[i], sizeof(u32));
 		if (!b->cntdwn[i] || at == word)
 			continue;
-		b67_tpl_write(wl, B67_TPL(idx) + at, b->tpl + at, sizeof(u32));
+		b67_tpl_write(wl, b67_tpl(wl, idx) + at, b->tpl + at, sizeof(u32));
 		word = at;
 	}
 	b->tbtt = to;
@@ -3957,7 +4162,7 @@ static void b67_bss_update(struct b67_wl *wl, struct b67_bss *bss,
 	test_and_clear_bit(B67_AP_BEACON, &bss->dirty);
 	cntdwn = b67_vif_cntdwn(bss->vif);
 	if (b67_beacon_get(wl, bss->vif, &bss->beacon,
-			   b67_timbpos_others(&wl->ap, &bss->beacon), n + 1))
+			   b67_timbpos_others(wl, &bss->beacon), n + 1))
 		return;
 	b67_beacon_write(wl, bss->idx, &bss->beacon);
 	b67_beacon_in(wl, &bss->beacon, n + 1);
@@ -4070,8 +4275,18 @@ static u16 b67_bss_group(struct b67_wl *wl, struct b67_bss *bss, u64 tbtt,
 			return b67_bss_decide(wl, bss);
 		b67_bss_drain(wl, bss);
 	}
-	if (!b67_tx_group(wl->tx, bss->idx, &id))
+	if (!b67_tx_group(wl->tx, bss->idx, &id)) {
+		/*
+		 * The stock driver's watchdog on the 802.11be cores, before
+		 * the frame IDs come round to the last one's
+		 * [T2 wl1 #2254024-2254026]
+		 */
+		if (wl->chip->be)
+			b67_shm_write16(wl, B67_SHM_SHARED,
+					B67_SHM_SH_MCASTCOOKIE(bss->idx),
+					B67_MCASTCOOKIE_NONE);
 		return 0;
+	}
 	bss->groups++;
 	b67_shm_write16(wl, B67_SHM_SHARED,
 			B67_SHM_SH_MCASTCOOKIE(bss->idx), id);
@@ -4250,11 +4465,15 @@ static bool b67_waits(enum b67_cntdwn cntdwn, const struct b67_beacon *b)
 }
 
 /* Of all BSSes */
-static bool b67_due(const struct b67_ap *ap)
+static bool b67_due(const struct b67_wl *wl)
 {
+	const struct b67_ap *ap = &wl->ap;
 	const struct b67_bss *bss;
 	unsigned int n;
 
+	/* Its microcode has the templates until the next pre-TBTT interrupt */
+	if (wl->chip->be)
+		return false;
 	if (b67_waits(ap->first->cntdwn, &ap->first->beacon))
 		return true;
 	for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++)
@@ -4455,7 +4674,13 @@ u64 b67_ap_irq(struct b67_wl *wl, u32 reason)
 
 	b67_tsf_read(wl, &tsf);
 	last = div_u64_rem(tsf, b67_beacon_int_us(ap), &pos);
+	if (wl->chip->be && tbtt && !ap->tbtt && !ap->dtim_tbtt)
+		dev_info(&wl->core->dev, "first pre-TBTT interrupt: 0x%08x at TSF %llu, %u us of the interval\n",
+			 reason, tsf, pos);
 	if (reason & B67_IRQ_BEACON_TX_OK) {
+		if (wl->chip->be && !ap->beacons)
+			dev_info(&wl->core->dev, "first beacon sent, at TSF %llu, %u us of the interval\n",
+				 tsf, pos);
 		b67_beacon_sent(ap, last, pos);
 		sent = b67_tpl_sent(ap, last);
 		if (ap->group_tbtt < last ||
@@ -4480,7 +4705,7 @@ u64 b67_ap_irq(struct b67_wl *wl, u32 reason)
 		for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++)
 			b67_cntdwn(bss->vif, &bss->cntdwn, &bss->beacon,
 				   unsent);
-		WRITE_ONCE(ap->due, b67_due(ap));
+		WRITE_ONCE(ap->due, b67_due(wl));
 		if (ap->due)
 			b67_free_timer(wl, tsf);
 	} else if (!tbtt) {
@@ -4511,6 +4736,12 @@ u64 b67_ap_irq(struct b67_wl *wl, u32 reason)
 	} else {
 		ap->tbtt++;
 	}
+	if (wl->chip->be &&
+	    (b67_dtim_late(ap, last, pos, at) || !b67_tpl_lock(wl))) {
+		if (dtim && !late)
+			b67_groups_missed(wl, at);
+		goto out;
+	}
 	/*
 	 * With a nontransmitted BSS, the group frames first, so that the bits
 	 * of the templates written now are of the frames that the host holds,
@@ -4533,7 +4764,18 @@ u64 b67_ap_irq(struct b67_wl *wl, u32 reason)
 	if (nontx && !b67_ema_rotates(ap))
 		b67_group_arm(ap, to);
 	ap->bsses = b67_bsses(ap);
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS, ap->bsses);
+	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS,
+			wl->chip->be && !ap->first->beacon.written ?
+			0 : ap->bsses);
+	/*
+	 * The microcode of the 802.11be cores has the group frames of a DTIM
+	 * from the cookies alone: the stock driver writes no bits of the BSSes
+	 * by default [D wlc_mbss16_tbtt], [L]
+	 */
+	if (wl->chip->be) {
+		b67_tpl_unlock(wl);
+		goto out;
+	}
 	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS2, ap->bsses);
 	if (dtim && !late)
 		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_GROUP,
@@ -4904,6 +5146,9 @@ void b67_sr_update(struct b67_wl *wl)
 	struct b67_sr *sr = &wl->sr;
 	struct b67_sr_want w;
 
+	/* Its words are not known of the 802.11be cores */
+	if (wl->chip->be)
+		return;
 	b67_sr_want(wl, &w);
 	if (!wl->up)
 		return;
@@ -5023,6 +5268,10 @@ void b67_sr_dump(struct b67_wl *wl, struct seq_file *s)
 	unsigned int i;
 	u16 val;
 
+	if (wl->chip->be) {
+		seq_puts(s, "no spatial reuse on the 802.11be cores yet\n");
+		return;
+	}
 	mutex_lock(&wl->mutex);
 	seq_printf(s, "ax_sr %u, SR %s", READ_ONCE(modparam_ax_sr),
 		   sr->on ? "on" : "off");
@@ -5307,27 +5556,43 @@ void b67_ap_dump(struct b67_wl *wl, struct seq_file *s)
 	b67_dump_shm(wl, s, "PHY control", B67_SHM_SH_BEACPHYCTL2, 2);
 	b67_dump_shm(wl, s, "PHY control", B67_SHM_SH_BEACPHYCTL_AC, 3);
 	b67_dump_shm(wl, s, "power", B67_SHM_SH_BEACPWR, 1);
-	b67_dump_shm(wl, s, "template length",
-		     B67_SHM_SH_TPL_LEN(first->idx), 1);
+	if (!wl->chip->be)
+		b67_dump_shm(wl, s, "template length",
+			     B67_SHM_SH_TPL_LEN(first->idx), 1);
 	b67_dump_shm(wl, s, "basic rates", B67_SHM_SH_OFDMBASIC + 2 * 8,
 		     8);
 	b67_dump_shm(wl, s, "basic CCK rates", B67_SHM_SH_CCKBASIC, 16);
 	for (i = 0; i < B67_RATES_CCK; i++)
 		b67_dump_shm(wl, s, "power of a CCK response",
-			     B67_SHM_SH_PWR_CCK1 +
+			     wl->chip->regs->shm_pwr_cck1 +
 			     i * B67_SHM_SH_PWR_CCK_STEP, 1);
 	b67_dump_shm(wl, s, "retry limits", B67_SHM_SH_TXLMT, 4);
 	b67_dump_shm(wl, s, "address", B67_SHM_SH_BSS_ADDR, 3);
 	b67_dump_shm(wl, s, "BSSes", B67_SHM_SH_N_BSS, 1);
-	b67_dump_shm(wl, s, "BSS mask", B67_SHM_SH_BSS_MASK, 1);
-	b67_dump_shm(wl, s, "BSSes, group bits, template end",
-		     B67_SHM_SH_N_BSS2, 3);
+	b67_dump_shm(wl, s, "BSS mask", wl->chip->regs->shm_bss_mask, 1);
+	if (wl->chip->be)
+		b67_dump_shm(wl, s, "templates: state, wanted",
+			     B67_SHM_SH_BE_TPL_STATE, 2);
+	else
+		b67_dump_shm(wl, s, "BSSes, group bits, template end",
+			     B67_SHM_SH_N_BSS2, 3);
+	if (wl->chip->be) {
+		b67_dump_shm(wl, s, "pre-TBTT, second",
+			     wl->chip->regs->shm_pretbtt2, 1);
+		b67_dump_shm(wl, s, "host flags 2", B67_SHM_SH_HOSTF2, 1);
+		seq_printf(s, "maccommand 0x%08x, pre-TBTT register 0x%04x\n",
+			   b67_read32(wl, B67_MMIO_MACCMD),
+			   b67_read16(wl, B67_MMIO_PRETBTT));
+	}
+	if (ap->tpl_refused)
+		seq_printf(s, "templates not handed over at %u TBTTs\n",
+			   ap->tpl_refused);
 	b67_dump_shm(wl, s, "group frame ID",
 		     B67_SHM_SH_MCASTCOOKIE(first->idx), 1);
 	b67_dump_shm(wl, s, "SSID lengths",
 		     B67_SHM_SH_SSIDLEN(first->idx) & ~1, 1);
 	b67_dump_shm(wl, s, "interface", B67_SHM_SH_MACADDR, 3);
-	b67_dump_shm(wl, s, "BSSID", B67_SHM_SH_BSSID, 3);
+	b67_dump_shm(wl, s, "BSSID", wl->chip->regs->shm_bssid, 3);
 	seq_printf(s, "DTIM count: %04x\nSSID entry:",
 		   b67_shm_read16(wl, B67_SHM_SCRATCH, B67_SHM_SC_DTIMC));
 	for (i = 0; i < B67_SRCHM_STRIDE; i++)
@@ -5360,11 +5625,15 @@ void b67_ap_dump(struct b67_wl *wl, struct seq_file *s)
 			   test_bit(slot, ap->rows) ? "" :
 			   ", its address in another slot's AMT row");
 		b67_dump_amt(wl, s, slot);
-		b67_dump_shm(wl, s, "", B67_SHM_SH_STA_UNK(slot), 1);
+		b67_dump_shm(wl, s, "",
+			     wl->chip->regs->shm_amt_info + 2 * slot, 1);
 		b67_dump_shm(wl, s, "key word",
-			     B67_SHM_SH_KEYW_STA(slot), 1);
+			     wl->chip->regs->shm_keyw + 2 * (4 + slot), 1);
 	}
-	b67_dump_tpl(wl, s, B67_TPL(first->idx),
+	if (wl->chip->be)
+		b67_dump_tpl(wl, s, b67_tpl(wl, first->idx) - B67_TPL_BE_LEN,
+			     B67_TPL_BE_LEN);
+	b67_dump_tpl(wl, s, b67_tpl(wl, first->idx),
 		     B67_TPL_HDR + first->beacon.len);
 	mutex_unlock(&wl->mutex);
 }

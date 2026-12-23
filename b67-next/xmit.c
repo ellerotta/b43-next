@@ -19,8 +19,10 @@
 #include <linux/atomic.h>
 #include <linux/bitfield.h>
 #include <linux/bitmap.h>
+#include <linux/dma-map-ops.h>
 #include <linux/dma-mapping.h>
 #include <linux/ieee80211.h>
+#include <linux/iopoll.h>
 #include <linux/module.h>
 #include <linux/seq_file.h>
 #include <linux/skbuff.h>
@@ -35,6 +37,7 @@
 #include "phy_common.h"
 #include "dma.h"
 #include "b67.h"
+#include "be.h"
 #include "rc.h"
 #include "rx.h"
 
@@ -110,6 +113,11 @@ bool b67_txstatus_ba_has(const struct b67_txstatus *status,
  * which takes one descriptor for each MPDU. Frames go to the four queues of
  * the access categories. Their rate and key are in a record that the core
  * keeps for the station ("slot"), not in the TX header.
+ *
+ * The 802.11be cores of the BCM6764 have the same two engines and nearly the
+ * same descriptors and TX header, but a queue for each station and TID, which
+ * the CM7's program puts on one of the core's few AQM contexts when it has
+ * frames: b67_be_queue(). Their registers and forms are at B67_BE_QUEUES.
  */
 
 static bool modparam_ax_tx;
@@ -189,6 +197,7 @@ MODULE_PARM_DESC(ax_tx_log,
  * its own above that is not known.
  */
 #define B67_TXQ_MAX			511
+#define B67_TXQ_METAS			512	/* A power of two over that */
 /* Suppressed ones of a station, beside those of sessions */
 #define B67_TX_HELD_MAX			64
 /* mac80211's that wait, at most (b67_tx_frame()) */
@@ -259,6 +268,56 @@ MODULE_PARM_DESC(ax_tx_log,
 #define B67_AQM_C1_MGMT			BIT(22)
 #define B67_AQM_C1_EPOCH		BIT(20)
 #define B67_AQM_C1_UNK19		BIT(19)
+
+/*
+ * The 802.11be cores, D11 rev 139 and 140. [T] is the capture of the stock
+ * driver on the BCM6764 with its multi-link off, [L] its running rings, [D] its
+ * code.
+ *
+ * Queues 0 to 127, of which 4 on are those of stations: from the first frame
+ * of a station's TID on one is its own, as its entry in the queues' map says,
+ * and stays so while the slot is used again. Others than stations' go on 0:
+ * management frames and group data for at once; those for after a DTIM on 1.
+ * Stock has 2 for UL OFDMA, and no frames were seen on 3. It has the frames
+ * without a TID of a station on the queue of TID 7 [L], as mac80211's
+ * priorities have it. Queues 128 to 255 are those of multi-link.
+ *
+ * Queue Q is selected as Q << 8. The XMT engine's index is bits 19:4 of the
+ * address of the descriptor after the last [T wl0 #670672]; the AQM engine's
+ * is the slot after the last, and above it how often the ring went around
+ * [L, D dma_txdesc, dma_txcommit]. Its ring has the entries of register 0x110
+ * and starts at a multiple of 64 KiB, or its index would not start at 0.
+ */
+#define B67_BE_QUEUES			128
+#define B67_BE_QUEUE_SELF		0
+#define B67_BE_QUEUE_GROUP		1
+#define B67_BE_QUEUE_STA		4
+#define B67_BE_INDQSEL(q)		((q) << 8)
+#define B67_BE_AQM_SLOTS		2048
+#define B67_BE_XMT_RING			SZ_32K	/* After the AQM ring's */
+#define B67_MMIO_BE_AQM_SLOTS		0x110
+#define B67_BE_AQM_INDEX_WRAPS		GENMASK(15, 12)
+/* Bit 17 of an AQM descriptor's first word: a coherent fetch of the frame */
+#define B67_AQM_C0_COHERENT		BIT(17)
+/* The map of the queues: an entry's number, then its word */
+#define B67_MMIO_BE_QMAP_INDEX		0x364
+#define B67_MMIO_BE_QMAP		0x368
+#define  B67_BE_QMAP_VALID		BIT(15)
+#define  B67_BE_QMAP_TID		GENMASK(13, 11)
+#define  B67_BE_QMAP_SLOT		GENMASK(8, 0)
+/*
+ * The queues' suspend requests and states, a bit each, in three words of a
+ * bank of 96 queues [T wl1 #2234030-2234051]
+ */
+#define B67_MMIO_BE_BANK		0x0F4
+#define B67_BE_BANK_QUEUES		96
+#define B67_MMIO_BE_SUSPEND(word)	(0x0C4 + 0x10 * (word))
+#define B67_MMIO_BE_SUSPENDING(word)	(0x0D0 + 0x10 * (word))
+/* Stock waits up to 80 ms for each, and 10 ms for its AQM engine's end */
+#define B67_BE_SUSPEND_US		80000
+#define B67_BE_AQM_STOP_US		10000
+/* Free queues under which those of slots without a station are given back */
+#define B67_BE_QUEUES_LOW		8
 
 /*
  * UL OFDMA (ofdma-ul.md 9.2.1 [M]): the frames of an event on queue 0x25,
@@ -386,6 +445,39 @@ static const struct {
 #define B67_TXS_W4_RTS			GENMASK(23, 16)	/* Sent */
 #define B67_TXS_W4_CTS			GENMASK(31, 24)	/* Received */
 #define B67_TXS_W7_COUNT		GENMASK(27, 24)	/* Of the rate record */
+/*
+ * The words of a TX status of the 802.11be cores [L; D wlc_bmac_mactxs_parse].
+ * Each try of a frame at the head of its queue has one. With MORE it says only
+ * what the try did, and another try follows; the last one completes FRAMES
+ * frames of the queue from that of the frame ID on, whose low seven bits are
+ * the AQM context that the queue was on, and of which RECEIVED has a bit each,
+ * and one for each frame after them that is acknowledged but waits for those
+ * before it. Sent and acknowledged MPDUs are those of the try, at entry RATE
+ * of the rate record. RTS and CTS are counts. The AQM contexts 0x45 and 0x7f
+ * are of statuses of UL OFDMA, which are of no frame [L].
+ */
+#define B67_BE_TXS_W0_MORE		BIT(1)
+#define B67_BE_TXS_W0_PM_INDICATED	BIT(2)
+#define B67_BE_TXS_W0_ACKED		BIT(12)
+#define B67_BE_TXS_W0_AQM		GENMASK(22, 16)
+#define  B67_BE_TXS_AQM_UL		0x45
+#define  B67_BE_TXS_AQM_TRIGGER		0x7f
+#define B67_BE_TXS_W0_COOKIE		GENMASK(31, 16)
+#define B67_BE_TXS_W1_FRAMES		GENMASK(11, 0)
+#define B67_BE_TXS_W1_SUPP		GENMASK(15, 12)
+#define B67_BE_TXS_W3_RTS		GENMASK(7, 0)
+#define B67_BE_TXS_W3_CTS		GENMASK(15, 8)
+/* In 2 us; with bit 31 it is another number */
+#define B67_BE_TXS_W3_TIME		GENMASK(30, 16)
+#define B67_BE_TXS_W3_NO_TIME		BIT(31)
+#define B67_BE_TXS_W4_SENT		GENMASK(15, 0)
+#define B67_BE_TXS_W5_RATE		GENMASK(29, 28)
+#define B67_BE_TXS_W6_ACKED		GENMASK(15, 0)
+#define B67_BE_TXS_W8_COUNT		GENMASK(6, 0)	/* Of the rate record */
+#define B67_BE_TXS_W10_QUEUE		GENMASK(23, 16)
+#define B67_BE_TXS_RECEIVED		12		/* To 19 */
+#define B67_BE_TXS_RECEIVED_BITS	256
+
 /* More than the hardware holds */
 #define B67_TXS_MAX			256
 #define B67_TXS_LOG			16
@@ -455,16 +547,30 @@ struct b67_run {
 	u16 next;			/* Sequence number */
 };
 
+/* On BE, what the statuses of the tries of a queue's head say, till the last */
+struct b67_be_tries {
+	u16 tries[B67_STA_RATES];	/* MPDUs */
+	u16 acked[B67_STA_RATES];
+	u16 ppdus;
+	bool rts;
+	bool cts;
+	u32 us;
+};
+
 struct b67_txq {
 	struct b67_dmadesc64 *xmt;
 	struct b67_dmadesc64 *aqm;
 	u32 xmt_dma;
 	u32 aqm_dma;
-	struct b67_tx_meta *meta;	/* By AQM slot */
+	struct b67_tx_meta *meta;	/* By AQM slot: b67_txq_meta() */
+	u16 aqm_slots;			/* Of the AQM ring, a power of two */
 	u16 xmt_wr;			/* Next descriptor to use */
 	u16 aqm_wr;
 	u16 aqm_rd;			/* Oldest frame in flight */
 	bool epoch;
+	u8 aqm_wraps;			/* BE: times that aqm_wr went around */
+	u16 ids;			/* BE: the count of its frame IDs */
+	struct b67_be_tries head;	/* BE */
 	struct b67_run run;		/* That of the last frame posted */
 	const struct b67_dl_user *dl;		/* Of a queue of a user in use */
 	const struct b67_dl_layout *layout;	/* That dl is of */
@@ -480,8 +586,14 @@ struct b67_txq {
 	unsigned int refills;		/* Statuses that ended a wait */
 };
 
+/* On BE, of an access class: its last frame's slot, and the changes of it */
+struct b67_be_turn {
+	u8 slot;
+	u16 n;
+};
+
 struct b67_txs_log {
-	u32 w[8];
+	u32 w[B67_TXS_RAW];
 };
 
 /*
@@ -568,8 +680,23 @@ struct b67_tx {
 	atomic_t frames;
 	atomic_t dropped;
 
-	void *ring[B67_TX_QUEUES];
-	dma_addr_t ring_dma[B67_TX_QUEUES];
+	unsigned int rings;		/* B67_TX_QUEUES or B67_BE_QUEUES */
+	void *ring[B67_BE_QUEUES];
+	dma_addr_t ring_dma[B67_BE_QUEUES];
+
+	/* The 802.11be cores: their queues, and what differs for them */
+	bool be;
+	u32 ctl_coherent;		/* Of the engines' control, or 0 */
+	u32 aqm_coherent;		/* Of the AQM descriptors, or 0 */
+	/* Which queue a station's TID has, or 0: none yet; and those had */
+	u8 queue_of[B67_STAS][IEEE80211_NUM_UPS];
+	DECLARE_BITMAP(queues_had, B67_BE_QUEUES);
+	DECLARE_BITMAP(joined, B67_STAS);	/* Slots with a station */
+	unsigned int queues_shared;	/* Frames on that of another TID */
+	unsigned int queues_none;	/* Frames that there was none for */
+	unsigned int queues_back;	/* Given back */
+	struct b67_be_turn turns[B67_TXQS];	/* Of each access class */
+	u16 group_sn[B67_BSSES];	/* The next group data's */
 
 	/*
 	 * The TX NAPI's own: the statuses read from the FIFO and not handled
@@ -592,7 +719,8 @@ struct b67_tx {
 	struct sk_buff_head waiting;	/* mac80211's, in turn */
 	unsigned int waited;
 	u32 qsel;			/* What the queue select register holds */
-	unsigned long unrung;		/* Queues of frames of B67_TX_F_MORE */
+	/* Queues of frames of B67_TX_F_MORE */
+	DECLARE_BITMAP(unrung, B67_BE_QUEUES);
 	u16 id_counter;
 	u32 id_posts;			/* Frames that got a count of it */
 	u16 group_counter;
@@ -615,7 +743,9 @@ struct b67_tx {
 	struct sk_buff_head group_after[B67_BSSES];
 	struct sk_buff_head group_out;
 	unsigned int group_behind;
-	struct b67_txq q[B67_TXQS_ALL];
+	struct b67_txq *q;
+	unsigned int queues;		/* B67_TXQS_ALL or B67_BE_QUEUES */
+	unsigned int group_q;		/* That of the frames after a DTIM */
 	unsigned int slot_pending[B67_SLOTS];
 	/* Stations whose link record waits for those: b67_tx_link_wait() */
 	DECLARE_BITMAP(link_wait, B67_STAS);
@@ -766,12 +896,29 @@ static unsigned int b67_ac_txq(unsigned int ac)
 	return B67_TXQS - 1 - ac;
 }
 
+/* A queue's number, as its select, its frame IDs or its headers have it */
+static unsigned int b67_txq_no(const struct b67_tx *tx, unsigned int qi)
+{
+	return tx->be ? qi : b67_txq_sel(qi);
+}
+
+/* What is kept of the frame of an AQM slot: of no more than are in flight */
+static struct b67_tx_meta *b67_txq_meta(const struct b67_txq *q,
+					unsigned int slot)
+{
+	BUILD_BUG_ON(B67_TXQ_MAX >= B67_TXQ_METAS);
+	return &q->meta[slot & (B67_TXQ_METAS - 1)];
+}
+
 static void b67_txq_free(struct b67_tx *tx)
 {
 	unsigned int i;
 
-	for (i = 0; i < B67_TXQS_ALL; i++)
+	if (!tx->q)
+		return;
+	for (i = 0; i < tx->queues; i++)
 		kvfree(tx->q[i].meta);
+	kvfree(tx->q);
 }
 
 struct b67_tx *b67_tx_alloc(struct b67_wl *wl,
@@ -786,6 +933,12 @@ struct b67_tx *b67_tx_alloc(struct b67_wl *wl,
 	BUILD_BUG_ON(B67_TXQ_MAX - 1 > FIELD_MAX(B67_TXH_COOKIE_COUNT));
 	BUILD_BUG_ON(B67_TX_ROUTE_SHUT > U8_MAX);
 	BUILD_BUG_ON(B67_DL_USERS_MAX > BITS_PER_LONG);
+	BUILD_BUG_ON(B67_TX_QUEUES > B67_BE_QUEUES);
+	BUILD_BUG_ON(B67_TXQS_ALL > B67_BE_QUEUES);
+	BUILD_BUG_ON(B67_XMT_SLOTS * sizeof(struct b67_dmadesc64) >
+		     B67_TX_ALLOC - B67_BE_XMT_RING);
+	BUILD_BUG_ON(B67_BE_AQM_SLOTS * sizeof(struct b67_dmadesc64) >
+		     B67_BE_XMT_RING);
 	tx = kzalloc(sizeof(*tx), GFP_KERNEL);
 	if (!tx)
 		return ERR_PTR(-ENOMEM);
@@ -801,7 +954,21 @@ struct b67_tx *b67_tx_alloc(struct b67_wl *wl,
 		goto err_free;
 	}
 
-	for (i = 0; i < B67_TX_QUEUES; i++) {
+	tx->be = wl->chip->be;
+	tx->rings = tx->be ? B67_BE_QUEUES : B67_TX_QUEUES;
+	tx->queues = tx->be ? B67_BE_QUEUES : B67_TXQS_ALL;
+	tx->group_q = tx->be ? B67_BE_QUEUE_GROUP : B67_TXQ_GROUP;
+	if (tx->be && dev_is_dma_coherent(tx->dma_dev)) {
+		tx->ctl_coherent = B67_DMA64_COHERENT;
+		tx->aqm_coherent = B67_AQM_C0_COHERENT;
+	}
+	tx->q = kvcalloc(tx->queues, sizeof(*tx->q), GFP_KERNEL);
+	if (!tx->q) {
+		err = -ENOMEM;
+		goto err_free;
+	}
+
+	for (i = 0; i < tx->rings; i++) {
 		tx->ring[i] = dma_alloc_coherent(tx->dma_dev, B67_TX_ALLOC,
 						 &tx->ring_dma[i], GFP_KERNEL);
 		if (!tx->ring[i]) {
@@ -815,20 +982,29 @@ struct b67_tx *b67_tx_alloc(struct b67_wl *wl,
 			goto err_free;
 		}
 	}
-	for (i = 0; i < B67_TXQS_ALL; i++) {
+	for (i = 0; i < tx->queues; i++) {
 		struct b67_txq *q = &tx->q[i];
 
-		q->meta = kvcalloc(B67_AQM_SLOTS, sizeof(*q->meta),
+		q->meta = kvcalloc(B67_TXQ_METAS, sizeof(*q->meta),
 				   GFP_KERNEL);
 		if (!q->meta) {
 			err = -ENOMEM;
 			goto err_free;
+		}
+		if (tx->be) {
+			q->aqm = tx->ring[i];
+			q->xmt = tx->ring[i] + B67_BE_XMT_RING;
+			q->aqm_dma = lower_32_bits(tx->ring_dma[i]);
+			q->xmt_dma = q->aqm_dma + B67_BE_XMT_RING;
+			q->aqm_slots = B67_BE_AQM_SLOTS;
+			continue;
 		}
 		n = b67_tx_ring(b67_txq_sel(i));
 		q->xmt = tx->ring[n];
 		q->aqm = tx->ring[n] + B67_TX_AQM_RING;
 		q->xmt_dma = lower_32_bits(tx->ring_dma[n]);
 		q->aqm_dma = q->xmt_dma + B67_TX_AQM_RING;
+		q->aqm_slots = B67_AQM_SLOTS;
 	}
 	for (i = 0; i < B67_STAS; i++)
 		__skb_queue_head_init(&tx->held[i]);
@@ -839,7 +1015,7 @@ struct b67_tx *b67_tx_alloc(struct b67_wl *wl,
 	__skb_queue_head_init(&tx->group_out);
 	__skb_queue_head_init(&tx->waiting);
 	seqcount_spinlock_init(&tx->ul.seq, &tx->lock);
-	if (b67_modparam_ax_ulofdma) {
+	if (b67_modparam_ax_ulofdma && !tx->be) {
 		tx->ul.buf = dma_alloc_coherent(tx->dma_dev,
 						B67_UL_BUFS *
 						sizeof(*tx->ul.buf),
@@ -865,7 +1041,7 @@ void b67_tx_free(struct b67_tx *tx)
 		return;
 	if (tx->on)
 		dev_err(tx->cdev, "TX DMA was not stopped\n");
-	for (i = 0; i < B67_TX_QUEUES; i++)
+	for (i = 0; i < tx->rings; i++)
 		if (tx->ring[i])
 			dma_free_coherent(tx->dma_dev, B67_TX_ALLOC,
 					  tx->ring[i], tx->ring_dma[i]);
@@ -1044,7 +1220,10 @@ static void b67_txhdr_fill(struct b67_txhdr *txhdr, const struct sk_buff *skb,
 	unk_24 = cl->unk_24;
 	if (cl->unk_24_slot)
 		unk_24 = slot;
-	if (cl->eapol)
+	/* Of the BE driver's no header had B67_TXH_MAC_RATES [L] */
+	if (flags & B67_TXH_F_BE)
+		mac_hi &= ~B67_TXH_MAC_RATES;
+	else if (cl->eapol)
 		slots |= B67_TXH_SLOT_EAPOL;
 	if (flags & (B67_TXH_F_RATES | B67_TXH_F_EAPOL)) {
 		/* The TID's number, which the header has */
@@ -1054,14 +1233,21 @@ static void b67_txhdr_fill(struct b67_txhdr *txhdr, const struct sk_buff *skb,
 			tid = ieee80211_get_tid((void *)skb->data);
 		}
 	}
+	if (flags & B67_TXH_F_SEQ) {
+		mac_lo &= ~B67_TXH_MAC_ASEQ;
+		seq = le16_to_cpu(wlhdr->seq_ctrl);
+	}
+	/* No frame of the voice class had the bit on BE [L] */
+	if (flags & B67_TXH_F_BE && tid >= 6)
+		mac_lo &= ~B67_TXH_MAC_AGG;
 	/*
 	 * The slot of QoS data has its TID too, in a session or not, as the
-	 * stock driver's (ofdma-dl.md 16.16.4). EAPOL's has bits of its own.
+	 * stock driver's (ofdma-dl.md 16.16.4). EAPOL's has bits of its own,
+	 * but on BE the TID [D wlc_d11hdrs_rev128].
 	 */
-	if (!cl->eapol)
+	if (!cl->eapol || flags & B67_TXH_F_BE)
 		slots |= FIELD_PREP(B67_TXH_SLOT_TID, tid);
-	if (FIELD_GET(B67_TXH_COOKIE_QUEUE, cookie) ==
-	    B67_TXH_COOKIE_QUEUE_GROUP)
+	if (flags & (B67_TXH_F_GROUP | B67_TXH_F_PS))
 		mac_lo |= B67_TXH_MAC_GROUP;
 	if (flags & B67_TXH_F_ACK)
 		mac_lo |= B67_TXH_MAC_IACK;
@@ -1099,6 +1285,25 @@ static void b67_txhdr_fill(struct b67_txhdr *txhdr, const struct sk_buff *skb,
 	txhdr->slot = cpu_to_le16(modparam_ax_txh_slot >= 0 ?
 				  modparam_ax_txh_slot : slots);
 	txhdr->unk_24 = cpu_to_le16(unk_24);
+}
+
+/*
+ * What the header has more on the 802.11be cores: the queue, and the count of
+ * the changes of the station among the frames of the access class [D
+ * wlc_low_txq_hw_fill]; what the microcode does with it is not known. With the
+ * lock held.
+ */
+static void b67_be_txhdr_fill(struct b67_tx *tx, struct b67_txhdr *txhdr,
+			      unsigned int qi, unsigned int class, u8 slot)
+{
+	struct b67_be_turn *turn = &tx->turns[class & (B67_TXQS - 1)];
+
+	if (turn->slot != slot) {
+		turn->slot = slot;
+		turn->n++;
+	}
+	txhdr->be_turns = cpu_to_le16(turn->n);
+	txhdr->be_queue = qi;
 }
 
 bool b67_tx_enabled(void)
@@ -1192,7 +1397,7 @@ static void b67_tx_desc(struct b67_dmadesc64 *d, __le32 *last, u32 ctl0,
 	}
 }
 
-static void b67_tx_log_post(struct b67_tx *tx, struct b67_txq *q,
+static void b67_tx_log_post(struct b67_tx *tx, unsigned int qi,
 			    const struct sk_buff *skb, u16 id)
 {
 	memcpy(tx->last_hdr, skb->data, sizeof(tx->last_hdr));
@@ -1201,8 +1406,8 @@ static void b67_tx_log_post(struct b67_tx *tx, struct b67_txq *q,
 	tx->posts_logged++;
 	/* Not the frame, which has addresses */
 	dev_info(tx->cdev, "TX frame 0x%04x on queue 0x%02x, %u bytes: %*ph\n",
-		 id, (unsigned int)FIELD_GET(B67_TXH_COOKIE_QUEUE, id),
-		 skb->len, (int)sizeof(tx->last_hdr), tx->last_hdr);
+		 id, b67_txq_no(tx, qi), skb->len, (int)sizeof(tx->last_hdr),
+		 tx->last_hdr);
 }
 
 /* What an AQM descriptor has of the frame's class, which has the TX header */
@@ -1238,6 +1443,27 @@ static void b67_tx_xmt(struct b67_txq *q, u16 *wr,
 	*wr = (*wr + 1) % B67_XMT_SLOTS;
 }
 
+/* The queue whose engines the window has; with the lock held */
+static void b67_tx_select(struct b67_tx *tx, u32 sel)
+{
+	if (tx->qsel == sel)
+		return;
+	b67_write32(tx->wl, B67_MMIO_INDQSEL, sel);
+	tx->qsel = sel;
+}
+
+/*
+ * A descriptor of an XMT ring, as an AQM descriptor names it: the low half of
+ * its address, or on BE of the number of its 16 bytes
+ */
+static u16 b67_txq_xmt_ptr(const struct b67_tx *tx, const struct b67_txq *q,
+			   u16 slot)
+{
+	if (tx->be)
+		return (q->xmt_dma / sizeof(*q->xmt)) + slot;
+	return q->xmt_dma + slot * sizeof(*q->xmt);
+}
+
 /*
  * The pointers of a queue's rings after its last frame, which tell the
  * hardware of all frames before it; with the lock held. The descriptors are in
@@ -1247,14 +1473,19 @@ static void b67_tx_xmt(struct b67_txq *q, u16 *wr,
 static void b67_txq_ring(struct b67_tx *tx, unsigned int qi)
 {
 	struct b67_txq *q = &tx->q[qi];
-	unsigned int queue = b67_txq_sel(qi);
 
-	__clear_bit(qi, &tx->unrung);
-	q->rung = qi >= B67_TXQ_USER;
-	if (tx->qsel != queue) {
-		b67_write32(tx->wl, B67_MMIO_INDQSEL, queue);
-		tx->qsel = queue;
+	__clear_bit(qi, tx->unrung);
+	if (tx->be) {
+		b67_tx_select(tx, B67_BE_INDQSEL(qi));
+		b67_write32(tx->wl, B67_MMIO_XMT + B67_DMA64_TXINDEX,
+			    b67_txq_xmt_ptr(tx, q, q->xmt_wr));
+		b67_write32(tx->wl, B67_MMIO_AQM + B67_DMA64_TXINDEX,
+			    FIELD_PREP(B67_BE_AQM_INDEX_WRAPS, q->aqm_wraps) |
+			    q->aqm_wr);
+		return;
 	}
+	q->rung = qi >= B67_TXQ_USER;
+	b67_tx_select(tx, b67_txq_sel(qi));
 	b67_write32(tx->wl, B67_MMIO_XMT + B67_DMA64_TXINDEX,
 		    q->xmt_dma + q->xmt_wr * sizeof(*q->xmt));
 	b67_write32(tx->wl, B67_MMIO_AQM + B67_DMA64_TXINDEX,
@@ -1267,10 +1498,10 @@ static void __b67_tx_ring(struct b67_tx *tx)
 	unsigned int qi;
 
 	if (!tx->on) {
-		tx->unrung = 0;
+		bitmap_zero(tx->unrung, B67_BE_QUEUES);
 		return;
 	}
-	for_each_set_bit(qi, &tx->unrung, B67_TXQS_ALL)
+	for_each_set_bit(qi, tx->unrung, tx->queues)
 		b67_txq_ring(tx, qi);
 }
 
@@ -1278,7 +1509,7 @@ static void __b67_tx_ring(struct b67_tx *tx)
 void b67_tx_kick(struct b67_tx *tx)
 {
 	/* Set by the pulls, which the caller's pull lock keeps out */
-	if (!READ_ONCE(tx->unrung))
+	if (bitmap_empty(tx->unrung, tx->queues))
 		return;
 	spin_lock_bh(&tx->lock);
 	__b67_tx_ring(tx);
@@ -1297,8 +1528,8 @@ static void b67_tx_post(struct b67_tx *tx, unsigned int qi,
 			unsigned int class, bool more)
 {
 	struct b67_txq *q = &tx->q[qi];
-	struct b67_tx_meta *meta = &q->meta[q->aqm_wr];
-	u32 xmt = q->xmt_dma + q->xmt_wr * sizeof(*q->xmt);
+	struct b67_tx_meta *meta = b67_txq_meta(q, q->aqm_wr);
+	u16 xmt = b67_txq_xmt_ptr(tx, q, q->xmt_wr);
 	const struct sk_buff *frag;
 	u16 wr = q->xmt_wr;
 	unsigned int i = 0;
@@ -1309,35 +1540,37 @@ static void b67_tx_post(struct b67_tx *tx, unsigned int qi,
 	BUILD_BUG_ON(B67_TXQ_MAX >= B67_AQM_SLOTS);
 	/* Nor do the pulls fill it up (b67_txq_room()) */
 	BUILD_BUG_ON(B67_TXQ_PULL_AMPDU >= B67_TXQ_MAX);
-	BUILD_BUG_ON(B67_TXQS_ALL > BITS_PER_LONG);
 	BUILD_BUG_ON(FIELD_MAX(B67_AQM_C0_NXMT) < B67_TX_PIECES);
 
 	b67_tx_xmt(q, &wr, meta, i++, skb_headlen(skb), tx->last_desc[0]);
 	skb_walk_frags(skb, frag)
 		b67_tx_xmt(q, &wr, meta, i++, frag->len, NULL);
-	eot = q->aqm_wr == B67_AQM_SLOTS - 1 ?
+	eot = q->aqm_wr == q->aqm_slots - 1 ?
 	      B67_DMA64_DCTL0_DTABLEEND : 0;
 	b67_tx_desc(&q->aqm[q->aqm_wr], tx->last_desc[1],
 		    B67_DMA64_DCTL0_FRAMESTART |
 		    B67_DMA64_DCTL0_FRAMEEND | B67_DMA64_DCTL0_IRQ | eot |
 		    FIELD_PREP(B67_AQM_C0_CLASS, class) |
 		    FIELD_PREP(B67_AQM_C0_NXMT, meta->pieces) |
-		    lower_16_bits(xmt),
+		    tx->aqm_coherent | xmt,
 		    B67_AQM_C1_UNK19 | b67_tx_aqm_mark(skb) |
 		    (q->epoch ? B67_AQM_C1_EPOCH : 0) |
 		    (skb->len - sizeof(struct b67_txhdr)),
 		    lower_32_bits(meta->dma[0]) +
 		    sizeof_field(struct b67_txhdr, toe));
-	b67_tx_log_post(tx, q, skb, id);
+	b67_tx_log_post(tx, qi, skb, id);
 
 	meta->len = skb->len;
 	meta->id = id;
 
 	q->xmt_wr = wr;
-	q->aqm_wr = (q->aqm_wr + 1) % B67_AQM_SLOTS;
+	q->aqm_wr = (q->aqm_wr + 1) & (q->aqm_slots - 1);
+	if (!q->aqm_wr)
+		q->aqm_wraps = (q->aqm_wraps + 1) &
+			       FIELD_MAX(B67_BE_AQM_INDEX_WRAPS);
 	q->posted++;
 	if (more)
-		__set_bit(qi, &tx->unrung);
+		__set_bit(qi, tx->unrung);
 	else
 		b67_txq_ring(tx, qi);
 }
@@ -1512,7 +1745,7 @@ static void b67_tx_ul_clear(struct b67_tx *tx, u8 slot)
 
 static unsigned int b67_txq_len(const struct b67_txq *q)
 {
-	return (q->aqm_wr - q->aqm_rd) & (B67_AQM_SLOTS - 1);
+	return (q->aqm_wr - q->aqm_rd) & (q->aqm_slots - 1);
 }
 
 /*
@@ -1586,13 +1819,14 @@ struct sk_buff *b67_tx_waited(struct b67_tx *tx)
 
 /*
  * Whether the next frame of a queue whose count is the shared one would have the
- * frame ID of one in flight there: the count has gone around since its oldest
+ * frame ID of one in flight there: the count has gone around since its oldest.
+ * On BE each queue has its own, which B67_TXQ_MAX does not go around.
  */
 static bool b67_txq_ids_spent(const struct b67_tx *tx,
 			      const struct b67_txq *q)
 {
-	return q != &tx->q[B67_TXQ_GROUP] && b67_txq_len(q) &&
-	       tx->id_posts - q->meta[q->aqm_rd].post >
+	return !tx->be && q != &tx->q[tx->group_q] && b67_txq_len(q) &&
+	       tx->id_posts - b67_txq_meta(q, q->aqm_rd)->post >
 	       FIELD_MAX(B67_TXH_COOKIE_COUNT);
 }
 
@@ -1616,15 +1850,44 @@ static bool b67_txq_room(const struct b67_tx *tx,
 }
 
 /*
+ * The same of the 802.11be cores, for the frames of an access category to a
+ * station, on the queues of its two TIDs, or with @sta NULL to none: a queue
+ * that the station has not got yet is empty
+ */
+static bool b67_be_room(const struct b67_tx *tx, unsigned int ac,
+			const struct b67_sta *sta)
+{
+	static const u8 tids[IEEE80211_NUM_ACS][2] = {
+		[IEEE80211_AC_VO] = { 6, 7 }, [IEEE80211_AC_VI] = { 4, 5 },
+		[IEEE80211_AC_BE] = { 0, 3 }, [IEEE80211_AC_BK] = { 1, 2 },
+	};
+	unsigned int i, qi;
+
+	if (tx->paused)
+		return false;
+	if (!sta)
+		return b67_txq_room(tx, &tx->q[B67_BE_QUEUE_SELF]) &&
+		       b67_txq_room(tx, &tx->q[tx->group_q]);
+	for (i = 0; i < ARRAY_SIZE(tids[ac]); i++) {
+		qi = tx->queue_of[sta->slot][tids[ac][i]];
+		if (qi && !b67_txq_room(tx, &tx->q[qi]))
+			return false;
+	}
+	return true;
+}
+
+/*
  * Whether the access category's queue takes a frame of mac80211's TX queues; of
- * BE, or a queue of a user in use: __b67_tx_sta_room() says which. With the
- * lock held.
+ * BE, or a queue of a user in use: __b67_tx_sta_room() says which, as it does
+ * of the stations' queues of the 802.11be cores. With the lock held.
  */
 static bool __b67_tx_room(struct b67_tx *tx, unsigned int ac)
 {
 	unsigned int i;
 	bool room;
 
+	if (tx->be)
+		return !tx->paused;
 	room = b67_txq_room(tx, &tx->q[b67_ac_txq(ac)]);
 	for (i = 0; ac == IEEE80211_AC_BE && i < B67_DL_USERS_MAX; i++)
 		if (tx->users & BIT(i))
@@ -1653,6 +1916,8 @@ static bool __b67_tx_sta_room(struct b67_tx *tx, unsigned int ac,
 {
 	unsigned int qi = b67_ac_txq(ac);
 
+	if (tx->be)
+		return b67_be_room(tx, ac, sta);
 	if (ac != IEEE80211_AC_BE)
 		return true;
 	if (sta && (test_bit(sta->slot, tx->switching) ||
@@ -1671,10 +1936,10 @@ static unsigned int b67_tx_posted(struct b67_tx *tx, int queues)
 	unsigned int i, n = 0;
 
 	spin_lock_bh(&tx->lock);
-	for (i = 0; i < B67_TXQS_ALL; i++) {
-		if (queues == B67_TX_WAIT_UNICAST && i == B67_TXQ_GROUP)
+	for (i = 0; i < tx->queues; i++) {
+		if (queues == B67_TX_WAIT_UNICAST && i == tx->group_q)
 			continue;
-		if (queues == B67_TX_WAIT_GROUP && i != B67_TXQ_GROUP)
+		if (queues == B67_TX_WAIT_GROUP && i != tx->group_q)
 			continue;
 		n += b67_txq_len(&tx->q[i]);
 	}
@@ -1778,10 +2043,10 @@ unsigned int b67_tx_tid_pending(struct b67_tx *tx, u8 slot, u8 tid)
 	unsigned int i, j, n = 0;
 
 	spin_lock_bh(&tx->lock);
-	for (i = 0; i < B67_TXQS_ALL; i++) {
+	for (i = 0; i < tx->queues; i++) {
 		q = &tx->q[i];
 		for (j = 0; j < b67_txq_len(q); j++) {
-			meta = &q->meta[(q->aqm_rd + j) % B67_AQM_SLOTS];
+			meta = b67_txq_meta(q, q->aqm_rd + j);
 			if (!meta->ampdu || meta->slot != slot)
 				continue;
 			hdr = (void *)(meta->skb->data +
@@ -1957,6 +2222,7 @@ bool b67_tx_admit(struct b67_tx *tx, unsigned int ac, struct b67_sta *sta,
 void b67_tx_join(struct b67_tx *tx, struct b67_sta *sta)
 {
 	spin_lock_bh(&tx->lock);
+	__set_bit(sta->slot, tx->joined);
 	sta->gen = tx->gen[sta->slot];
 	if (tx->ul.buf)
 		b67_tx_ul_clear(tx, sta->slot);
@@ -1988,6 +2254,7 @@ static void b67_tx_users(struct b67_tx *tx)
 void b67_tx_leave(struct b67_tx *tx, u8 slot)
 {
 	spin_lock_bh(&tx->lock);
+	__clear_bit(slot, tx->joined);
 	tx->gen[slot]++;
 	tx->route[slot] = B67_TXQ_BE;
 	tx->gate[slot] = 0;
@@ -2412,6 +2679,69 @@ static void b67_tx_amsdu_count(struct b67_tx *tx, struct b67_sta *sta,
 }
 
 /*
+ * An entry of the queues' map of the 802.11be cores: the station and the TID
+ * whose frames a queue has, for the CM7's scheduler. With the lock held.
+ */
+static void b67_be_queue_map(struct b67_tx *tx, unsigned int qi, u16 entry)
+{
+	b67_write32(tx->wl, B67_MMIO_BE_QMAP_INDEX, qi);
+	b67_write32(tx->wl, B67_MMIO_BE_QMAP, entry);
+}
+
+/*
+ * The queue of a station's frames of a TID on the 802.11be cores, which gets a
+ * free one at the first of them; without one, that of another of its TIDs; or
+ * 0 with neither. With the lock held.
+ */
+static unsigned int b67_be_queue(struct b67_tx *tx, u8 slot, u8 tid)
+{
+	u8 *of = tx->queue_of[slot];
+	unsigned int qi, i;
+
+	if (of[tid])
+		return of[tid];
+	qi = find_next_zero_bit(tx->queues_had, B67_BE_QUEUES,
+				B67_BE_QUEUE_STA);
+	if (qi < B67_BE_QUEUES) {
+		__set_bit(qi, tx->queues_had);
+		of[tid] = qi;
+		b67_be_queue_map(tx, qi, B67_BE_QMAP_VALID |
+				 FIELD_PREP(B67_BE_QMAP_TID, tid) |
+				 FIELD_PREP(B67_BE_QMAP_SLOT, slot));
+		return qi;
+	}
+	for (i = 0; i < IEEE80211_NUM_UPS; i++)
+		if (of[i]) {
+			tx->queues_shared++;
+			return of[i];
+		}
+	tx->queues_none++;
+	return 0;
+}
+
+/*
+ * After a write of a station's link record: the entries of its queues are
+ * written again, as the stock driver does after each [T wl0
+ * #1142013-1182150, D wlc_puqmgr_update_puqlmidx]
+ */
+void b67_tx_link_written(struct b67_tx *tx, u8 slot)
+{
+	unsigned int tid, qi;
+
+	if (!tx->be || slot >= B67_STAS)
+		return;
+	spin_lock_bh(&tx->lock);
+	for (tid = 0; tid < IEEE80211_NUM_UPS; tid++) {
+		qi = tx->queue_of[slot][tid];
+		if (qi)
+			b67_be_queue_map(tx, qi, B67_BE_QMAP_VALID |
+					 FIELD_PREP(B67_BE_QMAP_TID, tid) |
+					 FIELD_PREP(B67_BE_QMAP_SLOT, slot));
+	}
+	spin_unlock_bh(&tx->lock);
+}
+
+/*
  * Takes the skb, which starts with the 802.11 header, when it returns 0. The
  * chanspec is that of the current channel, or with B67_TX_F_VISIT that of a
  * scan's visit (b67_tx_visit()). Data to a station that has a rate record
@@ -2434,7 +2764,7 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	bool rates, group, mcast, epoch, ampdu = false, alone = false;
 	bool numbered = false;
 	bool waits, full;
-	unsigned int qi, ac, msdus = 0, depth, mic = 0;
+	unsigned int qi, ac, class, msdus = 0, depth, mic = 0;
 	u16 first = 0;
 	const struct b67_dl_user *user = NULL;
 	bool amsdu, routable;
@@ -2523,6 +2853,7 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	if (WARN_ON_ONCE(ac >= B67_TXQS))
 		ac = IEEE80211_AC_BE;
 	qi = b67_ac_txq(ac);
+	class = b67_tx_class(ac);
 	counter = &tx->id_counter;
 	group = !raw && IEEE80211_SKB_CB(skb)->flags &
 			IEEE80211_TX_CTL_SEND_AFTER_DTIM;
@@ -2538,7 +2869,7 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	 * of the ADDBA exchange and a BAR (inferred). Kept on theirs, as none
 	 * was seen to a user: its data of the other classes, and EAPOL frames.
 	 */
-	routable = !raw && sta && !group &&
+	routable = !tx->be && !raw && sta && !group &&
 		   !(IEEE80211_SKB_CB(skb)->control.flags &
 		     IEEE80211_TX_CTRL_PORT_CTRL_PROTO) &&
 		   (ac == IEEE80211_AC_BE ||
@@ -2597,7 +2928,7 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 		goto unlock;
 	}
 	if (group) {
-		qi = B67_TXQ_GROUP;
+		qi = tx->group_q;
 		counter = &tx->group_counter;
 		/* As b43, whose microcode clears it on the last one */
 		hdr->frame_control |= cpu_to_le16(IEEE80211_FCTL_MOREDATA);
@@ -2624,7 +2955,20 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 		routable = false;
 	if (qi == B67_TX_ROUTE_SHUT)
 		goto unlock;
+	/*
+	 * As mac80211 has the TID of a frame: of QoS data its own, of an ADDBA
+	 * request and a BAR that of their session, else 7
+	 */
+	if (tx->be && !group) {
+		qi = B67_BE_QUEUE_SELF;
+		if (sta)
+			qi = b67_be_queue(tx, slot, skb->priority & 7);
+		if (sta && !qi)
+			goto unlock;
+	}
 	q = &tx->q[qi];
+	if (tx->be)
+		counter = &q->ids;
 	full = b67_txq_len(q) >= B67_TXQ_MAX || b67_txq_ids_spent(tx, q);
 	/*
 	 * Those of b67_op_tx() for a queue of an access category wait after
@@ -2632,7 +2976,8 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	 * mac80211's TX queues stop short of it (b67_txq_room()). Those of
 	 * 0x24 and of a user are refused: others would wait for them.
 	 */
-	if (waits && !(flags & B67_TX_F_TURN) && qi < B67_TXQS &&
+	if (waits && !(flags & B67_TX_F_TURN) &&
+	    (tx->be ? qi != tx->group_q : qi < B67_TXQS) &&
 	    (full || (tx->waits && !(flags & B67_TX_F_WAITED)))) {
 		if (full && !(flags & B67_TX_F_WAITED))
 			q->full++;
@@ -2645,7 +2990,8 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	 * (ofdma-dl.md 16.14 Q3); the TX headers of its others are not known,
 	 * and so are those of 0x20-0x23
 	 */
-	if (qi >= B67_TXQ_USER && b67_is_qos_data(hdr->frame_control))
+	if (!tx->be && qi >= B67_TXQ_USER &&
+	    b67_is_qos_data(hdr->frame_control))
 		user = q->dl;
 
 	/*
@@ -2666,12 +3012,29 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 
 	if (sta && !(flags & B67_TX_F_AGAIN))
 		b67_tx_next(sta, skb);
-	id = FIELD_PREP(B67_TXH_COOKIE_QUEUE, b67_txq_sel(qi)) |
-	     FIELD_PREP(B67_TXH_COOKIE_COUNT, *counter);
+	id = FIELD_PREP(B67_TXH_COOKIE_COUNT, *counter);
+	if (group)
+		hflags |= B67_TXH_F_GROUP;
+	if (tx->be) {
+		hflags |= B67_TXH_F_BE;
+		if (ps)
+			hflags |= B67_TXH_F_PS;
+		/* As stock's group data has it, not ASEQ's [L] */
+		if (mcast) {
+			u16 sn = tx->group_sn[bss];
+
+			hflags |= B67_TXH_F_SEQ;
+			hdr->seq_ctrl = cpu_to_le16(IEEE80211_SN_TO_SEQ(sn));
+		}
+	} else {
+		id |= FIELD_PREP(B67_TXH_COOKIE_QUEUE, b67_txq_sel(qi));
+	}
 	h = (struct b67_txhdr *)(skb->data - sizeof(*h));
 	b67_txhdr_fill(h, skb, chanspec, id, slot, hflags, mic, user);
+	if (tx->be)
+		b67_be_txhdr_fill(tx, h, qi, class, slot);
 	skb_push(skb, sizeof(*h));
-	meta = &q->meta[q->aqm_wr];
+	meta = b67_txq_meta(q, q->aqm_wr);
 	err = b67_tx_map(tx, meta, skb);
 	if (err) {
 		skb_pull(skb, sizeof(*h));
@@ -2701,6 +3064,8 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	if (routable)
 		tx->routed[slot]++;
 	*counter = (*counter + 1) & FIELD_MAX(B67_TXH_COOKIE_COUNT);
+	if (hflags & B67_TXH_F_SEQ)
+		tx->group_sn[bss] = ieee80211_sn_inc(tx->group_sn[bss]);
 	if (!group)
 		tx->id_posts++;
 	if (group) {
@@ -2710,7 +3075,7 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	depth = b67_txq_len(q);
 	q->depth += depth;
 	q->depth_max = max(q->depth_max, depth);
-	b67_tx_post(tx, qi, skb, id, b67_tx_class(ac), flags & B67_TX_F_MORE);
+	b67_tx_post(tx, qi, skb, id, class, flags & B67_TX_F_MORE);
 	if (ampdu)
 		tx->ampdu_len[slot] += b67_tx_meta_len(meta);
 	/* One of a refill (__b67_tx_gate()), not one that goes again */
@@ -2797,11 +3162,6 @@ static struct b67_rc *b67_tx_meta_rc(struct b67_tx *tx,
 	return sta && meta->rates ? &sta->rc : NULL;
 }
 
-static u8 b67_txs_count(const struct b67_txstatus *stat)
-{
-	return FIELD_GET(B67_TXS_W7_COUNT, stat->raw[7]);
-}
-
 /* Whether a status is that of a user of an HE MU PPDU, as b67_tx_handle() says */
 static bool b67_txs_mu(const struct b67_txstatus *stat)
 {
@@ -2845,7 +3205,8 @@ static void b67_tx_report_mu(const struct b67_tx *tx, struct rate_info *ri,
  * (b67_tx_cb), and the tries: they are of MPDUs, and the first one of an
  * A-MPDU has the report. The station counts the tries after the first, as
  * mac80211 did of ieee80211_tx_rate, which it takes from the status's first
- * MPDU and from a frame of no session, and which is not reported.
+ * MPDU and from a frame of no session, and which is not reported. The statuses
+ * of the 802.11be cores tell the tries themselves.
  */
 static void b67_tx_report_rates(struct b67_tx *tx,
 				struct ieee80211_tx_info *info,
@@ -2881,7 +3242,7 @@ static void b67_tx_report_rates(struct b67_tx *tx,
 	}
 	/* The image is looked up for a status's first MPDU of the station */
 	if (rc && (tx->report.status != tx->status || tx->report.rc != rc)) {
-		b67_rc_report(rc, b67_txs_count(stat), n - 1, &tx->report.r);
+		b67_rc_report(rc, stat->count, n - 1, &tx->report.r);
 		tx->report.status = tx->status;
 		tx->report.rc = rc;
 	}
@@ -2897,6 +3258,8 @@ static void b67_tx_report_rates(struct b67_tx *tx,
 	cb->bw = ri.bw;
 	cb->he_gi = ri.he_gi;
 out:
+	if (stat->ppdus)
+		tries = stat->ppdus;
 	if (sta && tries > 1 && (!meta->ampdu || !stat->mpdu_index))
 		WRITE_ONCE(sta->tx_retries, sta->tx_retries + tries - 1);
 }
@@ -2934,6 +3297,19 @@ static bool b67_tx_to_group(const struct b67_tx_meta *meta,
 }
 
 /*
+ * Whether the status of the 802.11be cores says that the frame @i of those that
+ * it completes was received: with one frame the ACK's bit counts too, as for
+ * the stock driver [D wlc_bmac_mactxs_parse, wlc_ampdu_dotxstatus_ncons]
+ */
+static bool b67_be_txs_received(const struct b67_txstatus *stat,
+				unsigned int i)
+{
+	return (stat->acked || stat->mpdus > 1) &&
+	       i < B67_BE_TXS_RECEIVED_BITS &&
+	       le32_to_cpu(stat->received[i / 32]) & BIT(i % 32);
+}
+
+/*
  * The MPDUs of a session that a block ack has, also those that come after the
  * status: it is of the first ones, up to one that is missing, and theirs may be
  * one without a block ack, after others failed. Bit 15 is clear if the last try
@@ -2944,7 +3320,7 @@ static bool b67_tx_to_group(const struct b67_tx_meta *meta,
 static void b67_txq_block_ack(struct b67_txq *q,
 			      const struct b67_txstatus *stat)
 {
-	struct b67_tx_meta *first = &q->meta[q->aqm_rd], *meta;
+	struct b67_tx_meta *first = b67_txq_meta(q, q->aqm_rd), *meta;
 	struct ieee80211_hdr *hdr;
 	unsigned int i, n;
 	u8 tid;
@@ -2958,7 +3334,7 @@ static void b67_txq_block_ack(struct b67_txq *q,
 	hdr = (void *)(first->skb->data + sizeof(struct b67_txhdr));
 	tid = ieee80211_get_tid(hdr);
 	for (i = 0; i < n; i++) {
-		meta = &q->meta[(q->aqm_rd + i) % B67_AQM_SLOTS];
+		meta = b67_txq_meta(q, q->aqm_rd + i);
 		if (!meta->ampdu || meta->slot != first->slot)
 			continue;
 		hdr = (void *)(meta->skb->data + sizeof(struct b67_txhdr));
@@ -2968,15 +3344,26 @@ static void b67_txq_block_ack(struct b67_txq *q,
 	}
 }
 
+/* The same of the 802.11be cores, whose bitmap is that of the frames */
+static void b67_be_block_ack(struct b67_txq *q,
+			     const struct b67_txstatus *stat, unsigned int n)
+{
+	unsigned int i;
+
+	for (i = 0; i < n; i++)
+		b67_txq_meta(q, q->aqm_rd + i)->received =
+			b67_be_txs_received(stat, i);
+}
+
 /*
  * The status of frames in a session has a bitmap, also that of one that went
  * out alone. The byte of package 2 that has the response does not tell an ACK
- * from a block ack.
+ * from a block ack. On BE every status has one.
  */
 static bool b67_tx_acked(const struct b67_tx_meta *meta,
 			 const struct b67_txstatus *stat)
 {
-	if (meta->ampdu)
+	if (meta->ampdu || (stat && stat->received))
 		return meta->received;
 	return stat && !stat->supp_reason && stat->acked;
 }
@@ -3045,8 +3432,7 @@ static bool b67_tx_flushed(struct b67_tx *tx,
 	unsigned int n;
 
 	if (!stat || stat->supp_reason != B67_TXST_SUPP_FAILED ||
-	    stat->acked || stat->mpdus != 1 || stat->raw[2] || stat->raw[3] ||
-	    stat->raw[4] & (B67_TXS_W4_RTS | B67_TXS_W4_CTS))
+	    stat->acked || stat->mpdus != 1 || stat->tried)
 		return false;
 	if (meta->raw || meta->ampdu || meta->slot >= B67_STAS ||
 	    is_multicast_ether_addr(hdr->addr1) || meta->ps ||
@@ -3111,7 +3497,7 @@ static void b67_txq_complete(struct b67_tx *tx, struct b67_txq *q,
 			     struct sk_buff_head *done,
 			     struct sk_buff_head *group)
 {
-	struct b67_tx_meta *meta = &q->meta[q->aqm_rd];
+	struct b67_tx_meta *meta = b67_txq_meta(q, q->aqm_rd);
 	bool acked, session, retry, flushed, pmq, to_group, no_ack;
 	struct ieee80211_tx_info *info;
 	struct sk_buff *skb = meta->skb;
@@ -3125,7 +3511,7 @@ static void b67_txq_complete(struct b67_tx *tx, struct b67_txq *q,
 	pmq = !acked && stat && stat->supp_reason == B67_TXST_SUPP_PMQ &&
 	      meta->slot < B67_STAS;
 	meta->skb = NULL;
-	q->aqm_rd = (q->aqm_rd + 1) % B67_AQM_SLOTS;
+	q->aqm_rd = (q->aqm_rd + 1) & (q->aqm_slots - 1);
 	q->done++;
 	if (!WARN_ON_ONCE(!tx->slot_pending[meta->slot]))
 		tx->slot_pending[meta->slot]--;
@@ -3139,7 +3525,7 @@ static void b67_txq_complete(struct b67_tx *tx, struct b67_txq *q,
 		if (IEEE80211_SKB_CB(skb)->flags & IEEE80211_TX_STATUS_EOSP)
 			tx->ps_eosp++;
 	}
-	if (q == &tx->q[B67_TXQ_GROUP] &&
+	if (q == &tx->q[tx->group_q] &&
 	    !WARN_ON_ONCE(!tx->group_pending[meta->bss]) &&
 	    !--tx->group_pending[meta->bss])
 		skb_queue_splice_tail_init(&tx->group_after[meta->bss],
@@ -3189,13 +3575,11 @@ static void b67_txq_complete(struct b67_tx *tx, struct b67_txq *q,
 /* Slots between the oldest frame and that of the ID, or -1 */
 static int b67_txq_find(const struct b67_txq *q, u16 id)
 {
-	unsigned int n = b67_txq_len(q), i, slot;
+	unsigned int n = b67_txq_len(q), i;
 
-	for (i = 0; i < n; i++) {
-		slot = (q->aqm_rd + i) % B67_AQM_SLOTS;
-		if (q->meta[slot].id == id)
+	for (i = 0; i < n; i++)
+		if (b67_txq_meta(q, q->aqm_rd + i)->id == id)
 			return i;
-	}
 	return -1;
 }
 
@@ -3204,10 +3588,9 @@ static void b67_tx_status_rates(struct b67_tx *tx,
 				const struct b67_txq *q,
 				const struct b67_txstatus *stat)
 {
-	struct b67_rc *rc = b67_tx_meta_rc(tx, &q->meta[q->aqm_rd]);
-	struct b67_sta *sta = b67_tx_meta_sta(tx, &q->meta[q->aqm_rd]);
+	struct b67_rc *rc = b67_tx_meta_rc(tx, b67_txq_meta(q, q->aqm_rd));
+	struct b67_sta *sta = b67_tx_meta_sta(tx, b67_txq_meta(q, q->aqm_rd));
 	struct b67_wl *wl = tx->hw->priv;
-	bool no_cts;
 
 	if (!rc || stat->supp_reason)
 		return;
@@ -3217,13 +3600,11 @@ static void b67_tx_status_rates(struct b67_tx *tx,
 	 * other blocks no tries, so none of their acks count.
 	 */
 	if (b67_txs_mu(stat) &&
-	    !b67_rc_mu_gi(rc, b67_txs_count(stat),
+	    !b67_rc_mu_gi(rc, stat->count,
 			  FIELD_GET(B67_TXS_W3_MU_GI, stat->raw[3])))
 		return;
-	no_cts = FIELD_GET(B67_TXS_W4_RTS, stat->raw[4]) &&
-		 !FIELD_GET(B67_TXS_W4_CTS, stat->raw[4]);
-	if (b67_rc_status(rc, b67_txs_count(stat), stat->rate_tries,
-			  stat->rate_acked, stat->mpdus, no_cts))
+	if (b67_rc_status(rc, stat->count, stat->rate_tries,
+			  stat->rate_acked, stat->mpdus, stat->no_cts))
 		b67_ap_rates_dirty(&wl->ap);
 	/* Its rates past their start after a move, maybe */
 	if (READ_ONCE(sta->readmit) && stat->mpdus_acked)
@@ -3237,7 +3618,7 @@ static void b67_tx_status_rates(struct b67_tx *tx,
 static u32 b67_txs_us(const struct b67_txq *q,
 		      const struct b67_txstatus *stat)
 {
-	u32 us = FIELD_GET(B67_TXS_W1_TIME, stat->raw[1]) * 2;
+	u32 us = stat->us;
 
 	if (b67_txs_mu(stat) && q->layout)
 		us /= q->layout->users;
@@ -3253,7 +3634,7 @@ static void b67_tx_airtime(struct b67_tx *tx,
 			   const struct b67_txq *q,
 			   const struct b67_txstatus *stat)
 {
-	const struct b67_tx_meta *meta = &q->meta[q->aqm_rd];
+	const struct b67_tx_meta *meta = b67_txq_meta(q, q->aqm_rd);
 	struct b67_sta *sta = b67_tx_meta_sta(tx, meta);
 	u32 us = b67_txs_us(q, stat);
 
@@ -3288,13 +3669,26 @@ static void b67_tx_air_count(struct b67_tx *tx,
 			     const struct b67_txq *q,
 			     const struct b67_txstatus *stat)
 {
-	struct b67_sta *sta = b67_tx_meta_sta(tx, &q->meta[q->aqm_rd]);
+	struct b67_sta *sta = b67_tx_meta_sta(tx, b67_txq_meta(q, q->aqm_rd));
 	unsigned int mpdus = max_t(unsigned int, stat->mpdus, 1);
 	u32 us = b67_txs_us(q, stat);
 
 	b67_air_add(&tx->air, mpdus, us, stat);
 	if (sta)
 		b67_air_add(&sta->air, mpdus, us, stat);
+}
+
+/* The words of a status that are kept, for the log */
+#define B67_TXS_STR			(B67_TXS_RAW * 9 + 2)
+static const char *b67_txs_str(const struct b67_tx *tx, const u32 *w,
+			       char *buf)
+{
+	unsigned int n = tx->be ? B67_TXS_RAW : 8, i, len = 0;
+
+	for (i = 0; i < n; i++)
+		len += scnprintf(&buf[len], B67_TXS_STR - len, "%s%08x",
+				 !i ? "" : i == 4 ? ", " : " ", w[i]);
+	return buf;
 }
 
 /*
@@ -3307,16 +3701,15 @@ static void b67_tx_suppressed(struct b67_tx *tx, struct b67_txq *q,
 {
 	unsigned int why = stat->supp_reason & 15;
 	unsigned int qi = q - tx->q;
+	char str[B67_TXS_STR];
 
 	q->suppressed += stat->mpdus;
 	tx->supp_by[why] += stat->mpdus;
 	if (tx->supp_logged & BIT(why))
 		return;
 	tx->supp_logged |= BIT(why);
-	dev_info(tx->cdev, "TX status: the first of suppress reason %u since the up, on queue 0x%02x: %08x %08x %08x %08x, %08x %08x %08x %08x\n",
-		 why, b67_txq_sel(qi), stat->raw[0], stat->raw[1],
-		 stat->raw[2], stat->raw[3], stat->raw[4], stat->raw[5],
-		 stat->raw[6], stat->raw[7]);
+	dev_info(tx->cdev, "TX status: the first of suppress reason %u since the up, on queue 0x%02x: %s\n",
+		 why, b67_txq_no(tx, qi), b67_txs_str(tx, stat->raw, str));
 }
 
 /*
@@ -3346,7 +3739,7 @@ static void b67_tx_suppressed(struct b67_tx *tx, struct b67_txq *q,
 static bool b67_tx_mu_run(struct b67_tx *tx, const struct b67_txq *q,
 			  const struct b67_txstatus *stat)
 {
-	struct b67_sta *sta = b67_tx_meta_sta(tx, &q->meta[q->aqm_rd]);
+	struct b67_sta *sta = b67_tx_meta_sta(tx, b67_txq_meta(q, q->aqm_rd));
 	struct b67_wl *wl = tx->hw->priv;
 
 	if (!sta || stat->supp_reason)
@@ -3493,52 +3886,18 @@ static void b67_tx_ul_trig_status(struct b67_tx *tx,
 	write_seqcount_end(&ul->seq);
 }
 
-static void b67_tx_handle(struct b67_tx *tx,
-			  struct b67_txstatus *stat,
-			  struct sk_buff_head *done,
-			  struct sk_buff_head *group)
+/* A status of frames of a queue, of which the first is that of the frame ID */
+static void b67_txq_status(struct b67_tx *tx, struct b67_txq *q,
+			   struct b67_txstatus *stat,
+			   struct sk_buff_head *done,
+			   struct sk_buff_head *group)
 {
-	unsigned int queue = FIELD_GET(B67_TXH_COOKIE_QUEUE, stat->cookie);
-	unsigned int qi = b67_txq_of(queue);
 	const struct b67_tx_meta *meta;
-	struct b67_txq *q;
 	unsigned int i, n;
 	bool refill;
 	int skip;
 	u8 slot;
 
-	/* Only with ax_ulofdma: 0x25 is no queue of frames without */
-	if (tx->ul.buf && queue == B67_UL_QUEUE) {
-		b67_tx_ul_back(tx, stat);
-		return;
-	}
-	if (tx->ul.buf && (stat->cookie & B67_UL_TRIG_COOKIE) ==
-	    B67_UL_TRIG_COOKIE) {
-		b67_tx_ul_trig_status(tx, stat);
-		return;
-	}
-	if (qi >= B67_TXQS_ALL) {
-		tx->status_no_frame++;
-		return;
-	}
-	q = &tx->q[qi];
-	/*
-	 * Of a user of an HE MU PPDU (ofdma-dl.md 6.2, 7): read as one with
-	 * rate blocks, it has the sent and acked MPDUs, the RU and the rate as
-	 * tries. A head MPDU that is not acked the hardware sends again in up
-	 * to 7 of them, then alone at the entry of w3[29:28] on. Only with DL
-	 * OFDMA on: no SU status of the stock driver's has the bit (6.3,
-	 * 16.17.6), and without it there are none of HE MU PPDUs.
-	 */
-	stat->mu = (stat->raw[4] & B67_TXS_W4_MU) &&
-		   b67_ofdma_on(tx->hw->priv);
-	if (b67_txs_mu(stat)) {
-		memset(stat->rate_tries, 0, sizeof(stat->rate_tries));
-		stat->rate_tries[0] = FIELD_GET(B67_TXS_W2_MU_SENT,
-						stat->raw[2]);
-		stat->mpdus_acked = FIELD_GET(B67_TXS_W2_MU_ACKED,
-					      stat->raw[2]);
-	}
 	skip = b67_txq_find(q, stat->cookie);
 	if (skip < 0) {
 		tx->status_no_frame++;
@@ -3563,13 +3922,15 @@ static void b67_tx_handle(struct b67_tx *tx,
 	b67_tx_airtime(tx, q, stat);
 	b67_tx_air_count(tx, q, stat);
 	n = min_t(unsigned int, stat->mpdus, b67_txq_len(q));
-	if (n)
+	if (n && stat->received)
+		b67_be_block_ack(q, stat, n);
+	else if (n)
 		b67_txq_block_ack(q, stat);
 	/*
 	 * Of a station's sessions, after its frames are gone; not of one that
 	 * was suppressed, whose frames are posted again first
 	 */
-	meta = &q->meta[q->aqm_rd];
+	meta = b67_txq_meta(q, q->aqm_rd);
 	refill = n && meta->ampdu && !stat->supp_reason &&
 		 !b67_tx_gone(tx, meta);
 	slot = meta->slot;
@@ -3579,6 +3940,48 @@ static void b67_tx_handle(struct b67_tx *tx,
 	}
 	if (refill)
 		b67_tx_refill(tx, slot, n);
+}
+
+static void b67_tx_handle(struct b67_tx *tx,
+			  struct b67_txstatus *stat,
+			  struct sk_buff_head *done,
+			  struct sk_buff_head *group)
+{
+	unsigned int queue = FIELD_GET(B67_TXH_COOKIE_QUEUE, stat->cookie);
+	unsigned int qi = b67_txq_of(queue);
+
+	/* Only with ax_ulofdma: 0x25 is no queue of frames without */
+	if (tx->ul.buf && queue == B67_UL_QUEUE) {
+		b67_tx_ul_back(tx, stat);
+		return;
+	}
+	if (tx->ul.buf && (stat->cookie & B67_UL_TRIG_COOKIE) ==
+	    B67_UL_TRIG_COOKIE) {
+		b67_tx_ul_trig_status(tx, stat);
+		return;
+	}
+	if (qi >= B67_TXQS_ALL) {
+		tx->status_no_frame++;
+		return;
+	}
+	/*
+	 * Of a user of an HE MU PPDU (ofdma-dl.md 6.2, 7): read as one with
+	 * rate blocks, it has the sent and acked MPDUs, the RU and the rate as
+	 * tries. A head MPDU that is not acked the hardware sends again in up
+	 * to 7 of them, then alone at the entry of w3[29:28] on. Only with DL
+	 * OFDMA on: no SU status of the stock driver's has the bit (6.3,
+	 * 16.17.6), and without it there are none of HE MU PPDUs.
+	 */
+	stat->mu = (stat->raw[4] & B67_TXS_W4_MU) &&
+		   b67_ofdma_on(tx->hw->priv);
+	if (b67_txs_mu(stat)) {
+		memset(stat->rate_tries, 0, sizeof(stat->rate_tries));
+		stat->rate_tries[0] = FIELD_GET(B67_TXS_W2_MU_SENT,
+						stat->raw[2]);
+		stat->mpdus_acked = FIELD_GET(B67_TXS_W2_MU_ACKED,
+					      stat->raw[2]);
+	}
+	b67_txq_status(tx, &tx->q[qi], stat, done, group);
 }
 
 /*
@@ -3633,6 +4036,13 @@ static bool b67_txs_read(struct b67_wl *wl, struct b67_txstatus *stat)
 		stat->mpdus_acked += stat->rate_acked[i];
 	}
 	stat->mpdus = FIELD_GET(B67_TXS_W0_MPDUS, w[0]);
+	stat->us = FIELD_GET(B67_TXS_W1_TIME, w[1]) * 2;
+	stat->count = FIELD_GET(B67_TXS_W7_COUNT, stat->raw[7]);
+	stat->tried = w[2] || w[3] ||
+		      stat->raw[4] & (B67_TXS_W4_RTS | B67_TXS_W4_CTS);
+	stat->no_cts = FIELD_GET(B67_TXS_W4_RTS, stat->raw[4]) &&
+		       !FIELD_GET(B67_TXS_W4_CTS, stat->raw[4]);
+	stat->pm = w[0] & B67_TXS_W0_PM_INDICATED;
 	stat->ba_ssn = w[1] & IEEE80211_MAX_SN;
 	stat->ba_bitmap = stat->raw[5] | ((u64)stat->raw[6] << 32);
 	return true;
@@ -3661,6 +4071,23 @@ static void b67_tx_status_read(struct b67_tx *tx)
 	tx->txs_reads[n < 4 ? 0 : n < 12 ? 1 : n < 32 ? 2 : 3]++;
 }
 
+/* For the counters and the logs; with the lock held */
+static void b67_txs_note(struct b67_tx *tx, const struct b67_txstatus *stat)
+{
+	char str[B67_TXS_STR];
+
+	tx->status++;
+	memcpy(tx->log[tx->log_n++ % B67_TXS_LOG].w, stat->raw,
+	       sizeof(stat->raw));
+	if (tx->status_logged < modparam_ax_tx_log) {
+		tx->status_logged++;
+		dev_info(tx->cdev, "TX status: %s\n",
+			 b67_txs_str(tx, stat->raw, str));
+	}
+	if (b67_modparam_ax_staps && stat->pm)
+		tx->status_pm++;
+}
+
 /* At most @budget of those read */
 static void __b67_tx_status(struct b67_tx *tx,
 			    struct sk_buff_head *done,
@@ -3668,32 +4095,115 @@ static void __b67_tx_status(struct b67_tx *tx,
 			    unsigned int budget)
 {
 	struct b67_txstatus *stat;
-	unsigned int i, n;
+	unsigned int i;
 	const u32 *w;
 
 	for (i = 0; i < budget && tx->txs_rd != tx->txs_wr; i++) {
 		stat = &tx->txs[tx->txs_rd++ % B67_TXS_MAX];
 		w = stat->raw;
 		spin_lock_bh(&tx->lock);
-		tx->status++;
-		n = tx->log_n++ % B67_TXS_LOG;
-		memcpy(tx->log[n].w, w, sizeof(tx->log[n].w));
-		if (tx->status_logged < modparam_ax_tx_log) {
-			tx->status_logged++;
-			dev_info(tx->cdev, "TX status: %08x %08x %08x %08x, %08x %08x %08x %08x\n",
-				 w[0], w[1], w[2], w[3], w[4], w[5], w[6],
-				 w[7]);
-		}
+		b67_txs_note(tx, stat);
 		if (!(w[0] & B67_TXS_FIRST) ||
 		    (w[4] & (B67_TXS_VALID | B67_TXS_FIRST)) !=
 		    B67_TXS_VALID)
 			tx->status_odd++;
 		else
 			b67_tx_handle(tx, stat, done, group);
-		if (b67_modparam_ax_staps && w[0] & B67_TXS_W0_PM_INDICATED)
-			tx->status_pm++;
 		spin_unlock_bh(&tx->lock);
 	}
+}
+
+/* A TX status of the 802.11be cores (B67_BE_TXS_*), but for its try */
+static void b67_be_txs_read(struct b67_txstatus *stat, const __le32 *rec)
+{
+	unsigned int n, i;
+
+	memset(stat, 0, sizeof(*stat));
+	for (i = 0; i < B67_TXS_RAW; i++)
+		stat->raw[i] = le32_to_cpu(rec[i]);
+	stat->cookie = FIELD_GET(B67_BE_TXS_W0_COOKIE, stat->raw[0]) &
+		       B67_TXH_COOKIE_COUNT;
+	stat->acked = !!(stat->raw[0] & B67_BE_TXS_W0_ACKED);
+	stat->pm = stat->raw[0] & B67_BE_TXS_W0_PM_INDICATED;
+	stat->mpdus = FIELD_GET(B67_BE_TXS_W1_FRAMES, stat->raw[1]);
+	stat->supp_reason = FIELD_GET(B67_BE_TXS_W1_SUPP, stat->raw[1]);
+	stat->count = FIELD_GET(B67_BE_TXS_W8_COUNT, stat->raw[8]);
+	stat->received = &rec[B67_BE_TXS_RECEIVED];
+	n = min_t(unsigned int, stat->mpdus, B67_BE_TXS_RECEIVED_BITS);
+	for (i = 0; i < n; i++)
+		stat->mpdus_acked += b67_be_txs_received(stat, i);
+}
+
+/* What one try did, with those before it since the last completion */
+static void b67_be_tries_add(struct b67_be_tries *t, const u32 *w)
+{
+	unsigned int rate = FIELD_GET(B67_BE_TXS_W5_RATE, w[5]);
+	bool rts = FIELD_GET(B67_BE_TXS_W3_RTS, w[3]);
+
+	BUILD_BUG_ON(FIELD_MAX(B67_BE_TXS_W5_RATE) >= B67_STA_RATES);
+	t->tries[rate] += FIELD_GET(B67_BE_TXS_W4_SENT, w[4]);
+	t->acked[rate] += FIELD_GET(B67_BE_TXS_W6_ACKED, w[6]);
+	t->ppdus += rts || FIELD_GET(B67_BE_TXS_W4_SENT, w[4]);
+	t->rts |= rts;
+	t->cts |= !!FIELD_GET(B67_BE_TXS_W3_CTS, w[3]);
+	if (!(w[3] & B67_BE_TXS_W3_NO_TIME))
+		t->us += FIELD_GET(B67_BE_TXS_W3_TIME, w[3]) * 2;
+}
+
+/*
+ * Of a try, or the last one of a frame at the head of its queue, with whose
+ * frames all its tries go to the rate control and the station's counts, as
+ * the statuses of the AX cores have them
+ */
+static void b67_be_handle(struct b67_tx *tx, struct b67_txstatus *stat,
+			  struct sk_buff_head *done,
+			  struct sk_buff_head *group)
+{
+	unsigned int aqm = FIELD_GET(B67_BE_TXS_W0_AQM, stat->raw[0]);
+	unsigned int qi = FIELD_GET(B67_BE_TXS_W10_QUEUE, stat->raw[10]);
+	struct b67_be_tries *t;
+	struct b67_txq *q;
+
+	if (aqm == B67_BE_TXS_AQM_UL || aqm == B67_BE_TXS_AQM_TRIGGER ||
+	    qi >= tx->queues) {
+		tx->status_no_frame++;
+		return;
+	}
+	q = &tx->q[qi];
+	t = &q->head;
+	b67_be_tries_add(t, stat->raw);
+	if (stat->raw[0] & B67_BE_TXS_W0_MORE)
+		return;
+	memcpy(stat->rate_tries, t->tries, sizeof(stat->rate_tries));
+	memcpy(stat->rate_acked, t->acked, sizeof(stat->rate_acked));
+	stat->ppdus = t->ppdus;
+	stat->us = t->us;
+	stat->tried = t->ppdus;
+	stat->no_cts = t->rts && !t->cts;
+	memset(t, 0, sizeof(*t));
+	b67_txq_status(tx, q, stat, done, group);
+}
+
+/* As b67_tx_status(), of the ring of the 802.11be cores */
+static bool b67_be_status(struct b67_tx *tx, struct sk_buff_head *done,
+			  struct sk_buff_head *group, unsigned int budget)
+{
+	struct b67_txstatus stat;
+	const __le32 *rec;
+	unsigned int i;
+
+	for (i = 0; i < budget; i++) {
+		rec = b67_txs_next(tx->wl);
+		if (!rec)
+			break;
+		b67_be_txs_read(&stat, rec);
+		spin_lock_bh(&tx->lock);
+		b67_txs_note(tx, &stat);
+		b67_be_handle(tx, &stat, done, group);
+		spin_unlock_bh(&tx->lock);
+	}
+	b67_txs_done(tx->wl);
+	return i == budget;
 }
 
 /*
@@ -3705,12 +4215,18 @@ bool b67_tx_status(struct b67_tx *tx, struct sk_buff_head *done,
 {
 	struct sk_buff_head group;
 	struct sk_buff *skb;
+	bool left;
 
 	__skb_queue_head_init(&group);
 	__skb_queue_head_init(&tx->gone);
 	tx->given_up_last = NULL;
-	b67_tx_status_read(tx);
-	__b67_tx_status(tx, done, &group, budget);
+	if (tx->be) {
+		left = b67_be_status(tx, done, &group, budget);
+	} else {
+		b67_tx_status_read(tx);
+		__b67_tx_status(tx, done, &group, budget);
+		left = tx->txs_rd != tx->txs_wr;
+	}
 	if (wq_has_sleeper(&tx->drained))
 		wake_up_all(&tx->drained);
 	ieee80211_purge_tx_queue(tx->hw, &tx->gone);
@@ -3727,7 +4243,7 @@ bool b67_tx_status(struct b67_tx *tx, struct sk_buff_head *done,
 	while ((skb = __skb_dequeue(&group)))
 		if (b67_tx_frame(tx, skb, READ_ONCE(tx->allowed), NULL, 0))
 			ieee80211_free_txskb(tx->hw, skb);
-	return tx->txs_rd != tx->txs_wr;
+	return left;
 }
 
 /* How many frames are held, of all stations */
@@ -3887,6 +4403,182 @@ static u32 b67_tx_engine_init(struct b67_wl *wl, u16 engine,
 	return ctl;
 }
 
+/*
+ * One engine of a queue of the 802.11be cores, on an empty ring, as the stock
+ * driver writes it [T wl0 #690461-692261]. With the lock held.
+ */
+static void b67_be_engine_init(struct b67_tx *tx, unsigned int qi, u16 engine)
+{
+	const struct b67_txq *q = &tx->q[qi];
+	bool aqm = engine == B67_MMIO_AQM;
+	struct b67_wl *wl = tx->wl;
+
+	b67_tx_select(tx, B67_BE_INDQSEL(qi));
+	b67_read32(wl, engine + B67_DMA64_TXCTL);
+	b67_write32(wl, engine + B67_DMA64_TXCTL,
+		    B67_TX_CTL_SETUP | tx->ctl_coherent);
+	if (aqm)
+		b67_write32(wl, B67_MMIO_BE_AQM_SLOTS, q->aqm_slots);
+	b67_write32(wl, engine + B67_DMA64_TXINDEX,
+		    aqm ? 0 : b67_txq_xmt_ptr(tx, q, 0));
+	b67_write32(wl, engine + B67_DMA64_TXRINGLO,
+		    aqm ? q->aqm_dma : q->xmt_dma);
+	b67_write32(wl, engine + B67_DMA64_TXRINGHI, 0);
+	b67_write32(wl, engine + B67_DMA64_TXCTL,
+		    B67_TX_CTL | tx->ctl_coherent);
+}
+
+/* The bank of a queue's suspend bits; returns the bit in its word */
+static u32 b67_be_bank(struct b67_tx *tx, unsigned int qi)
+{
+	b67_write32(tx->wl, B67_MMIO_BE_BANK, qi / B67_BE_BANK_QUEUES);
+	b67_read32(tx->wl, B67_MMIO_BE_BANK);
+	return BIT(qi % B67_BE_BANK_QUEUES % 32);
+}
+
+/* Asks for a queue's suspend, or lets it go on; with the lock held */
+static void b67_be_suspend(struct b67_tx *tx, unsigned int qi, bool on)
+{
+	u16 reg = B67_MMIO_BE_SUSPEND(qi % B67_BE_BANK_QUEUES / 32);
+	u32 bit = b67_be_bank(tx, qi);
+	u32 val = b67_read32(tx->wl, reg);
+
+	b67_write32(tx->wl, reg, on ? val | bit : val & ~bit);
+}
+
+/* Whether a queue's suspend is not done yet */
+static bool b67_be_suspending(struct b67_tx *tx, unsigned int qi)
+{
+	u16 reg = B67_MMIO_BE_SUSPENDING(qi % B67_BE_BANK_QUEUES / 32);
+	bool busy;
+	u32 bit;
+
+	spin_lock_bh(&tx->lock);
+	bit = b67_be_bank(tx, qi);
+	busy = b67_read32(tx->wl, reg) & bit;
+	spin_unlock_bh(&tx->lock);
+	return busy;
+}
+
+static u32 b67_be_aqm_status(struct b67_tx *tx, unsigned int qi)
+{
+	u32 stat;
+
+	spin_lock_bh(&tx->lock);
+	b67_tx_select(tx, B67_BE_INDQSEL(qi));
+	stat = b67_read32(tx->wl, B67_MMIO_AQM + B67_DMA64_TXSTATUS);
+	spin_unlock_bh(&tx->lock);
+	return stat;
+}
+
+/*
+ * The engines of a queue of the 802.11be cores stop, with the MAC and the CM7
+ * suspended [T wl1 #2234033-2234047]. Returns whether they did, in time or,
+ * with @wait false, at once. The suspend stays: b67_be_suspend().
+ */
+static bool b67_be_queue_stop(struct b67_tx *tx, unsigned int qi, bool wait)
+{
+	bool busy;
+	u32 stat;
+
+	spin_lock_bh(&tx->lock);
+	b67_be_suspend(tx, qi, true);
+	spin_unlock_bh(&tx->lock);
+	if (wait)
+		read_poll_timeout(b67_be_suspending, busy, !busy, 10,
+				  B67_BE_SUSPEND_US, false, tx, qi);
+	else
+		busy = b67_be_suspending(tx, qi);
+	spin_lock_bh(&tx->lock);
+	b67_tx_select(tx, B67_BE_INDQSEL(qi));
+	b67_write32(tx->wl, B67_MMIO_XMT + B67_DMA64_TXCTL, 0);
+	b67_write32(tx->wl, B67_MMIO_AQM + B67_DMA64_TXCTL, 0);
+	spin_unlock_bh(&tx->lock);
+	if (wait && !busy)
+		read_poll_timeout(b67_be_aqm_status, stat,
+				  !(stat & B67_DMA64_TXSTAT), 10,
+				  B67_BE_AQM_STOP_US, false, tx, qi);
+	else
+		stat = b67_be_aqm_status(tx, qi);
+	return !busy && !(stat & B67_DMA64_TXSTAT);
+}
+
+/* A queue as the init finds it, with none in flight, but its rings' memory */
+static void b67_txq_reset(struct b67_txq *q)
+{
+	q->xmt_wr = 0;
+	q->aqm_wr = 0;
+	q->aqm_rd = 0;
+	q->epoch = false;
+	q->aqm_wraps = 0;
+	q->ids = 0;
+	memset(&q->head, 0, sizeof(q->head));
+	memset(&q->run, 0, sizeof(q->run));
+	q->posted = 0;
+	q->done = 0;
+	q->acked = 0;
+	q->suppressed = 0;
+	q->lost = 0;
+	q->depth = 0;
+	q->depth_max = 0;
+	q->full = 0;
+	q->rung = false;
+	q->refills = 0;
+}
+
+/*
+ * The queues of the slots that have no station and no frames in flight, once
+ * few others are free: each is unknown to the CM7 again only after its reset,
+ * as the stock driver does it whenever a queue changes hands [T wl1
+ * #2234018-2234074, D wlc_bmac_free_puq_unhook]. With the MAC suspended, in
+ * process context. Not on the AX cores, whose queues have no owners.
+ */
+void b67_tx_reclaim(struct b67_tx *tx)
+{
+	DECLARE_BITMAP(back, B67_BE_QUEUES);
+	unsigned int slot, tid, qi;
+	bool few;
+
+	if (!tx->be)
+		return;
+	spin_lock_bh(&tx->lock);
+	few = tx->on && bitmap_weight(tx->queues_had, B67_BE_QUEUES) >
+			B67_BE_QUEUES - B67_BE_QUEUE_STA - B67_BE_QUEUES_LOW;
+	spin_unlock_bh(&tx->lock);
+	if (!few || b67_be_cm7_suspend(tx->wl))
+		return;
+	bitmap_zero(back, B67_BE_QUEUES);
+	spin_lock_bh(&tx->lock);
+	for_each_clear_bit(slot, tx->joined, B67_STAS) {
+		if (tx->slot_pending[slot])
+			continue;
+		for (tid = 0; tid < IEEE80211_NUM_UPS; tid++) {
+			qi = tx->queue_of[slot][tid];
+			if (qi)
+				__set_bit(qi, back);
+			tx->queue_of[slot][tid] = 0;
+		}
+	}
+	spin_unlock_bh(&tx->lock);
+	for_each_set_bit(qi, back, B67_BE_QUEUES) {
+		/* A queue that does not stop has no other station */
+		if (!b67_be_queue_stop(tx, qi, true)) {
+			dev_warn(tx->cdev, "TX queue %u does not stop\n", qi);
+			continue;
+		}
+		spin_lock_bh(&tx->lock);
+		b67_be_suspend(tx, qi, false);
+		b67_be_queue_map(tx, qi, 0);
+		b67_txq_reset(&tx->q[qi]);
+		b67_be_engine_init(tx, qi, B67_MMIO_XMT);
+		b67_be_engine_init(tx, qi, B67_MMIO_AQM);
+		__clear_bit(qi, tx->queues_had);
+		tx->queues_back++;
+		spin_unlock_bh(&tx->lock);
+	}
+	b67_be_cm7_resume(tx->wl);
+}
+
 /* UL OFDMA's, with 0x25's rings at their start as the init writes them */
 static void b67_tx_ul_reset(struct b67_tx *tx)
 {
@@ -3939,7 +4631,7 @@ static void b67_tx_reset(struct b67_tx *tx)
 	tx->paused = false;
 	tx->waited = 0;
 	tx->qsel = U32_MAX;
-	tx->unrung = 0;
+	bitmap_zero(tx->unrung, B67_BE_QUEUES);
 	tx->report.rc = NULL;
 	tx->id_counter = 0;
 	tx->id_posts = 0;
@@ -4000,27 +4692,50 @@ static void b67_tx_reset(struct b67_tx *tx)
 	tx->log_n = 0;
 	if (tx->ul.buf)
 		b67_tx_ul_reset(tx);
-	for (i = 0; i < B67_TXQS_ALL; i++) {
+	memset(tx->queue_of, 0, sizeof(tx->queue_of));
+	bitmap_zero(tx->queues_had, B67_BE_QUEUES);
+	bitmap_zero(tx->joined, B67_STAS);
+	tx->queues_shared = 0;
+	tx->queues_none = 0;
+	tx->queues_back = 0;
+	memset(tx->turns, 0, sizeof(tx->turns));
+	for (i = 0; i < tx->queues; i++) {
 		struct b67_txq *q = &tx->q[i];
 
-		q->xmt_wr = 0;
-		q->aqm_wr = 0;
-		q->aqm_rd = 0;
-		q->epoch = false;
-		memset(&q->run, 0, sizeof(q->run));
-		q->posted = 0;
-		q->done = 0;
-		q->acked = 0;
-		q->suppressed = 0;
-		q->lost = 0;
-		q->depth = 0;
-		q->depth_max = 0;
-		q->full = 0;
-		q->rung = false;
-		q->refills = 0;
-		memset(q->xmt, 0, B67_XMT_SLOTS * sizeof(*q->xmt));
-		memset(q->aqm, 0, B67_AQM_SLOTS * sizeof(*q->aqm));
+		/* Of BE the few used: 8 MiB, uncached, are not cleared */
+		if (!tx->be || q->posted) {
+			memset(q->xmt, 0, B67_XMT_SLOTS * sizeof(*q->xmt));
+			memset(q->aqm, 0, q->aqm_slots * sizeof(*q->aqm));
+		}
+		b67_txq_reset(q);
 	}
+}
+
+/*
+ * The descriptor rings of all queues, then the AQM rings, as stock's coreinit
+ * has them [T wl1 #257900-259820]
+ */
+static void b67_be_tx_init(struct b67_tx *tx)
+{
+	unsigned int i;
+
+	spin_lock_bh(&tx->lock);
+	for (i = 0; i < tx->queues; i++)
+		b67_be_engine_init(tx, i, B67_MMIO_XMT);
+	b67_write16(tx->wl, B67_MMIO_UNK_940, 1);
+	for (i = 0; i < tx->queues; i++)
+		b67_be_engine_init(tx, i, B67_MMIO_AQM);
+	/* The RX ring's start selects its FIFO after this */
+	tx->qsel = U32_MAX;
+	tx->on = true;
+	spin_unlock_bh(&tx->lock);
+	dev_info(tx->cdev, "TX DMA: %u queues on empty rings%s; queue %u control 0x%08x / 0x%08x, status 0x%08x / 0x%08x\n",
+		 tx->queues, tx->ctl_coherent ? ", coherent" : "",
+		 tx->queues - 1,
+		 b67_read32(tx->wl, B67_MMIO_XMT + B67_DMA64_TXCTL),
+		 b67_read32(tx->wl, B67_MMIO_AQM + B67_DMA64_TXCTL),
+		 b67_read32(tx->wl, B67_MMIO_XMT + B67_DMA64_TXSTATUS),
+		 b67_read32(tx->wl, B67_MMIO_AQM + B67_DMA64_TXSTATUS));
 }
 
 /* Before RCV0, which selects queue 0x20 again */
@@ -4033,6 +4748,10 @@ void b67_tx_init(struct b67_tx *tx)
 	spin_lock_bh(&tx->lock);
 	b67_tx_reset(tx);
 	spin_unlock_bh(&tx->lock);
+	if (tx->be) {
+		b67_be_tx_init(tx);
+		return;
+	}
 	for (i = 0; i < B67_TX_QUEUES; i++) {
 		ctl = b67_tx_engine_init(wl, B67_MMIO_XMT, i,
 					 tx->ring_dma[i]);
@@ -4066,18 +4785,18 @@ static void b67_tx_purge(struct b67_tx *tx)
 	struct b67_tx_meta *meta;
 	unsigned int i, n = 0;
 
-	for (i = 0; i < B67_TXQS_ALL; i++) {
+	for (i = 0; i < tx->queues; i++) {
 		struct b67_txq *q = &tx->q[i];
 
 		while (b67_txq_len(q)) {
-			meta = &q->meta[q->aqm_rd];
+			meta = b67_txq_meta(q, q->aqm_rd);
 			b67_tx_unmap(tx, meta);
 			if (meta->raw)
 				dev_kfree_skb_any(meta->skb);
 			else
 				ieee80211_free_txskb(tx->hw, meta->skb);
 			meta->skb = NULL;
-			q->aqm_rd = (q->aqm_rd + 1) % B67_AQM_SLOTS;
+			q->aqm_rd = (q->aqm_rd + 1) & (q->aqm_slots - 1);
 			n++;
 		}
 	}
@@ -4095,7 +4814,21 @@ static void b67_tx_purge(struct b67_tx *tx)
 		dev_info(tx->cdev, "%u TX frames without a status\n", n);
 }
 
-/* With the MAC suspended, before RCV0 is stopped */
+/*
+ * Those of the 802.11be cores: none is waited for after one that does not
+ * stop, as then none may. Returns how many did not. The core's reset clears
+ * the suspends, as stock's down leaves them too [T wl0 #565071].
+ */
+static unsigned int b67_be_tx_stop(struct b67_tx *tx)
+{
+	unsigned int i, busy = 0;
+
+	for (i = 0; i < tx->queues; i++)
+		busy += !b67_be_queue_stop(tx, i, !busy);
+	return busy;
+}
+
+/* With the MAC suspended, on BE the CM7 too, before RCV0 is stopped */
 void b67_tx_stop(struct b67_tx *tx)
 {
 	struct b67_wl *wl = tx->wl;
@@ -4119,6 +4852,14 @@ void b67_tx_stop(struct b67_tx *tx)
 	spin_unlock_bh(&tx->lock);
 	ieee80211_purge_tx_queue(tx->hw, &waiting);
 
+	if (tx->be) {
+		busy = b67_be_tx_stop(tx);
+		b67_tx_purge(tx);
+		wake_up_all(&tx->drained);
+		dev_info(tx->cdev, "TX DMA stopped: %u of %u queues not disabled\n",
+			 busy, tx->queues);
+		return;
+	}
 	for (i = 0; i < B67_TX_QUEUES; i++) {
 		b67_write32(wl, B67_MMIO_INDQSEL, b67_tx_queue(i));
 		b67_write32(wl, B67_MMIO_XMT + B67_DMA64_TXCTL, 0);
@@ -4144,12 +4885,12 @@ void b67_tx_summary(struct b67_tx *tx)
 	if (!b67_tx_enabled())
 		return;
 	spin_lock_bh(&tx->lock);
-	for (i = 0; i < B67_TXQS_ALL; i++) {
+	for (i = 0; i < tx->queues; i++) {
 		struct b67_txq *q = &tx->q[i];
 
 		if (q->posted)
 			dev_info(tx->cdev, "TX queue 0x%02x: %u posted, %u completed, %u acked, %u suppressed, %u lost\n",
-				 b67_txq_sel(i), q->posted, q->done,
+				 b67_txq_no(tx, i), q->posted, q->done,
 				 q->acked, q->suppressed, q->lost);
 	}
 	dev_info(tx->cdev, "TX status: %u, %u odd, %u without a frame, %u filtered, %u regrouped; %d frames, %d dropped, %u of them refused, %u waited\n",
@@ -4268,6 +5009,22 @@ static void b67_tx_ul_words(struct seq_file *s, const u32 *w)
 		   w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
 }
 
+/* The queues that stations have, on the 802.11be cores; with the lock held */
+static void b67_be_queues_dump(const struct b67_tx *tx, struct seq_file *s)
+{
+	unsigned int slot, tid;
+
+	seq_printf(s, "queues of stations: %u had, %u given back, %u frames on that of another TID, %u without one; slot:TID=queue",
+		   bitmap_weight(tx->queues_had, B67_BE_QUEUES),
+		   tx->queues_back, tx->queues_shared, tx->queues_none);
+	for (slot = 0; slot < B67_STAS; slot++)
+		for (tid = 0; tid < IEEE80211_NUM_UPS; tid++)
+			if (tx->queue_of[slot][tid])
+				seq_printf(s, " %u:%u=%u", slot, tid,
+					   tx->queue_of[slot][tid]);
+	seq_puts(s, "\n");
+}
+
 /* With the lock held */
 static void b67_tx_ul_dump(struct b67_tx *tx, struct seq_file *s)
 {
@@ -4310,6 +5067,7 @@ static void b67_tx_ul_dump(struct b67_tx *tx, struct seq_file *s)
 /* Of a core that is up */
 void b67_tx_dump(struct b67_tx *tx, struct seq_file *s)
 {
+	char str[B67_TXS_STR];
 	unsigned int i, n;
 
 	spin_lock_bh(&tx->lock);
@@ -4351,6 +5109,8 @@ void b67_tx_dump(struct b67_tx *tx, struct seq_file *s)
 		   tx->users, B67_STAS, tx->switching);
 	if (tx->ul.buf)
 		b67_tx_ul_dump(tx, s);
+	if (tx->be)
+		b67_be_queues_dump(tx, s);
 	seq_printf(s, "A-MSDUs posted: %u of 2 MSDUs, %u of 3, %u of 4, %u others\n",
 		   tx->amsdus[0], tx->amsdus[1], tx->amsdus[2], tx->amsdus[3]);
 	b67_air_print(&tx->air, s);
@@ -4359,19 +5119,22 @@ void b67_tx_dump(struct b67_tx *tx, struct seq_file *s)
 		   B67_TX_AGAIN_NOT_TRIED);
 	seq_printf(s, "of stations and keys that left: %u freed, %u not posted\n",
 		   tx->gone_frames, tx->gone_first);
-	for (i = 0; i < B67_TXQS_ALL; i++) {
+	for (i = 0; i < tx->queues; i++) {
 		struct b67_txq *q = &tx->q[i];
 
+		if (tx->be && !q->posted)
+			continue;
 		seq_printf(s, "queue 0x%02x: XMT slot %u, AQM slots %u to %u, epoch %u; %u posted, %u completed, %u acked, %u suppressed, %u lost\n",
-			   b67_txq_sel(i), q->xmt_wr, q->aqm_rd,
+			   b67_txq_no(tx, i), q->xmt_wr, q->aqm_rd,
 			   q->aqm_wr, q->epoch, q->posted, q->done, q->acked,
 			   q->suppressed, q->lost);
 		seq_printf(s, "queue 0x%02x: %llu frames in flight as they were posted, at most %u; %u of b67_op_tx() found it full and waited; %u statuses that ended a wait for one\n",
-			   b67_txq_sel(i), q->depth, q->depth_max, q->full,
+			   b67_txq_no(tx, i), q->depth, q->depth_max, q->full,
 			   q->refills);
 		if (!tx->on)
 			continue;
-		b67_write32(tx->wl, B67_MMIO_INDQSEL, b67_txq_sel(i));
+		b67_write32(tx->wl, B67_MMIO_INDQSEL, tx->be ?
+			    B67_BE_INDQSEL(i) : b67_txq_sel(i));
 		b67_tx_dump_engine(tx, s, "XMT", B67_MMIO_XMT);
 		b67_tx_dump_engine(tx, s, "AQM", B67_MMIO_AQM);
 	}
@@ -4386,10 +5149,8 @@ void b67_tx_dump(struct b67_tx *tx, struct seq_file *s)
 	for (i = 0; i < min(tx->log_n, B67_TXS_LOG); i++) {
 		n = (tx->log_n - min(tx->log_n, B67_TXS_LOG) + i) %
 		    B67_TXS_LOG;
-		seq_printf(s, "status %08x %08x %08x %08x, %08x %08x %08x %08x\n",
-			   tx->log[n].w[0], tx->log[n].w[1], tx->log[n].w[2],
-			   tx->log[n].w[3], tx->log[n].w[4], tx->log[n].w[5],
-			   tx->log[n].w[6], tx->log[n].w[7]);
+		seq_printf(s, "status %s\n",
+			   b67_txs_str(tx, tx->log[n].w, str));
 	}
 	spin_unlock_bh(&tx->lock);
 }

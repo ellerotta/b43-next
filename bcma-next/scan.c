@@ -14,6 +14,7 @@
 #include <linux/pci.h>
 #include <linux/io.h>
 #include <linux/dma-mapping.h>
+#include <linux/sizes.h>
 #include <linux/slab.h>
 
 struct bcmn_device_id_name {
@@ -109,9 +110,12 @@ static const struct bcmn_device_id_name bcmn_bcm_device_names[] = {
 	{ BCMN_CORE_PCIE2, "PCIe Gen2" },
 	{ BCMN_CORE_ARM_CR4, "ARM CR4" },
 	{ BCMN_CORE_GCI, "GCI" },
+	{ BCMN_CORE_SR, "Save and Restore" },
 	{ BCMN_CORE_M2MDMA, "M2M DMA" },
 	{ BCMN_CORE_CMEM, "CNDS DDR2/3 memory controller" },
 	{ BCMN_CORE_ARM_CA7, "ARM CA7" },
+	{ BCMN_CORE_RADIODIG, "Digital Radio" },
+	{ BCMN_CORE_MLC, "MLC" },
 	{ BCMN_CORE_DEFAULT, "Default" },
 };
 
@@ -245,8 +249,9 @@ static s32 bcmn_erom_get_mst_port(struct bcmn_bus *bus, u32 __iomem **eromptr)
 	return ent;
 }
 
+/* @len, unless NULL: the size of the address range */
 static u32 bcmn_erom_get_addr_desc(struct bcmn_bus *bus, u32 __iomem **eromptr,
-				  u32 type, u8 port)
+				  u32 type, u8 port, u32 *len)
 {
 	u32 addrl;
 	u32 size;
@@ -268,9 +273,62 @@ static u32 bcmn_erom_get_addr_desc(struct bcmn_bus *bus, u32 __iomem **eromptr,
 		size = bcmn_erom_get_ent(bus, eromptr);
 		if (size & SCAN_SIZE_SG32)
 			bcmn_erom_get_ent(bus, eromptr);
+		size &= SCAN_SIZE_SZ;
+	} else {
+		size = SCAN_ADDR_SZ_BASE << FIELD_GET(SCAN_ADDR_SZ, ent);
 	}
+	if (len)
+		*len = size;
 
 	return addrl;
+}
+
+void bcmn_unmap_core(struct bcmn_device *core)
+{
+	void __iomem *io[] = {
+		core->io_addr, core->io_wrap, core->io_wrap2, core->io_wrap3,
+	};
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(io); i++) {
+		if (io[i])
+			iounmap(io[i]);
+	}
+}
+
+/*
+ * Map a core's registers and wrappers. Behind a window the registers are the
+ * core's first address range, as far as the 16-bit offsets of the accessors
+ * reach: the 802.11 core of the BCM6764 has 12 KB [T wl1 #299744]. Elsewhere
+ * they are one page.
+ */
+static int bcmn_scan_map_core(struct bcmn_bus *bus, struct bcmn_device *core,
+			      u32 len)
+{
+	const struct {
+		u32 addr;
+		u32 len;
+		void __iomem **io;
+	} maps[] = {
+		{ core->addr, bus->window_size ? min_t(u32, len, SZ_64K) :
+						 BCMN_CORE_SIZE,
+		  &core->io_addr },
+		{ core->wrap, BCMN_CORE_SIZE, &core->io_wrap },
+		{ core->wrap2, BCMN_CORE_SIZE, &core->io_wrap2 },
+		{ core->wrap3, BCMN_CORE_SIZE, &core->io_wrap3 },
+	};
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(maps); i++) {
+		if (!maps[i].addr)
+			continue;
+		*maps[i].io = ioremap(maps[i].addr, maps[i].len);
+		if (!*maps[i].io) {
+			bcmn_unmap_core(core);
+			return -ENOMEM;
+		}
+	}
+	return 0;
 }
 
 static struct bcmn_device *bcmn_find_core_by_index(struct bcmn_bus *bus,
@@ -304,7 +362,7 @@ static int bcmn_get_next_core(struct bcmn_bus *bus, u32 __iomem **eromptr,
 {
 	u32 tmp;
 	u8 i, j, k;
-	u32 cia, cib;
+	u32 cia, cib, len;
 	u8 ports[2], wrappers[2];
 
 	/* get CIs */
@@ -394,11 +452,12 @@ static int bcmn_get_next_core(struct bcmn_bus *bus, u32 __iomem **eromptr,
 	/* First Slave Address Descriptor should be port 0:
 	 * the main register space for the core
 	 */
-	tmp = bcmn_erom_get_addr_desc(bus, eromptr, SCAN_ADDR_TYPE_SLAVE, 0);
+	tmp = bcmn_erom_get_addr_desc(bus, eromptr, SCAN_ADDR_TYPE_SLAVE, 0,
+				      &len);
 	if (IS_ERR_VALUE_U32(tmp) || (tmp == 0 && !bus->window_size)) {
 		/* Try again to see if it is a bridge */
 		tmp = bcmn_erom_get_addr_desc(bus, eromptr,
-					      SCAN_ADDR_TYPE_BRIDGE, 0);
+					      SCAN_ADDR_TYPE_BRIDGE, 0, NULL);
 		if (tmp == 0 || IS_ERR_VALUE_U32(tmp)) {
 			return -EILSEQ;
 		} else {
@@ -413,7 +472,7 @@ static int bcmn_get_next_core(struct bcmn_bus *bus, u32 __iomem **eromptr,
 	for (i = 0; i < ports[1]; i++) {
 		for (j = 0; ; j++) {
 			tmp = bcmn_erom_get_addr_desc(bus, eromptr,
-				SCAN_ADDR_TYPE_SLAVE, i);
+				SCAN_ADDR_TYPE_SLAVE, i, NULL);
 			if (IS_ERR_VALUE_U32(tmp)) {
 				/* no more entries for port _i_ */
 				/* pr_debug("erom: slave port %d "
@@ -430,7 +489,7 @@ static int bcmn_get_next_core(struct bcmn_bus *bus, u32 __iomem **eromptr,
 	for (i = 0; i < wrappers[0]; i++) {
 		for (j = 0; ; j++) {
 			tmp = bcmn_erom_get_addr_desc(bus, eromptr,
-				SCAN_ADDR_TYPE_MWRAP, i);
+				SCAN_ADDR_TYPE_MWRAP, i, NULL);
 			if (IS_ERR_VALUE_U32(tmp)) {
 				/* no more entries for port _i_ */
 				/* pr_debug("erom: master wrapper %d "
@@ -441,6 +500,8 @@ static int bcmn_get_next_core(struct bcmn_bus *bus, u32 __iomem **eromptr,
 					core->wrap = bcmn_scan_cpu_addr(bus, tmp);
 				else if (i == 1 && j == 0)
 					core->wrap2 = bcmn_scan_cpu_addr(bus, tmp);
+				else if (i == 2 && j == 0)
+					core->wrap3 = bcmn_scan_cpu_addr(bus, tmp);
 			}
 		}
 	}
@@ -450,7 +511,7 @@ static int bcmn_get_next_core(struct bcmn_bus *bus, u32 __iomem **eromptr,
 		u8 hack = (ports[1] == 1) ? 0 : 1;
 		for (j = 0; ; j++) {
 			tmp = bcmn_erom_get_addr_desc(bus, eromptr,
-				SCAN_ADDR_TYPE_SWRAP, i + hack);
+				SCAN_ADDR_TYPE_SWRAP, i + hack, NULL);
 			if (IS_ERR_VALUE_U32(tmp)) {
 				/* no more entries for port _i_ */
 				/* pr_debug("erom: master wrapper %d "
@@ -462,32 +523,8 @@ static int bcmn_get_next_core(struct bcmn_bus *bus, u32 __iomem **eromptr,
 			}
 		}
 	}
-	if (bus->hosttype == BCMN_HOSTTYPE_SOC) {
-		if (core->addr) {
-			core->io_addr = ioremap(core->addr, BCMN_CORE_SIZE);
-			if (!core->io_addr)
-				return -ENOMEM;
-		}
-		if (core->wrap) {
-			core->io_wrap = ioremap(core->wrap,
-							BCMN_CORE_SIZE);
-			if (!core->io_wrap) {
-				if (core->io_addr)
-					iounmap(core->io_addr);
-				return -ENOMEM;
-			}
-		}
-		if (core->wrap2) {
-			core->io_wrap2 = ioremap(core->wrap2, BCMN_CORE_SIZE);
-			if (!core->io_wrap2) {
-				if (core->io_wrap)
-					iounmap(core->io_wrap);
-				if (core->io_addr)
-					iounmap(core->io_addr);
-				return -ENOMEM;
-			}
-		}
-	}
+	if (bus->hosttype == BCMN_HOSTTYPE_SOC)
+		return bcmn_scan_map_core(bus, core, len);
 	return 0;
 }
 

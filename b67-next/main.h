@@ -76,6 +76,7 @@ u16 b67_ul_word(struct b67_wl *wl, u16 addr, u16 val);
 void b67_irq_dump(struct b67_wl *wl, struct seq_file *m);
 void b67_watch_dump(struct b67_wl *wl, struct seq_file *m);
 int b67_napi_threaded(struct b67_wl *wl, bool on);
+void b67_key_table_clear(struct b67_wl *wl);
 void b67_keys_clear(struct b67_wl *wl);
 void b67_key_group_start(struct b67_wl *wl);
 
@@ -92,6 +93,17 @@ extern bool b67_modparam_ax_erp;
 extern bool b67_modparam_ax_cckshort;
 extern bool b67_modparam_ax_bcnprot;
 extern bool b67_modparam_ax_staps;
+
+/* A switch of the module's, and what it switches on in the chip */
+static inline bool b67_ulofdma(const struct b67_wl *wl)
+{
+	return b67_modparam_ax_ulofdma && b67_cap(wl, B67_CAP_UL_OFDMA);
+}
+
+static inline bool b67_dfs(const struct b67_wl *wl)
+{
+	return b67_modparam_ax_dfs && b67_cap(wl, B67_CAP_DFS);
+}
 
 const struct b67_chip *b67_chip_find(struct bcmn_device *core);
 int b67_prepare(struct b67_wl *wl);
@@ -116,6 +128,42 @@ void b67_shm_write_halves(struct b67_wl *wl, u16 routing, u16 index,
 			  u32 val);
 void b67_shmx_write16(struct b67_wl *wl, u16 offset, u16 value);
 u16 b67_shmx_read16(struct b67_wl *wl, u16 offset);
+
+/*
+ * The steps of the up that be_mac.c has too, and what they write
+ */
+#define B67_IOCTL_DAC_LOW		0x00000100	/* Low bit of B43_BCMA_IOCTL_DAC */
+#define B67_CLKCTLST_PLL_REQ		(B67_BCMA_CLKCTLST_80211_PLL_REQ | \
+					 B67_BCMA_CLKCTLST_PHY_PLL_REQ)
+
+#define B67_PMU_SLOWCLK_PERIOD		0x06DC
+#define  B67_PMU_SLOWCLK_ONEMHZ		0x80000000	/* 1 MHz toggle enable */
+#define  B67_PMU_SLOWCLK_ALP(khz)	((10U << 26) / ((khz) / 100))
+#define B67_PMU_INTMASK0		0x0700
+#define  B67_PMU_INTMASK0_TIMER0	0x00000001
+#define B67_PMU_INTCTRL0		0x0780
+#define  B67_PMU_INTCTRL0_REQ		0x00000007	/* ALP, HT and HQ requests */
+
+#define B67_MMIO_INTRCVLAZY		0x100
+#define  B67_INTRCVLAZY_FC1		0x01000000	/* After each frame */
+#define B67_FIFOS			6
+#define B67_MMIO_FIFO_UNK_060		0x060	/* One a FIFO, 4 bytes apart */
+#define B67_MMIO_INDQ_UNK_0BC		0x0BC	/* Of the queue selected */
+#define B67_MMIO_UNK_72E		0x72E
+#define B67_MMIO_UNK_730		0x730
+#define B67_SHM_SH_UNK_0C0		0x00C0
+#define B67_SHM_SH_UNK_0C2		0x00C2
+#define B67_SHM_SH_UNK_186		0x0186
+#define B67_SHM_SH_X_UNK_016		0x0016
+#define B67_SHM_SH_X_UNK_018		0x0018
+
+int b67_shm_test(struct b67_wl *wl);
+int b67_upload_ucode(struct b67_wl *wl, u16 routing, const struct firmware *fw);
+int b67_wait_suspended(struct b67_wl *wl, u16 reason, const char *psm);
+int b67_psm_start(struct b67_wl *wl);
+void b67_clear_tables(struct b67_wl *wl);
+void b67_write_iv_file(struct b67_wl *wl, const struct firmware *fw);
+int b67_queue_tables(struct b67_wl *wl);
 void b67_debugfs_add(struct b67_wl *wl);
 void b67_debugfs_remove(struct b67_wl *wl);
 void b67_summary(struct b67_wl *wl);

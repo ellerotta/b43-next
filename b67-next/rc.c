@@ -495,11 +495,13 @@ static bool b67_rc_bfer(const struct ieee80211_bss_conf *conf, u8 format)
 /*
  * Whether stations may be beamformed, and so sounded: with ax_txbf, until a
  * TX stall comes while one is, or is a user of DL OFDMA (b67_watch_txbf()).
- * DL OFDMA's users wait for it too (b67_ofdma_stays()).
+ * DL OFDMA's users wait for it too (b67_ofdma_stays()). Not on the 802.11be
+ * cores, where the CM7 does the soundings, in a way that is not known yet.
  */
 bool b67_rc_txbf(const struct b67_wl *wl)
 {
-	return READ_ONCE(modparam_ax_txbf) && !READ_ONCE(wl->watch.txbf_off);
+	return !wl->chip->be && READ_ONCE(modparam_ax_txbf) &&
+	       !READ_ONCE(wl->watch.txbf_off);
 }
 
 /*
@@ -904,6 +906,15 @@ static void b67_rc_rate_info(const struct b67_rc_rate *r,
 }
 
 /*
+ * Whether the image of a status's count is known; with the lock held. The
+ * 802.11be cores' count has more bits, which no record of b67's sets.
+ */
+static bool b67_rc_known(const struct b67_rc *rc, u8 count)
+{
+	return count < B67_RC_IMAGES && rc->images & BIT(count);
+}
+
+/*
  * Of a status: whether it has an image that is known, and its rate @i, the
  * last one tried, in one look. BHs are off.
  */
@@ -911,7 +922,7 @@ void b67_rc_report(struct b67_rc *rc, u8 count, u8 i,
 		   struct b67_rc_report *report)
 {
 	spin_lock(&rc->lock);
-	report->known = rc->images & BIT(count);
+	report->known = b67_rc_known(rc, count);
 	if (report->known)
 		b67_rc_rate_info(&rc->r[rc->image[count][i]], &report->info);
 	spin_unlock(&rc->lock);
@@ -972,7 +983,7 @@ bool b67_rc_mu_gi(struct b67_rc *rc, u8 count, u8 gi)
 	bool same;
 
 	spin_lock(&rc->lock);
-	same = !(rc->images & BIT(count)) ||
+	same = !b67_rc_known(rc, count) ||
 	       rc->r[rc->image[count][0]].rate.gi == gi;
 	if (!same)
 		rc->other_gi++;
@@ -985,8 +996,8 @@ bool b67_rc_mu_gi(struct b67_rc *rc, u8 count, u8 gi)
  * of the image. Those that got no CTS say nothing of the rate. Returns whether
  * an update is due. BHs are off.
  */
-bool b67_rc_status(struct b67_rc *rc, u8 count, const u8 *tries,
-		   const u8 *acks, unsigned int mpdus, bool no_cts)
+bool b67_rc_status(struct b67_rc *rc, u8 count, const u16 *tries,
+		   const u16 *acks, unsigned int mpdus, bool no_cts)
 {
 	struct b67_rc_rate *r;
 	unsigned int i, n, acked;
@@ -997,7 +1008,7 @@ bool b67_rc_status(struct b67_rc *rc, u8 count, const u8 *tries,
 		rc->no_cts++;
 		goto out;
 	}
-	if (!(rc->images & BIT(count))) {
+	if (!b67_rc_known(rc, count)) {
 		rc->unknown++;
 		goto out;
 	}

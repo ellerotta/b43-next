@@ -5,7 +5,6 @@
 #include <linux/types.h>
 
 struct b67_wl;
-struct seq_file;
 
 /*
  * The 802.11be cores of the BCM6764: D11 rev 139 at 5 GHz and rev 140 at 2.4
@@ -13,20 +12,26 @@ struct seq_file;
  * be_mac.c, be_hwa.c and phy_be.c.
  */
 
-/* be_mac.c: the up and the down, in the order of b67_up() */
+/* be_mac.c: of the probe, the up and the down, in the order of __b67_up() */
+int b67_be_attach(struct b67_wl *wl);
+void b67_be_detach(struct b67_wl *wl);
+int b67_be_fw_check(struct b67_wl *wl);
+void b67_be_pmu_init(struct b67_wl *wl);
+void b67_be_gpio_up(struct b67_wl *wl);
 int b67_be_core_up(struct b67_wl *wl);
 int b67_be_identify(struct b67_wl *wl);
 int b67_be_firmware(struct b67_wl *wl);
-int b67_be_mac_enable(struct b67_wl *wl);
-int b67_be_core_down(struct b67_wl *wl);
+/* The shared memory's words that stock writes after the PHY's init */
+void b67_be_mac_words(struct b67_wl *wl);
+void b67_be_enable_words(struct b67_wl *wl);
+/* After the PSM: the CM7 at work */
+int b67_be_cm7_enable(struct b67_wl *wl);
 
-/* be_hwa.c: the MLC core, which holds the indexes of the FIFOs' rings */
-int b67_hwa_alloc(struct b67_wl *wl);
-void b67_hwa_free(struct b67_wl *wl);
-int b67_hwa_init(struct b67_wl *wl);
-void b67_hwa_stop(struct b67_wl *wl);
-void b67_hwa_rx_post(struct b67_wl *wl, unsigned int fifo, u16 index);
-void b67_hwa_tx_post(struct b67_wl *wl, u16 queue, u16 index);
-void b67_hwa_dump(struct b67_wl *wl, struct seq_file *s);
+/*
+ * The CM7 stopped, as for the reset of a queue, with the MAC suspended. Not
+ * around what goes through its mailbox: the copies of the records.
+ */
+int b67_be_cm7_suspend(struct b67_wl *wl);
+void b67_be_cm7_resume(struct b67_wl *wl);
 
 #endif /* B67_BE_H_ */

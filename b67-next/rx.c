@@ -10,6 +10,14 @@
  * 3, and raises the M2M core's interrupt for each. OpenWrt leaves the M2M
  * core in reset; it is taken out for receive and put back afterwards.
  *
+ * The 802.11be cores (chip->be) receive data frames in FIFO 0 and the others,
+ * management and beacons, in FIFO 2, each of which gets such a ring. Their
+ * buffers begin with the same RX header. In those of FIFO 2 the PHY status of
+ * the PPDU follows it; that of FIFO 0's is in the ring of be_hwa.c, where it is
+ * found by the number of the PPDU. Read from the running stock driver's
+ * buffers of both FIFOs of both radios: 346 frames of FIFO 2 so laid out were
+ * good by their FCS [L].
+ *
  * An MPDU is in one buffer, or, if it is an A-MSDU, in one buffer for each
  * subframe, which mac80211 gets as subframes of their own (dma.md 12). One
  * that the core did not decrypt, of a key in software, may come in several
@@ -20,7 +28,10 @@
 #include <linux/bitfield.h>
 #include <linux/crc32.h>
 #include <linux/dma-mapping.h>
+#include <linux/dma-map-ops.h>
 #include <linux/etherdevice.h>
+#include <linux/iopoll.h>
+#include <linux/jiffies.h>
 #include <linux/math64.h>
 #include <linux/module.h>
 #include <linux/seq_file.h>
@@ -57,8 +68,11 @@ module_param_named(ax_rx_crc_sample, modparam_ax_rx_crc_sample, uint, 0644);
 MODULE_PARM_DESC(ax_rx_crc_sample,
 		 "Without KEEP_BAD, check the FCS of 1 MPDU in N by the CRC, to count, never to drop (default 0, none)");
 
+/* The registers of each FIFO's RX DMA, and of its interrupts */
+#define B67_RX_FIFO_REGS		0x40
+#define B67_RX_FIFO_IRQ			8
+
 /* RCV0 */
-#define B67_RCV0(reg)			(B67_MMIO_DMA64_BASE0 + (reg))
 #define B67_RX_SLOTS			2048
 #define B67_RX_POSTED			500
 /*
@@ -79,7 +93,7 @@ MODULE_PARM_DESC(ax_rx_crc_sample,
  * at 3768 it would be a page (RXMULTI.md 12).
  */
 #define B67_RX_BUF_SIZE			2048
-#define B67_RX_OFFSET			40	/* Frame status and RX header */
+#define B67_RX_HDR			40	/* Frame status and RX header */
 /* Twice the ring, to keep it in one 64 KiB block: CD is 16 bits */
 #define B67_RX_RING_ALLOC		SZ_64K
 /*
@@ -88,19 +102,60 @@ MODULE_PARM_DESC(ax_rx_crc_sample,
  */
 #define B67_RX_COPYBREAK		256
 #define B67_RCV0_CTL			(B67_DMA64_RXENABLE | \
-					 FIELD_PREP(B67_DMA64_RXFROFF_MASK, \
-						    B67_RX_OFFSET) | \
+					 FIELD_PREP_CONST(B67_DMA64_RXFROFF_MASK, \
+							  B67_RX_HDR) | \
 					 B67_DMA64_RXPARITYDISABLE | \
 					 B67_DMA64_RXBURST_128 | \
 					 B67_DMA64_PREFETCH_16 | \
 					 B67_DMA64_PREFETCH_THRESH_8)
 #define  B67_RXSTAT_CD			0x0000FFFF	/* Low 16 address bits */
 #define B67_RX_LOGGED			4	/* First frames and entries */
+#define B67_RX_STOP_US			1000
+
+/*
+ * The rings of the 802.11be cores [T wl1 #259821-259835, L]. Buffers are of
+ * stock's size: its limits of a frame's length are of the buffers, and what the
+ * core does with a longer one than its buffer is not known. FIFO 2 has more of
+ * them posted than stock's 16.
+ */
+#define B67_RX_BE_SLOTS			2048
+#define B67_RX_BE_POSTED		1024
+/* Its status outside the ring for this long: a FIFO that is dead (policy) */
+#define B67_RX_DEAD_MS			1000
+#define B67_RX_BE_BUF_SIZE		1824
+#define B67_RX_BE_CTL			(B67_DMA64_RXENABLE | \
+					 FIELD_PREP_CONST(B67_DMA64_RXFROFF_BE_MASK, \
+							  B67_RX_HDR) | \
+					 B67_DMA64_RXPARITYDISABLE | \
+					 B67_DMA64_RXBURST_128 | \
+					 B67_DMA64_PREFETCH_16 | \
+					 B67_DMA64_PREFETCH_THRESH_8)
+#define B67_RX_BE_LIMIT			(B67_RX_BE_BUF_SIZE - B67_RX_HDR - 16)
+#define B67_RX_BE_MGMT_FIFO		2
+#define B67_RX_BE_MGMT_SLOTS		64
+#define B67_RX_BE_MGMT_POSTED		48
+#define B67_RX_BE_PHYS			140	/* The PHY status after the header */
+#define B67_RX_BE_MGMT_OFFSET		(B67_RX_HDR + B67_RX_BE_PHYS)
+#define B67_RX_BE_MGMT_CTL		(B67_DMA64_RXENABLE | \
+					 FIELD_PREP_CONST(B67_DMA64_RXFROFF_BE_MASK, \
+							  B67_RX_BE_MGMT_OFFSET) | \
+					 B67_DMA64_RXFROFF_EXT | \
+					 B67_DMA64_RXPARITYDISABLE | \
+					 B67_DMA64_RXBURST_128 | \
+					 B67_DMA64_PREFETCH_16 | \
+					 B67_DMA64_PREFETCH_THRESH_8)
+/* The limit of FIFO 2's frames, in shared memory [T wl1 #259827] */
+#define B67_SHM_SH_RX_MGMT_LIMIT	0x0032
+#define B67_RX_BE_MGMT_LIMIT		(B67_RX_BE_BUF_SIZE - \
+					 B67_RX_BE_MGMT_OFFSET - 8)
+/* INDQSEL, before FIFO @nr's registers [T wl1 #259821, #259830] */
+#define B67_INDQSEL_BE(nr)		((nr) << 8)
 
 /* An RX buffer */
 #define B67_RXB_STATUS			0	/* Written by the engine */
 #define  B67_RXB_STATUS_LEN		0x0000FFFF	/* From the PHY area on */
 #define  B67_RXB_STATUS_MORE		0x00010000	/* Buffers of the MPDU follow */
+#define  B67_RXB_STATUS_PHYS		0x00020000	/* FIFO 2: with a PHY status */
 #define  B67_RXB_STATUS_OVFL		0x00800000	/* Overflow */
 #define  B67_RXB_STATUS_DESCS		0x0F000000	/* Descriptors, less one */
 /* 0 in every buffer seen, but for the overflow bit (dma.md 12.1) */
@@ -113,7 +168,7 @@ MODULE_PARM_DESC(ax_rx_crc_sample,
 #define  B67_RXB_FLAGS_PAD		0x0008
 #define  B67_RXB_FLAGS_INDEX		0xFF00	/* Of the A-MSDU's subframe */
 #define  B67_RXB_FLAGS_NONE		0x00F0	/* 0 in every buffer seen (dma.md 12.2) */
-#define B67_RXB_LEN			6	/* As that of the status */
+#define B67_RXB_LEN			6	/* As that of the status; FIFO 2: 0 */
 /* Of the RX header, 0 when posted: what b67_rx_cont_status() reads */
 #define B67_RXB_ZEROED			8
 #define B67_RXB_MAC_STATUS		20	/* Inferred: B43_RX_MAC_* */
@@ -122,12 +177,13 @@ MODULE_PARM_DESC(ax_rx_crc_sample,
 #define  B67_RX_MAC_DEC			0x00000008	/* Decryption attempted */
 #define  B67_RX_MAC_FCSERR		0x00000001	/* FCS error */
 #define B67_RXB_CHANSPEC		24
+#define B67_RXB_BE_SIGNAL		27	/* 802.11be: in dBm, signed [L] */
 #define B67_RXB_TSF			30	/* Low 32 bits, 2-byte aligned */
+#define B67_RXB_REF			34	/* 802.11be: the number of the PPDU */
 #define B67_RXB_RXS			34	/* Its entry, and the entry's lap */
 #define  B67_RXB_RXS_ENTRY		0x07FF
 #define  B67_RXB_RXS_LAP		0x0800
-#define B67_RXB_PHY			40	/* After the pad, if any */
-#define B67_RXB_PAD			2
+#define B67_RXB_PAD			2	/* Before the PHY area, if any */
 
 /* A buffer's frame status, as b67_rx_frame() reads it once */
 struct b67_rxb {
@@ -135,8 +191,6 @@ struct b67_rxb {
 	u16 flags;			/* B67_RXB_FLAGS */
 	u16 len;			/* B67_RXB_LEN */
 };
-/* What a buffer holds from +40 on */
-#define B67_RX_ROOM			(B67_RX_BUF_SIZE - B67_RXB_PHY)
 #define B67_MPDU_MIN			14	/* An ACK with its FCS */
 /*
  * An MPDU of several buffers taken whole: as long as the longest that b67
@@ -188,13 +242,15 @@ struct b67_rxb {
 #define B67_RXS_ENTRY_SIZE		160
 /* An entry, where its use is known */
 #define B67_RXSE_TAG			2
+#define B67_RXSE_PHYS			8	/* The PHY status, as FIFO 2's */
 #define  B67_RXSE_TAG_LAP		0x8000
 #define  B67_RXSE_TAG_HIGH		0x7F00	/* Index bits 10:4 */
 #define  B67_RXSE_TAG_LOW		0x00FF	/* Index bits 7:0 */
-#define B67_RXSE_PPDU			10	/* Inferred: the PPDU format */
-#define  B67_RXSE_PPDU_FORMAT		0x0007
-#define B67_RXSE_SIGNAL			14	/* Inferred: a signed byte a chain */
-#define  B67_RXSE_NO_CHAIN		(-128)	/* At +16 and +17 */
+/* Of a PHY status */
+#define B67_PHYS_PPDU			2	/* Inferred: the PPDU format */
+#define  B67_PHYS_PPDU_FORMAT		0x0007
+#define B67_PHYS_SIGNAL			6	/* Inferred: a signed byte a chain */
+#define  B67_PHYS_NO_CHAIN		(-128)	/* At +8 and +9 */
 #define B67_RX_CHAINS			2
 /* 320 KiB, in a block aligned to its size */
 #define B67_RXS_ALLOC			SZ_512K
@@ -327,16 +383,63 @@ struct b67_rx_buf {
 	bool fresh;			/* Mapped, its status word 0 */
 };
 
+/* A receive FIFO: how its ring and its buffers are */
+struct b67_rx_fifo {
+	u8 nr;
+	u16 slots;
+	u16 posted;
+	u16 buf_size;
+	u16 offset;			/* Of the pad and the PHY area */
+	u32 ring_alloc;			/* Of the ring, with its alignment */
+	u32 ctl;
+	u16 limit;			/* Of a frame's length from there on */
+	bool phys;			/* The PHY status follows the header */
+};
+
+static const struct b67_rx_fifo b67_rx_ax = {
+	.slots		= B67_RX_SLOTS,
+	.posted		= B67_RX_POSTED,
+	.buf_size	= B67_RX_BUF_SIZE,
+	.offset		= B67_RX_HDR,
+	.ring_alloc	= B67_RX_RING_ALLOC,
+	.ctl		= B67_RCV0_CTL,
+	.limit		= B67_MAXRXFRMLEN,
+};
+
+static const struct b67_rx_fifo b67_rx_be = {
+	.slots		= B67_RX_BE_SLOTS,
+	.posted		= B67_RX_BE_POSTED,
+	.buf_size	= B67_RX_BE_BUF_SIZE,
+	.offset		= B67_RX_HDR,
+	.ring_alloc	= SZ_64K,
+	.ctl		= B67_RX_BE_CTL,
+	.limit		= B67_RX_BE_LIMIT,
+};
+
+static const struct b67_rx_fifo b67_rx_be_mgmt = {
+	.nr		= B67_RX_BE_MGMT_FIFO,
+	.slots		= B67_RX_BE_MGMT_SLOTS,
+	.posted		= B67_RX_BE_MGMT_POSTED,
+	.buf_size	= B67_RX_BE_BUF_SIZE,
+	.offset		= B67_RX_BE_MGMT_OFFSET,
+	.ring_alloc	= SZ_4K,
+	.ctl		= B67_RX_BE_MGMT_CTL,
+	.limit		= B67_RX_BE_MGMT_LIMIT,
+	.phys		= true,
+};
+
 struct b67_rx {
 	struct b67_wl *wl;
 	struct device *cdev;
 	struct device *dma_dev;
-	struct bcmn_device *m2m;
+	struct bcmn_device *m2m;	/* That raises the RX status interrupt */
 	enum nl80211_band band;
+	const struct b67_rx_fifo *fifo;
+	struct b67_rx *mgmt;		/* FIFO 2's, of FIFO 0's; else NULL */
 
 	struct b67_dmadesc64 *ring;
 	dma_addr_t ring_dma;
-	struct b67_rx_buf bufs[B67_RX_POSTED];
+	struct b67_rx_buf *bufs;
 	void *rxs;
 	dma_addr_t rxs_dma;
 
@@ -344,11 +447,12 @@ struct b67_rx {
 	bool rcv0_on;
 	bool rxs_on;
 
-	u16 slot_buf[B67_RX_SLOTS];	/* Buffer posted in each slot */
-	unsigned int cd;		/* Next slot RCV0 fills */
+	u16 *slot_buf;			/* Buffer posted in each slot */
+	unsigned int cd;		/* Next slot the engine fills */
 	bool status_wait;		/* For the status word of cd's buffer */
 	u64 status_at;			/* Since, in ns */
 	unsigned int rxs_read;		/* Next RX-status entry */
+	unsigned int rxs_wr;		/* Next one the engine writes */
 	unsigned int skip;		/* Slots left of a frame not taken */
 	int last_entry;			/* Of the frame before */
 	unsigned int run;		/* Frames of it so far */
@@ -375,7 +479,7 @@ struct b67_rx {
 	unsigned int chain_len;
 	unsigned int chain_n;
 	bool chain_amsdu;
-	u8 chain_first[B67_RX_OFFSET];
+	u8 chain_first[B67_RX_HDR];
 	/*
 	 * Of its buffers of DSCRCNT not 0: the further descriptors so far; the
 	 * bytes and buffers of those still to come, after its own at @cont_at;
@@ -386,11 +490,11 @@ struct b67_rx {
 	unsigned int cont_bufs;
 	unsigned int cont_at;
 	bool cont_last;
-	u8 cont_hdr[B67_RX_OFFSET];
+	u8 cont_hdr[B67_RX_HDR];
 	unsigned int descs_left;	/* Buffers of a DSCRCNT frame to log */
 	u8 multi_logged[B67_RXM_LOGS];	/* Of several buffers, by kind */
 	/* PHY areas logged, by the entry's PPDU format, and with no entry */
-	u8 logged[B67_RXSE_PPDU_FORMAT + 2];
+	u8 logged[B67_PHYS_PPDU_FORMAT + 2];
 	/*
 	 * Whether bad frames may reach the host (b67_rx_keep_bad()); the MPDUs
 	 * since the last sampled CRC; the check of the MPDU last decided
@@ -400,8 +504,51 @@ struct b67_rx {
 	enum b67_rx_crc crc_last;
 	struct b67_rx_stats stats;
 	struct b67_rx_times times;
+	/* The status was outside the ring at the last look; since when */
 	bool bad;
+	unsigned long bad_since;
+	unsigned int bad_looks;		/* Since the up */
 };
+
+static u16 b67_rx_reg(const struct b67_rx *rx, u16 reg)
+{
+	return B67_MMIO_DMA64_BASE0 + rx->fifo->nr * B67_RX_FIFO_REGS + reg;
+}
+
+static u16 b67_rx_irq_reg(const struct b67_rx *rx, u16 reg)
+{
+	return reg + rx->fifo->nr * B67_RX_FIFO_IRQ;
+}
+
+/*
+ * A slot as the engine has it, in its index and its status: the low 16 bits of
+ * the descriptor's address, or on the 802.11be cores of that by 16 [T wl1
+ * #259826, wl0 #1975779]. The ring is not over the end of those.
+ */
+static u32 b67_rx_index(const struct b67_rx *rx, unsigned int slot)
+{
+	u32 base = lower_32_bits(rx->ring_dma);
+
+	if (rx->wl->chip->be)
+		return (u16)(base / sizeof(*rx->ring) + slot);
+	return base + slot * sizeof(*rx->ring);
+}
+
+/* The slot of a status, for the check that it is in the ring */
+static unsigned int b67_rx_status_slot(const struct b67_rx *rx, u32 status)
+{
+	u16 cd = FIELD_GET(B67_RXSTAT_CD, status);
+
+	if (rx->wl->chip->be)
+		return (u16)(cd - b67_rx_index(rx, 0));
+	return cd / sizeof(*rx->ring);
+}
+
+/* What a buffer holds from its pad or PHY area on */
+static unsigned int b67_rx_room(const struct b67_rx *rx)
+{
+	return rx->fifo->buf_size - rx->fifo->offset;
+}
 
 /* The first @len bytes of @b, for the CPU */
 static void b67_rx_read(struct b67_rx *rx, struct b67_rx_buf *b,
@@ -436,11 +583,11 @@ static int b67_rx_map(struct b67_rx *rx, struct b67_rx_buf *b,
 	struct sk_buff *skb;
 	dma_addr_t dma;
 
-	skb = __netdev_alloc_skb(NULL, B67_RX_BUF_SIZE + FCS_LEN, gfp);
+	skb = __netdev_alloc_skb(NULL, rx->fifo->buf_size + FCS_LEN, gfp);
 	if (!skb)
 		return -ENOMEM;
 	memset(skb->data, 0, B67_RXB_ZEROED);
-	dma = dma_map_single(rx->dma_dev, skb->data, B67_RX_BUF_SIZE,
+	dma = dma_map_single(rx->dma_dev, skb->data, rx->fifo->buf_size,
 			     DMA_BIDIRECTIONAL);
 	if (dma_mapping_error(rx->dma_dev, dma)) {
 		kfree_skb(skb);
@@ -456,7 +603,7 @@ static int b67_rx_map(struct b67_rx *rx, struct b67_rx_buf *b,
 /* What was synced is what the CPU reads of it */
 static void b67_rx_unmap(struct b67_rx *rx, struct b67_rx_buf *b)
 {
-	dma_unmap_single_attrs(rx->dma_dev, b->dma, B67_RX_BUF_SIZE,
+	dma_unmap_single_attrs(rx->dma_dev, b->dma, rx->fifo->buf_size,
 			       DMA_BIDIRECTIONAL, DMA_ATTR_SKIP_CPU_SYNC);
 	b->skb = NULL;
 }
@@ -472,10 +619,11 @@ void b67_rx_release(struct b67_rx *rx)
 
 	if (!rx)
 		return;
+	b67_rx_release(rx->mgmt);
 	__skb_queue_purge(&rx->amsdu);
 	rx->chain_n = 0;
 	rx->cont_bufs = 0;
-	for (i = 0; i < B67_RX_POSTED; i++) {
+	for (i = 0; i < rx->fifo->posted; i++) {
 		skb = rx->bufs[i].skb;
 		if (!skb)
 			continue;
@@ -506,10 +654,11 @@ static void b67_rx_post(struct b67_rx *rx, unsigned int slot,
 	}
 	b->fresh = false;
 	rx->slot_buf[slot] = buf;
-	if (slot == B67_RX_SLOTS - 1)
+	if (slot == rx->fifo->slots - 1)
 		ctl0 |= B67_DMA64_DCTL0_DTABLEEND;
 	b67_dma_desc_fill(desc, ctl0,
-			  FIELD_PREP(B67_DMA64_DCTL1_BYTECNT, B67_RX_BUF_SIZE),
+			  FIELD_PREP(B67_DMA64_DCTL1_BYTECNT,
+				     rx->fifo->buf_size),
 			  lower_32_bits(b->dma));
 }
 
@@ -536,7 +685,7 @@ static struct sk_buff *b67_rx_take(struct b67_rx *rx,
 		return skb;
 	}
 	/* The skb's room before the buffer and the RX header are @head's */
-	BUILD_BUG_ON(NET_SKB_PAD + B67_RXB_PHY <
+	BUILD_BUG_ON(NET_SKB_PAD + B67_RX_HDR <
 		     sizeof(struct b67_rtap) +
 		     sizeof(struct ieee80211_qos_hdr_4addr) +
 		     IEEE80211_HT_CTL_LEN + IEEE80211_CCMP_HDR_LEN);
@@ -550,6 +699,84 @@ static struct sk_buff *b67_rx_take(struct b67_rx *rx,
 	return skb;
 }
 
+/* A FIFO's part, with the memory of its ring */
+static struct b67_rx *b67_rx_fifo_alloc(struct b67_wl *wl,
+					enum nl80211_band band,
+					const struct b67_rx_fifo *fifo)
+{
+	struct b67_rx *rx;
+
+	rx = kzalloc(sizeof(*rx), GFP_KERNEL);
+	if (!rx)
+		return ERR_PTR(-ENOMEM);
+	__skb_queue_head_init(&rx->amsdu);
+	u64_stats_init(&rx->times.sync);
+	rx->wl = wl;
+	rx->cdev = &wl->core->dev;
+	rx->dma_dev = wl->core->dma_dev;
+	rx->band = band;
+	rx->fifo = fifo;
+	rx->chain = kmalloc(B67_RX_MPDU_MAX, GFP_KERNEL);
+	rx->bufs = kcalloc(fifo->posted, sizeof(*rx->bufs), GFP_KERNEL);
+	rx->slot_buf = kcalloc(fifo->slots, sizeof(*rx->slot_buf), GFP_KERNEL);
+	if (rx->chain && rx->bufs && rx->slot_buf)
+		return rx;
+	b67_rx_free(rx);
+	return ERR_PTR(-ENOMEM);
+}
+
+static int b67_rx_ring_alloc(struct b67_rx *rx)
+{
+	u32 size = rx->fifo->ring_alloc;
+
+	rx->ring = dma_alloc_coherent(rx->dma_dev, size, &rx->ring_dma,
+				      GFP_KERNEL);
+	if (!rx->ring)
+		return -ENOMEM;
+	if (IS_ALIGNED(rx->ring_dma, size))
+		return 0;
+	dev_err(rx->cdev, "RX ring at %pad: not aligned\n", &rx->ring_dma);
+	return -EINVAL;
+}
+
+/* The 802.11be cores': FIFO 0's and FIFO 2's, and the status rings */
+static struct b67_rx *b67_rx_be_alloc(struct b67_wl *wl,
+				      enum nl80211_band band)
+{
+	struct bcmn_device *m2m;
+	struct b67_rx *rx, *mgmt;
+	int err;
+
+	rx = b67_rx_fifo_alloc(wl, band, &b67_rx_be);
+	if (IS_ERR(rx))
+		return rx;
+	err = dma_set_mask_and_coherent(rx->dma_dev, DMA_BIT_MASK(32));
+	if (err) {
+		dev_err(rx->cdev, "no 32-bit DMA\n");
+		goto err_free;
+	}
+	mgmt = b67_rx_fifo_alloc(wl, band, &b67_rx_be_mgmt);
+	if (IS_ERR(mgmt)) {
+		err = PTR_ERR(mgmt);
+		goto err_free;
+	}
+	rx->mgmt = mgmt;
+	m2m = b67_hwa_alloc(wl);
+	if (IS_ERR(m2m)) {
+		err = PTR_ERR(m2m);
+		goto err_free;
+	}
+	rx->m2m = m2m;
+	err = b67_rx_ring_alloc(rx) ?: b67_rx_ring_alloc(mgmt);
+	if (err)
+		goto err_free;
+	return rx;
+
+err_free:
+	b67_rx_free(rx);
+	return ERR_PTR(err);
+}
+
 struct b67_rx *b67_rx_alloc(struct b67_wl *wl,
 			    enum nl80211_band band)
 {
@@ -558,20 +785,11 @@ struct b67_rx *b67_rx_alloc(struct b67_wl *wl,
 	struct b67_rx *rx;
 	int err;
 
-	rx = kzalloc(sizeof(*rx), GFP_KERNEL);
-	if (!rx)
-		return ERR_PTR(-ENOMEM);
-	__skb_queue_head_init(&rx->amsdu);
-	u64_stats_init(&rx->times.sync);
-	rx->wl = wl;
-	rx->cdev = cdev;
-	rx->dma_dev = wl->core->dma_dev;
-	rx->band = band;
-	rx->chain = kmalloc(B67_RX_MPDU_MAX, GFP_KERNEL);
-	if (!rx->chain) {
-		err = -ENOMEM;
-		goto err_free;
-	}
+	if (wl->chip->be)
+		return b67_rx_be_alloc(wl, band);
+	rx = b67_rx_fifo_alloc(wl, band, &b67_rx_ax);
+	if (IS_ERR(rx))
+		return rx;
 	rx->m2m = bcmn_find_core(core->bus, BCMN_CORE_M2MDMA);
 	if (!rx->m2m) {
 		dev_err(cdev, "no M2M DMA core\n");
@@ -584,20 +802,18 @@ struct b67_rx *b67_rx_alloc(struct b67_wl *wl,
 		goto err_free;
 	}
 
-	err = -ENOMEM;
-	rx->ring = dma_alloc_coherent(rx->dma_dev, B67_RX_RING_ALLOC,
-				      &rx->ring_dma, GFP_KERNEL);
-	if (!rx->ring)
+	err = b67_rx_ring_alloc(rx);
+	if (err)
 		goto err_free;
 	rx->rxs = dma_alloc_coherent(rx->dma_dev, B67_RXS_ALLOC,
 				     &rx->rxs_dma, GFP_KERNEL);
-	if (!rx->rxs)
+	if (!rx->rxs) {
+		err = -ENOMEM;
 		goto err_free;
-
-	if (!IS_ALIGNED(rx->ring_dma, B67_RX_RING_ALLOC) ||
-	    !IS_ALIGNED(rx->rxs_dma, B67_RXS_ALLOC)) {
-		dev_err(cdev, "RX rings at %pad and %pad: not aligned\n",
-			&rx->ring_dma, &rx->rxs_dma);
+	}
+	if (!IS_ALIGNED(rx->rxs_dma, B67_RXS_ALLOC)) {
+		dev_err(cdev, "RX status ring at %pad: not aligned\n",
+			&rx->rxs_dma);
 		err = -EINVAL;
 		goto err_free;
 	}
@@ -618,8 +834,8 @@ void b67_rx_free(struct b67_rx *rx)
 		return;
 	b67_rx_status_stop(rx);
 	if (rx->rcv0_on)
-		dev_err(rx->cdev, "RCV0 was not stopped\n");
-	else
+		dev_err(rx->cdev, "RCV%u was not stopped\n", rx->fifo->nr);
+	else if (rx->bufs)
 		b67_rx_release(rx);
 	if (rx->m2m_up) {
 		bcmn_core_disable(rx->m2m, 0);
@@ -628,13 +844,19 @@ void b67_rx_free(struct b67_rx *rx)
 			 bcmn_aread32(rx->m2m, BCMN_RESET_CTL));
 	}
 
+	if (rx->mgmt) {
+		b67_rx_free(rx->mgmt);
+		b67_hwa_free(rx->wl);
+	}
 	if (rx->rxs)
 		dma_free_coherent(rx->dma_dev, B67_RXS_ALLOC, rx->rxs,
 				  rx->rxs_dma);
 	if (rx->ring)
-		dma_free_coherent(rx->dma_dev, B67_RX_RING_ALLOC, rx->ring,
+		dma_free_coherent(rx->dma_dev, rx->fifo->ring_alloc, rx->ring,
 				  rx->ring_dma);
 	__skb_queue_purge(&rx->amsdu);
+	kfree(rx->slot_buf);
+	kfree(rx->bufs);
 	kfree(rx->chain);
 	kfree(rx);
 }
@@ -692,33 +914,23 @@ static int b67_rx_m2m_up(struct b67_rx *rx)
 	return 0;
 }
 
-/*
- * Before the queue tables' consumers: the M2M core out of reset, then RCV0
- * with 500 new buffers posted. The core was reset, so the buffers of an
- * earlier set-up are not the engine's.
- */
-int b67_rx_init(struct b67_rx *rx)
+/* A FIFO's buffers, its state and its ring in memory, all posted ones in it */
+static int b67_rx_fifo_fill(struct b67_rx *rx)
 {
-	struct b67_wl *wl = rx->wl;
-	u32 ctl, base;
+	const struct b67_rx_fifo *fifo = rx->fifo;
 	unsigned int i;
 	int err;
 
-	err = b67_rx_m2m_up(rx);
-	if (err)
-		return err;
-	b67_rx_release(rx);
-	for (i = 0; i < B67_RX_POSTED; i++) {
+	for (i = 0; i < fifo->posted; i++) {
 		err = b67_rx_map(rx, &rx->bufs[i], GFP_KERNEL);
 		if (err) {
 			dev_err(rx->cdev, "%u of %u RX buffers\n", i,
-				B67_RX_POSTED);
-			b67_rx_release(rx);
+				fifo->posted);
 			return err;
 		}
 	}
 
-	memset(rx->ring, 0, B67_RX_SLOTS * sizeof(*rx->ring));
+	memset(rx->ring, 0, fifo->slots * sizeof(*rx->ring));
 	memset(&rx->stats, 0, sizeof(rx->stats));
 	u64_stats_update_begin(&rx->times.sync);
 	for (i = 0; i < B67_RXT_PARTS; i++) {
@@ -736,22 +948,67 @@ int b67_rx_init(struct b67_rx *rx)
 	rx->run = 0;
 	rx->rest = false;
 	rx->bad = false;
-	for (i = 0; i < B67_RX_POSTED; i++)
+	rx->bad_looks = 0;
+	for (i = 0; i < fifo->posted; i++)
 		b67_rx_post(rx, i, i);
+	return 0;
+}
 
-	base = lower_32_bits(rx->ring_dma);
-	b67_write32(wl, B67_MMIO_INDQSEL, B67_INDQSEL_FIFO0);
-	b67_write32(wl, B67_RCV0(B67_DMA64_RXRINGLO), base);
-	b67_write32(wl, B67_RCV0(B67_DMA64_RXRINGHI), 0);
-	ctl = b67_read32(wl, B67_RCV0(B67_DMA64_RXCTL));
-	b67_write32(wl, B67_RCV0(B67_DMA64_RXCTL), B67_RCV0_CTL);
+static void b67_rx_fifo_start(struct b67_rx *rx)
+{
+	const struct b67_rx_fifo *fifo = rx->fifo;
+	struct b67_wl *wl = rx->wl;
+	u32 ctl = fifo->ctl, old;
+
+	if (wl->chip->be && dev_is_dma_coherent(rx->dma_dev))
+		ctl |= B67_DMA64_COHERENT;
+	b67_write32(wl, B67_MMIO_INDQSEL, wl->chip->be ?
+					  B67_INDQSEL_BE(fifo->nr) :
+					  B67_INDQSEL_FIFO0);
+	b67_write32(wl, b67_rx_reg(rx, B67_DMA64_RXRINGLO),
+		    lower_32_bits(rx->ring_dma));
+	b67_write32(wl, b67_rx_reg(rx, B67_DMA64_RXRINGHI), 0);
+	old = b67_read32(wl, b67_rx_reg(rx, B67_DMA64_RXCTL));
+	b67_write32(wl, b67_rx_reg(rx, B67_DMA64_RXCTL), ctl);
 	rx->rcv0_on = true;
-	b67_write32(wl, B67_RCV0(B67_DMA64_RXINDEX),
-		    base + B67_RX_POSTED * sizeof(*rx->ring));
-	dev_info(rx->cdev, "RCV0 ring at %pad, %u of %u buffers posted: control 0x%08x (was 0x%08x), status 0x%08x\n",
-		 &rx->ring_dma, B67_RX_POSTED, B67_RX_SLOTS,
-		 b67_read32(wl, B67_RCV0(B67_DMA64_RXCTL)), ctl,
-		 b67_read32(wl, B67_RCV0(B67_DMA64_RXSTATUS)));
+	b67_write32(wl, b67_rx_reg(rx, B67_DMA64_RXINDEX),
+		    b67_rx_index(rx, fifo->posted));
+	dev_info(rx->cdev, "RCV%u ring at %pad, %u of %u buffers posted: control 0x%08x (was 0x%08x), status 0x%08x\n",
+		 fifo->nr, &rx->ring_dma, fifo->posted, fifo->slots,
+		 b67_read32(wl, b67_rx_reg(rx, B67_DMA64_RXCTL)), old,
+		 b67_read32(wl, b67_rx_reg(rx, B67_DMA64_RXSTATUS)));
+}
+
+/*
+ * Before the queue tables' consumers: the M2M core out of reset, then RCV0
+ * with new buffers posted. The core was reset, so the buffers of an earlier
+ * set-up are not the engine's. The 802.11be cores' M2M cores come out of reset
+ * with them (b67_be_core_up()); RCV2 follows RCV0, the limit of its frames
+ * between them.
+ */
+int b67_rx_init(struct b67_rx *rx)
+{
+	int err = 0;
+
+	if (!rx->wl->chip->be)
+		err = b67_rx_m2m_up(rx);
+	if (err)
+		return err;
+	b67_rx_release(rx);
+	err = b67_rx_fifo_fill(rx);
+	if (!err && rx->mgmt)
+		err = b67_rx_fifo_fill(rx->mgmt);
+	if (err) {
+		b67_rx_release(rx);
+		return err;
+	}
+	b67_rx_fifo_start(rx);
+	if (rx->mgmt) {
+		b67_shm_write16(rx->wl, B67_SHM_SHARED,
+				B67_SHM_SH_RX_MGMT_LIMIT,
+				rx->mgmt->fifo->limit);
+		b67_rx_fifo_start(rx->mgmt);
+	}
 	return 0;
 }
 
@@ -777,29 +1034,33 @@ static void b67_rx_ch3(struct b67_rx *rx, bool on)
 void b67_rx_keep_bad(struct b67_rx *rx, bool on)
 {
 	WRITE_ONCE(rx->keep_bad, on);
+	if (rx->mgmt)
+		WRITE_ONCE(rx->mgmt->keep_bad, on);
 }
 
 /*
  * After the PHY's init, which writes stock's limit of 1784 at its place
  * (b67_phy_ax_mac_regs()), and before the MAC is enabled: B67_MAXRXFRMLEN.
- * A channel switch does not write it. Both are read back, to tell.
+ * A channel switch does not write it. Both are read back, to tell. That of the
+ * 802.11be cores is stock's [T wl1 #330361-330364].
  */
 void b67_rx_limit(struct b67_rx *rx)
 {
 	struct b67_wl *wl = rx->wl;
 
 	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_MAXRXFRMLEN,
-			B67_MAXRXFRMLEN);
-	b67_write16(wl, B67_MMIO_RX_MAXLEN, B67_MAXRXFRMLEN);
-	dev_info(rx->cdev, "RX frame length limit %u, not stock's 1784: SHM 0x20 reads %u, D11 0x41c %u\n",
-		 B67_MAXRXFRMLEN,
+			rx->fifo->limit);
+	b67_write16(wl, B67_MMIO_RX_MAXLEN, rx->fifo->limit);
+	dev_info(rx->cdev, "RX frame length limit %u, stock's %u: SHM 0x20 reads %u, D11 0x41c %u\n",
+		 rx->fifo->limit, wl->chip->be ? B67_RX_BE_LIMIT : 1784,
 		 b67_shm_read16(wl, B67_SHM_SHARED, B67_SHM_SH_MAXRXFRMLEN),
 		 b67_read16(wl, B67_MMIO_RX_MAXLEN));
 }
 
 /*
  * After RCV0 and before the interrupts: the RX-status engine, with its
- * channel off while it is set up.
+ * channel off while it is set up. On the 802.11be cores both status engines,
+ * after the PHY's init (be_hwa.c).
  */
 void b67_rx_status_init(struct b67_rx *rx)
 {
@@ -808,6 +1069,11 @@ void b67_rx_status_init(struct b67_rx *rx)
 
 	if (!rx->rcv0_on)
 		return;
+	if (rx->wl->chip->be) {
+		b67_hwa_init(rx->wl);
+		rx->rxs_on = true;
+		return;
+	}
 
 	/* Entries of an earlier set-up must not pass for new ones */
 	memset(rx->rxs, 0, B67_RXS_ENTRIES * B67_RXS_ENTRY_SIZE);
@@ -875,33 +1141,41 @@ static const u8 *b67_rx_status_entry(struct b67_rx *rx, u16 ref)
 }
 
 /*
- * The signal of each chain in dBm, a signed byte at +14 and +15 of the
- * RX-status entry: inferred, as is the order of the chains (monitor.md 4.5
- * [I], m2m.md 4). Of an HE TB PPDU it is one value for all its users, the
- * stronger one's [I] (ofdma-ul.md 10.4). -128 marks the chains that are not
- * there at +16 and +17 ([M] value, [I] meaning): a chain of it here is not
- * given either. The signal of the PPDU itself is not known [U]; it is the
- * strongest chain's, as mac80211 takes one for the station.
+ * The signal of each chain in dBm, a signed byte at +6 and +7 of the PHY
+ * status: inferred, as is the order of the chains (monitor.md 4.5 [I], m2m.md
+ * 4). Of an HE TB PPDU it is one value for all its users, the stronger one's
+ * [I] (ofdma-ul.md 10.4). -128 marks the chains that are not there at +8 and
+ * +9 ([M] value, [I] meaning): a chain of it here is not given either. The
+ * signal of the PPDU itself is not known [U]; it is the strongest chain's, as
+ * mac80211 takes one for the station.
+ *
+ * On the 802.11be cores the RX header @buf has the PPDU's: within 1 dB of the
+ * strongest chain's in 1927 of 1930 frames [L]. So it has a signal without the
+ * PHY status too.
  */
-static void b67_rx_signal(const u8 *entry, struct ieee80211_rx_status *st)
+static void b67_rx_signal(const struct b67_rx *rx, const u8 *buf,
+			  const u8 *phys, struct ieee80211_rx_status *st)
 {
+	bool be = rx->wl->chip->be;
 	unsigned int i;
 	s8 signal;
 
-	if (!modparam_ax_rx_signal || !entry) {
+	if (!modparam_ax_rx_signal || (!phys && !be)) {
 		st->flag |= RX_FLAG_NO_SIGNAL_VAL;
 		return;
 	}
 	st->signal = S8_MIN;
-	for (i = 0; i < B67_RX_CHAINS; i++) {
-		signal = entry[B67_RXSE_SIGNAL + i];
-		if (signal == B67_RXSE_NO_CHAIN)
+	for (i = 0; phys && i < B67_RX_CHAINS; i++) {
+		signal = phys[B67_PHYS_SIGNAL + i];
+		if (signal == B67_PHYS_NO_CHAIN)
 			continue;
 		st->chain_signal[i] = signal;
 		st->signal = max(st->signal, st->chain_signal[i]);
 		st->chains |= BIT(i);
 	}
-	if (!st->chains)
+	if (be)
+		st->signal = (s8)buf[B67_RXB_BE_SIGNAL];
+	else if (!st->chains)
 		st->flag |= RX_FLAG_NO_SIGNAL_VAL;
 }
 
@@ -1014,12 +1288,12 @@ static bool b67_rx_fcs_ok(struct b67_rx *rx, const u8 *mpdu,
 }
 
 static void b67_rx_log(struct b67_rx *rx, const u8 *buf,
-		       const u8 *phy, const u8 *entry,
+		       const u8 *phy, const u8 *phys,
 		       enum b67_ppdu ppdu, bool fcs_ok,
 		       const struct ieee80211_rx_status *st)
 {
 	u32 mac_status = get_unaligned_le32(buf + B67_RXB_MAC_STATUS);
-	unsigned int format = B67_RXSE_PPDU_FORMAT + 1;
+	unsigned int format = B67_PHYS_PPDU_FORMAT + 1;
 	bool crc = rx->crc_last == B67_RXC_ALL;
 
 	/* Of a frame not decrypted; one taken unchecked counts its own */
@@ -1030,26 +1304,26 @@ static void b67_rx_log(struct b67_rx *rx, const u8 *buf,
 			 !crc ? "taken without KEEP_BAD" :
 			 fcs_ok ? "good by the CRC" : "bad by the CRC",
 			 fcs_ok ? "bad" : "good",
-			 get_unaligned_le16(buf + B67_RXB_LEN), mac_status,
-			 ppdu, st->rate_idx, st->nss,
-			 B67_RX_OFFSET, buf);
+			 get_unaligned_le32(buf) & B67_RXB_STATUS_LEN,
+			 mac_status, ppdu, st->rate_idx, st->nss,
+			 B67_RX_HDR, buf);
 
 	if (rx->stats.frames <= B67_RX_LOGGED ||
 	    (!fcs_ok && rx->stats.bad_fcs <= B67_RX_LOGGED))
 		dev_info(rx->cdev, "RX frame %u, FCS %s: %*ph\n",
 			 rx->stats.frames, fcs_ok ? "good" : "bad",
-			 B67_RX_OFFSET, buf);
+			 B67_RX_HDR, buf);
 
 	if (ppdu != B67_PPDU_OTHER || !fcs_ok)
 		return;
-	if (entry)
-		format = get_unaligned_le16(entry + B67_RXSE_PPDU) &
-			 B67_RXSE_PPDU_FORMAT;
+	if (phys)
+		format = get_unaligned_le16(phys + B67_PHYS_PPDU) &
+			 B67_PHYS_PPDU_FORMAT;
 	if (rx->logged[format] >= B67_RX_LOGGED)
 		return;
 	rx->logged[format]++;
 	dev_info(rx->cdev, "PHY area not decoded, format %d, %u bytes: %*ph\n",
-		 entry ? (int)format : -1,
+		 phys ? (int)format : -1,
 		 get_unaligned_le32(buf) & B67_RXB_STATUS_LEN,
 		 B67_PHY_LEN, phy);
 }
@@ -1063,7 +1337,7 @@ static u32 b67_rx_frame_status(struct b67_rx *rx,
 {
 	u32 status;
 
-	b67_rx_read(rx, b, B67_RX_OFFSET);
+	b67_rx_read(rx, b, B67_RX_HDR);
 	status = get_unaligned_le32(b->skb->data);
 	if (!status)
 		b67_rx_give(rx, b);
@@ -1116,7 +1390,7 @@ static bool b67_rx_status_due(struct b67_rx *rx, u32 *status)
 /* The poll stopped at a frame status word not yet written */
 bool b67_rx_status_waits(const struct b67_rx *rx)
 {
-	return rx->status_wait;
+	return rx->status_wait || (rx->mgmt && rx->mgmt->status_wait);
 }
 
 /*
@@ -1170,17 +1444,33 @@ static unsigned int b67_rx_amsdu_mic(const struct b67_rx *rx, const u8 *buf)
 	return READ_ONCE(rx->wl->rx_mic[key]);
 }
 
-/* The frame's RX-status entry, if it is there, counted with those before */
-static const u8 *b67_rx_frame_entry(struct b67_rx *rx, const u8 *buf)
+/* The PHY status of the frame of the RX header @buf, or NULL */
+static const u8 *b67_rx_phys(struct b67_rx *rx, const u8 *buf)
+{
+	const u8 *entry;
+
+	if (rx->fifo->phys)
+		return get_unaligned_le32(buf) & B67_RXB_STATUS_PHYS ?
+		       buf + B67_RX_HDR : NULL;
+	if (rx->wl->chip->be)
+		return b67_hwa_rxs_find(rx->wl,
+					get_unaligned_le16(buf + B67_RXB_REF));
+	entry = b67_rx_status_entry(rx, get_unaligned_le16(buf + B67_RXB_RXS));
+	return entry ? entry + B67_RXSE_PHYS : NULL;
+}
+
+/* The frame's PHY status, if it is there, counted with those before */
+static const u8 *b67_rx_frame_phys(struct b67_rx *rx, const u8 *buf)
 {
 	struct b67_rx_stats *stats = &rx->stats;
 	u16 ref = get_unaligned_le16(buf + B67_RXB_RXS);
-	const u8 *entry;
+	const u8 *phys;
 
-	entry = b67_rx_status_entry(rx, ref);
-	if (!entry)
+	phys = b67_rx_phys(rx, buf);
+	if (!phys)
 		stats->no_entry++;
-	ref &= B67_RXB_RXS_ENTRY | B67_RXB_RXS_LAP;
+	if (!rx->wl->chip->be)
+		ref &= B67_RXB_RXS_ENTRY | B67_RXB_RXS_LAP;
 	if (ref == rx->last_entry) {
 		stats->same_entry++;
 		rx->run++;
@@ -1191,7 +1481,7 @@ static const u8 *b67_rx_frame_entry(struct b67_rx *rx, const u8 *buf)
 		rx->ampdu_ref++;
 	}
 	rx->last_entry = ref;
-	return entry;
+	return phys;
 }
 
 /* Whether to log one more frame of several buffers of @kind */
@@ -1222,11 +1512,11 @@ static void b67_rx_chain_drop(struct b67_rx *rx, unsigned int *why,
 		rx->stats.multi_descs++;
 	if (b67_rx_multi_log(rx, B67_RXM_DROP)) {
 		dev_info(rx->cdev, "MPDU of several buffers not taken after %u, %u bytes: RX header of the first %*ph\n",
-			 rx->chain_n, rx->chain_len, B67_RX_OFFSET,
+			 rx->chain_n, rx->chain_len, B67_RX_HDR,
 			 rx->chain_first);
 		if (buf)
 			dev_info(rx->cdev, "MPDU of several buffers not taken: RX header of the buffer then %*ph\n",
-				 B67_RX_OFFSET, buf);
+				 B67_RX_HDR, buf);
 	}
 	rx->chain_n = 0;
 }
@@ -1252,7 +1542,7 @@ static void b67_rx_chain_descs(struct b67_rx *rx, const u8 *buf,
 	rx->cont_bufs = descs;
 	rx->cont_at = rx->chain_len;
 	rx->cont_last = rxb->flags & B67_RXB_FLAGS_LAST;
-	memcpy(rx->cont_hdr, buf, B67_RX_OFFSET);
+	memcpy(rx->cont_hdr, buf, B67_RX_HDR);
 }
 
 /* The pad before the PHY area at +40, which +4 bit 3 says is there */
@@ -1273,18 +1563,19 @@ static bool b67_rx_chain_start(struct b67_rx *rx, const u8 *buf,
 {
 	unsigned int descs = FIELD_GET(B67_RXB_STATUS_DESCS, rxb->status);
 	unsigned int len = rxb->status & B67_RXB_STATUS_LEN;
-	unsigned int in = min(len, B67_RX_ROOM), pad = b67_rx_pad(rxb->flags);
-	const u8 *p = buf + B67_RXB_PHY + pad;
+	unsigned int room = b67_rx_room(rx), pad = b67_rx_pad(rxb->flags);
+	unsigned int in = min(len, room);
+	const u8 *p = buf + rx->fifo->offset + pad;
 
 	if (len != rxb->len ||
-	    (!descs && len > B67_RX_ROOM) || len < pad)
+	    (!descs && len > room) || len < pad)
 		return false;
 	len -= pad;
 	in -= pad;
 	if (in < B67_PHY_LEN)
 		return false;
 	memcpy(rx->amsdu_phy, p, B67_PHY_LEN);
-	memcpy(rx->chain_first, buf, B67_RX_OFFSET);
+	memcpy(rx->chain_first, buf, B67_RX_HDR);
 	len -= B67_PHY_LEN;
 	in -= B67_PHY_LEN;
 	memcpy(rx->chain, p + B67_PHY_LEN, in);
@@ -1314,7 +1605,7 @@ static void b67_rx_descs_fcs_log(struct b67_rx *rx, unsigned int len)
 		 len, crc32_le(~0, rx->chain, len - FCS_LEN) ^ ~0,
 		 get_unaligned_le32(rx->chain + len - FCS_LEN),
 		 rx->chain_descs, at, before, before, rx->chain + at - before,
-		 after, after, rx->chain + at, B67_RX_OFFSET, rx->cont_hdr);
+		 after, after, rx->chain + at, B67_RX_HDR, rx->cont_hdr);
 }
 
 /* Before the frame: the HE field, then the L-SIG, as mac80211 takes them */
@@ -1350,24 +1641,24 @@ static void b67_rx_ampdu(const struct b67_rx *rx, enum b67_ppdu ppdu,
 /*
  * What all frames take of the RX header @buf into their RX status @st, which
  * is zeroed or has the flags of the decryption only, and of the SIG fields at
- * @phy into @rtap: returns the PPDU, and in @entry the RX-status entry.
+ * @phy into @rtap: returns the PPDU, and in @phys the PHY status.
  */
 static enum b67_ppdu b67_rx_status_fill(struct b67_rx *rx, const u8 *buf,
 					const struct sk_buff *skb, int freq,
 					const u8 *phy, unsigned int len,
 					struct ieee80211_rx_status *st,
 					struct b67_rtap *rtap,
-					const u8 **entry)
+					const u8 **phys)
 {
 	struct b67_rx_stats *stats = &rx->stats;
 	enum b67_ppdu ppdu;
 
-	*entry = b67_rx_frame_entry(rx, buf);
+	*phys = b67_rx_frame_phys(rx, buf);
 	stats->types[(skb->data[0] >> 2) & 3]++;
 	st->band = rx->band;
 	st->freq = freq;
 	st->device_timestamp = get_unaligned_le32(buf + B67_RXB_TSF);
-	b67_rx_signal(*entry, st);
+	b67_rx_signal(rx, buf, *phys, st);
 	ppdu = b67_plcp_parse(phy, len, st, rtap);
 	stats->ppdus[ppdu]++;
 	if (ppdu == B67_PPDU_HE_SU) {
@@ -1400,7 +1691,7 @@ static void b67_rx_chain_end(struct b67_rx *rx, const u8 *buf,
 	struct b67_rtap rtap = {};
 	enum b67_ppdu ppdu;
 	struct sk_buff *skb;
-	const u8 *entry;
+	const u8 *phys;
 	int freq;
 	u64 t;
 
@@ -1446,17 +1737,17 @@ static void b67_rx_chain_end(struct b67_rx *rx, const u8 *buf,
 	st = IEEE80211_SKB_RXCB(skb);
 	memset(st, 0, sizeof(*st));
 	ppdu = b67_rx_status_fill(rx, buf, skb, freq, rx->amsdu_phy, len, st,
-				  &rtap, &entry);
+				  &rtap, &phys);
 	b67_rx_decrypted(rx, skb->data, mac_status, st);
-	b67_rx_log(rx, buf, rx->amsdu_phy, entry, ppdu, true, st);
+	b67_rx_log(rx, buf, rx->amsdu_phy, phys, ppdu, true, st);
 	if (b67_rx_multi_log(rx, B67_RXM_TAKEN))
 		dev_info(rx->cdev, "MPDU of %u buffers taken whole, %u bytes: RX header of the first %*ph, of the last %*ph\n",
-			 rx->chain_n, len, B67_RX_OFFSET, rx->chain_first,
-			 B67_RX_OFFSET, buf);
+			 rx->chain_n, len, B67_RX_HDR, rx->chain_first,
+			 B67_RX_HDR, buf);
 	if (rx->chain_descs && b67_rx_multi_log(rx, B67_RXM_DESCS_TAKEN))
 		dev_info(rx->cdev, "MPDU of %u buffers and %u descriptors more taken whole, %u bytes, theirs from %u: RX header of the buffer %*ph\n",
 			 rx->chain_n, rx->chain_descs, len, rx->cont_at,
-			 B67_RX_OFFSET, rx->cont_hdr);
+			 B67_RX_HDR, rx->cont_hdr);
 	rx->chain_n = 0;
 	b67_rx_rtap(skb, st, &rtap);
 	__skb_queue_tail(frames, skb);
@@ -1479,15 +1770,16 @@ static void b67_rx_chain_add(struct b67_rx *rx, struct b67_rx_buf *b,
 	struct b67_rx_stats *stats = &rx->stats;
 	bool last = rxb->flags & B67_RXB_FLAGS_LAST;
 	unsigned int len = rxb->status & B67_RXB_STATUS_LEN;
-	unsigned int in = min(len, B67_RX_ROOM), pad = b67_rx_pad(rxb->flags);
+	unsigned int room = b67_rx_room(rx), pad = b67_rx_pad(rxb->flags);
+	unsigned int in = min(len, room);
 	const u8 *buf = b->skb->data;
-	const u8 *p = buf + B67_RXB_PHY + pad;
+	const u8 *p = buf + rx->fifo->offset + pad;
 
 	rx->chain_descs += descs;
 	if (!(rxb->flags & B67_RXB_FLAGS_AMSDU) != !rx->chain_amsdu ||
 	    !(rxb->status & B67_RXB_STATUS_MORE) != last ||
 	    len != rxb->len ||
-	    (!descs && len > B67_RX_ROOM) || len < pad) {
+	    (!descs && len > room) || len < pad) {
 		b67_rx_chain_drop(rx, &stats->chain_marks, buf);
 		goto rest;
 	}
@@ -1529,10 +1821,10 @@ static bool b67_rx_descs_ok(const struct b67_rx *rx,
 {
 	unsigned int descs = FIELD_GET(B67_RXB_STATUS_DESCS, rxb->status);
 	unsigned int len = rxb->status & B67_RXB_STATUS_LEN;
+	unsigned int room = b67_rx_room(rx), size = rx->fifo->buf_size;
 
 	if (len != rxb->len ||
-	    len <= B67_RX_ROOM + (descs - 1) * B67_RX_BUF_SIZE ||
-	    len > B67_RX_ROOM + descs * B67_RX_BUF_SIZE)
+	    len <= room + (descs - 1) * size || len > room + descs * size)
 		return false;
 	if (rxb->flags & B67_RXB_FLAGS_FIRST)
 		return !(rxb->status & B67_RXB_STATUS_MORE) ==
@@ -1568,7 +1860,7 @@ static bool b67_rx_cont_status(const u8 *p)
 static bool b67_rx_cont(struct b67_rx *rx, struct b67_rx_buf *b,
 			struct sk_buff_head *frames)
 {
-	unsigned int n = min(rx->cont, B67_RX_BUF_SIZE);
+	unsigned int n = min_t(unsigned int, rx->cont, rx->fifo->buf_size);
 	const u8 *p = b->skb->data;
 
 	b67_rx_read(rx, b, max(n, B67_RXB_ZEROED));
@@ -1596,12 +1888,13 @@ static void b67_rx_descs_first(struct b67_rx *rx, struct b67_rx_buf *b,
 {
 	unsigned int len = min(status & B67_RXB_STATUS_LEN, B67_RX_DESCS_LOG);
 	unsigned int descs = FIELD_GET(B67_RXB_STATUS_DESCS, status);
+	unsigned int off = rx->fifo->offset;
 
-	b67_rx_read(rx, b, B67_RXB_PHY + len);
+	b67_rx_read(rx, b, off + len);
 	dev_info(rx->cdev, "frame of %u descriptors more: %*ph\n",
-		 descs, B67_RX_OFFSET, b->skb->data);
-	dev_info(rx->cdev, "frame of several descriptors, from +40: %*ph\n",
-		 len, b->skb->data + B67_RXB_PHY);
+		 descs, B67_RX_HDR, b->skb->data);
+	dev_info(rx->cdev, "frame of several descriptors, from +%u: %*ph\n",
+		 off, len, b->skb->data + off);
 	rx->descs_left = descs;
 }
 
@@ -1616,9 +1909,9 @@ static void b67_rx_descs_log(struct b67_rx *rx, struct b67_rx_buf *b)
 	b67_rx_read(rx, b, sizeof(__le32));
 	if (!get_unaligned_le32(b->skb->data))
 		return;
-	b67_rx_read(rx, b, B67_RX_OFFSET);
+	b67_rx_read(rx, b, B67_RX_HDR);
 	dev_info(rx->cdev, "frame of several descriptors: the next %*ph\n",
-		 B67_RX_OFFSET, b->skb->data);
+		 B67_RX_HDR, b->skb->data);
 }
 
 /*
@@ -1692,7 +1985,7 @@ static int b67_rx_amsdu_add(struct b67_rx *rx, struct b67_rx_buf *b,
 	unsigned int len = rxb->status & B67_RXB_STATUS_LEN;
 	unsigned int pad = b67_rx_pad(rxb->flags);
 	const u8 *buf = b->skb->data;
-	const u8 *p = buf + B67_RXB_PHY + pad;
+	const u8 *p = buf + rx->fifo->offset + pad;
 	unsigned int sub = 0, tail = 0, n;
 	const struct ieee80211_hdr *hdr;
 	struct sk_buff *skb;
@@ -1703,8 +1996,7 @@ static int b67_rx_amsdu_add(struct b67_rx *rx, struct b67_rx_buf *b,
 	    FIELD_GET(B67_RXB_FLAGS_INDEX, rxb->flags) !=
 	    skb_queue_len(&rx->amsdu) ||
 	    !(rxb->status & B67_RXB_STATUS_MORE) != last ||
-	    len != rxb->len ||
-	    len > B67_RX_BUF_SIZE - B67_RXB_PHY || len < pad)
+	    len != rxb->len || len > b67_rx_room(rx) || len < pad)
 		return -EINVAL;
 	len -= pad;
 	if (first) {
@@ -1786,7 +2078,7 @@ static void b67_rx_amsdu_end(struct b67_rx *rx, const u8 *buf,
 	struct ieee80211_rx_status st = {};
 	struct b67_rtap rtap = {};
 	enum b67_ppdu ppdu;
-	const u8 *entry;
+	const u8 *phys;
 	int freq;
 
 	freq = b67_rx_freq(rx, buf);
@@ -1813,8 +2105,8 @@ static void b67_rx_amsdu_end(struct b67_rx *rx, const u8 *buf,
 	stats->amsdus++;
 	stats->subframes += n;
 	ppdu = b67_rx_status_fill(rx, buf, skb, freq, rx->amsdu_phy,
-				  rx->amsdu_len, &st, &rtap, &entry);
-	b67_rx_log(rx, buf, rx->amsdu_phy, entry, ppdu, true, &st);
+				  rx->amsdu_len, &st, &rtap, &phys);
+	b67_rx_log(rx, buf, rx->amsdu_phy, phys, ppdu, true, &st);
 
 	/*
 	 * The same PN in all; mac80211 waits for the last of the MPDU. The
@@ -1879,8 +2171,8 @@ drop:
 }
 
 /*
- * A frame of a length from +40, as the frame status gives it, over
- * B67_MAXRXFRMLEN. [M] The MAC acknowledges an MPDU over the limit in an
+ * A frame of a length from +40, as the frame status gives it, over the
+ * limit. [M] The MAC acknowledges an MPDU over the limit in an
  * A-MPDU and cuts it there: its length is the limit and 8, and it is bad by
  * the CRC. Or it is longer than B67_RX_MPDU_MAX, which no chain takes. So it
  * is lost either way; it comes of a client that sends more than b67
@@ -1889,8 +2181,8 @@ drop:
 static void b67_rx_over(struct b67_rx *rx, unsigned int len)
 {
 	rx->stats.over++;
-	dev_warn_ratelimited(rx->cdev, "RX frame of %u bytes from +40, over the RX frame length limit of %u: lost\n",
-			     len, B67_MAXRXFRMLEN);
+	dev_warn_ratelimited(rx->cdev, "RX frame of %u bytes from +%u, over the RX frame length limit of %u: lost\n",
+			     len, rx->fifo->offset, rx->fifo->limit);
 }
 
 static void b67_rx_frame(struct b67_rx *rx, unsigned int slot,
@@ -1903,7 +2195,7 @@ static void b67_rx_frame(struct b67_rx *rx, unsigned int slot,
 	struct b67_rtap rtap = {};
 	enum b67_ppdu ppdu;
 	struct sk_buff *skb;
-	const u8 *buf, *phy, *entry;
+	const u8 *buf, *phy, *phys;
 	struct b67_rxb rxb;
 	u32 mac_status;
 	bool fcs_ok;
@@ -1939,7 +2231,7 @@ static void b67_rx_frame(struct b67_rx *rx, unsigned int slot,
 		return;
 	}
 	len = rxb.status & B67_RXB_STATUS_LEN;
-	if (len > B67_MAXRXFRMLEN)
+	if (len > rx->fifo->limit)
 		b67_rx_over(rx, len);
 	/*
 	 * Not seen with stock (dma.md 12.10.1). One that is not as
@@ -1949,7 +2241,7 @@ static void b67_rx_frame(struct b67_rx *rx, unsigned int slot,
 	 * first.
 	 */
 	rxb.flags = get_unaligned_le16(buf + B67_RXB_FLAGS);
-	rxb.len = get_unaligned_le16(buf + B67_RXB_LEN);
+	rxb.len = rx->fifo->phys ? len : get_unaligned_le16(buf + B67_RXB_LEN);
 	if (descs && !b67_rx_descs_ok(rx, &rxb)) {
 		stats->multi++;
 		stats->multi_descs++;
@@ -1966,8 +2258,7 @@ static void b67_rx_frame(struct b67_rx *rx, unsigned int slot,
 		return;
 	}
 	/* What the engine wrote, as far as it fits */
-	b67_rx_read(rx, b, B67_RXB_PHY +
-		    min(len, B67_RX_BUF_SIZE - B67_RXB_PHY));
+	b67_rx_read(rx, b, rx->fifo->offset + min(len, b67_rx_room(rx)));
 	if (rx->chain_n) {
 		b67_rx_chain_add(rx, b, &rxb, frames);
 		return;
@@ -1996,22 +2287,22 @@ static void b67_rx_frame(struct b67_rx *rx, unsigned int slot,
 		stats->multi++;
 		if (b67_rx_multi_log(rx, B67_RXM_MARKS))
 			dev_info(rx->cdev, "frame of several buffers, of marks not known: %*ph\n",
-				 B67_RX_OFFSET, buf);
+				 B67_RX_HDR, buf);
 		rx->rest = true;
 		return;
 	}
 	off = B67_PHY_LEN + b67_rx_pad(rxb.flags);
-	if (len < off + B67_MPDU_MIN ||
-	    len > B67_RX_BUF_SIZE - B67_RXB_PHY) {
+	if (len < off + B67_MPDU_MIN || len > b67_rx_room(rx)) {
 		stats->bad_len++;
 		return;
 	}
 	len -= off;
+	off += rx->fifo->offset;
 	freq = b67_rx_freq(rx, buf);
 	if (!freq)
 		return;
 	t = b67_rx_clock();
-	skb = b67_rx_take(rx, b, B67_RXB_PHY + off, len, sizeof(rtap));
+	skb = b67_rx_take(rx, b, off, len, sizeof(rtap));
 	if (!skb) {
 		stats->no_skb++;
 		return;
@@ -2020,9 +2311,9 @@ static void b67_rx_frame(struct b67_rx *rx, unsigned int slot,
 
 	st = IEEE80211_SKB_RXCB(skb);
 	memset(st, 0, sizeof(*st));
-	phy = buf + B67_RXB_PHY + off - B67_PHY_LEN;
+	phy = buf + off - B67_PHY_LEN;
 	ppdu = b67_rx_status_fill(rx, buf, skb, freq, phy, len, st, &rtap,
-				  &entry);
+				  &phys);
 	mac_status = get_unaligned_le32(buf + B67_RXB_MAC_STATUS);
 	fcs_ok = b67_rx_fcs_ok(rx, skb->data, len, mac_status);
 	if (!fcs_ok) {
@@ -2032,7 +2323,7 @@ static void b67_rx_frame(struct b67_rx *rx, unsigned int slot,
 		b67_rx_decrypted(rx, skb->data, mac_status, st);
 	}
 	/* Before the radiotap fields go over the PHY area */
-	b67_rx_log(rx, buf, phy, entry, ppdu, fcs_ok, st);
+	b67_rx_log(rx, buf, phy, phys, ppdu, fcs_ok, st);
 	b67_rx_rtap(skb, st, &rtap);
 	__skb_queue_tail(frames, skb);
 }
@@ -2056,6 +2347,9 @@ static void b67_rx_entry(struct b67_rx *rx, unsigned int i)
  * in the mask and stays set until acknowledged, which the stock driver never
  * does; that the W1C here has no other effect is not known. It is counted for
  * debugfs, once in each interrupt that finds it set.
+ *
+ * The 802.11be cores raise the FIFOs' RX interrupts by the 802.11 line, whose
+ * handler has b67_rx_dma_irq_ack() for them.
  */
 bool b67_rx_irq_ack(struct b67_rx *rx)
 {
@@ -2063,6 +2357,8 @@ bool b67_rx_irq_ack(struct b67_rx *rx)
 
 	if (!rx->rxs_on)
 		return false;
+	if (rx->wl->chip->be)
+		return b67_hwa_rxs_irq_ack(rx->wl);
 	status = bcmn_read32(rx->m2m, B67_M2M_INTSTATUS);
 	rx->stats.m2m_seen |= status;
 	if (!(status & B67_M2M_INT_RXS))
@@ -2079,9 +2375,40 @@ bool b67_rx_irq_ack(struct b67_rx *rx)
 	return true;
 }
 
+static bool b67_rx_fifo_irq_ack(struct b67_rx *rx)
+{
+	u16 reg = b67_rx_irq_reg(rx, B67_MMIO_DMA0_REASON);
+	u32 status = b67_read32(rx->wl, reg);
+
+	rx->stats.fifo0_seen |= status;
+	if (status & B67_DMAIRQ_RDESC_UFLOW)
+		rx->stats.underflows++;
+	status &= B67_DMAIRQ_RX_DONE | B67_DMAIRQ_RDESC_UFLOW;
+	if (status)
+		b67_write32(rx->wl, reg, status);
+	return status & B67_DMAIRQ_RX_DONE;
+}
+
+/*
+ * In the 802.11 line's hard handler, of the 802.11be cores: acknowledge what
+ * the FIFOs raised, before the interrupt status of the core that stands for
+ * them [T wl0 #1975768-1975777]. Returns whether one received.
+ */
+bool b67_rx_dma_irq_ack(struct b67_rx *rx)
+{
+	bool rcv0 = b67_rx_fifo_irq_ack(rx);
+
+	return b67_rx_fifo_irq_ack(rx->mgmt) || rcv0;
+}
+
+/* The M2M line's */
 void b67_rx_irq_mask(struct b67_rx *rx, bool mask)
 {
-	if (rx->rxs_on)
+	if (!rx->rxs_on)
+		return;
+	if (rx->wl->chip->be)
+		b67_hwa_rxs_irq_mask(rx->wl, mask);
+	else
 		bcmn_write32(rx->m2m, B67_M2M_INTMASK,
 			     mask ? 0 : B67_M2M_INT_RXS);
 }
@@ -2095,10 +2422,10 @@ struct bcmn_device *b67_rx_m2m(const struct b67_rx *rx)
 /* Gives the engine the buffers posted before @rx->cd's slot */
 static void b67_rx_refill(struct b67_rx *rx)
 {
-	unsigned int slot = (rx->cd + B67_RX_POSTED) % B67_RX_SLOTS;
+	unsigned int slot = (rx->cd + rx->fifo->posted) % rx->fifo->slots;
 
-	b67_write32(rx->wl, B67_RCV0(B67_DMA64_RXINDEX),
-		    lower_32_bits(rx->ring_dma) + slot * sizeof(*rx->ring));
+	b67_write32(rx->wl, b67_rx_reg(rx, B67_DMA64_RXINDEX),
+		    b67_rx_index(rx, slot));
 }
 
 /*
@@ -2117,89 +2444,173 @@ static void b67_rx_refill(struct b67_rx *rx)
  * Only the last buffer of an MPDU has its entry at +34 (dma.md 12.3), and
  * only a buffer with a frame status word has a header: not those of the
  * further descriptors of a frame, taken (@rx->cont_bufs) or not (@rx->skip).
+ *
+ * On the 802.11be cores nothing is waited for: their RX header has a signal.
  */
-static bool b67_rx_entry_due(struct b67_rx *rx, unsigned int wr, u32 status)
+static bool b67_rx_entry_due(struct b67_rx *rx, u32 status)
 {
 	struct b67_rx_buf *b = &rx->bufs[rx->slot_buf[rx->cd]];
 	const u8 *buf = b->skb->data;
 	u16 flags, ref;
 
 	/* @status: of b67_rx_status_due(), with the header read */
-	if (!rx->rxs_on || !status)
+	if (!rx->rxs_on || !status || rx->wl->chip->be)
 		return false;
 	flags = get_unaligned_le16(buf + B67_RXB_FLAGS);
 	if (!(flags & B67_RXB_FLAGS_LAST))
 		return false;
 	ref = get_unaligned_le16(buf + B67_RXB_RXS);
-	return FIELD_GET(B67_RXB_RXS_ENTRY, ref) == wr &&
+	return FIELD_GET(B67_RXB_RXS_ENTRY, ref) == rx->rxs_wr &&
 	       !b67_rx_status_entry(rx, ref);
 }
 
 /*
- * A look of the RX NAPI's poll: the entries, then at most @budget buffers'
- * frames, and the refill. The frames are added to @frames, for mac80211.
- * Returns the buffers taken; those past the budget wait for the next look.
+ * The slot of @status that the engine fills next, if below the ring's slots.
+ * On the 802.11be cores the field is 0, whatever the ring's address, until the
+ * engine takes its first descriptor [L]. After that it is so only at the start
+ * of a ring whose address has these bits 0; else the engine was reset.
  */
-unsigned int b67_rx_episode(struct b67_rx *rx, struct sk_buff_head *frames,
-			    unsigned int budget)
+static unsigned int b67_rx_next_slot(const struct b67_rx *rx, u32 status)
 {
-	unsigned int cd, wr = 0, slot, n, before = rx->stats.frames;
-	struct b67_wl *wl = rx->wl;
-	u32 tmp, status;
+	if (rx->wl->chip->be && !rx->cd && !FIELD_GET(B67_RXSTAT_CD, status))
+		return 0;
+	return b67_rx_status_slot(rx, status);
+}
+
+/*
+ * The slot that the engine fills next; false if its status has none. The next
+ * look reads it again: only b67_rx_dead() gives the FIFO up.
+ */
+static bool b67_rx_cd(struct b67_rx *rx, unsigned int *cd)
+{
+	u32 status = b67_read32(rx->wl, b67_rx_reg(rx, B67_DMA64_RXSTATUS));
+
+	*cd = b67_rx_next_slot(rx, status);
+	if (*cd < rx->fifo->slots) {
+		WRITE_ONCE(rx->bad, false);
+		return true;
+	}
+	if (!rx->bad_looks++)
+		dev_err(rx->cdev, "RCV%u status 0x%08x: outside the ring\n",
+			rx->fifo->nr, status);
+	if (!rx->bad) {
+		WRITE_ONCE(rx->bad_since, jiffies);
+		WRITE_ONCE(rx->bad, true);
+	}
+	return false;
+}
+
+static bool b67_rx_fifo_dead(const struct b67_rx *rx)
+{
+	u32 status;
+
+	if (!READ_ONCE(rx->bad) ||
+	    time_before(jiffies, READ_ONCE(rx->bad_since) +
+				 msecs_to_jiffies(B67_RX_DEAD_MS)))
+		return false;
+	status = b67_read32(rx->wl, b67_rx_reg(rx, B67_DMA64_RXSTATUS));
+	return b67_rx_next_slot(rx, status) >= rx->fifo->slots;
+}
+
+/*
+ * Whether a FIFO of the 802.11be cores has had no place in its ring for
+ * B67_RX_DEAD_MS and has none now: only a restart of the core brings it back.
+ * With the core up; for the watch, beside the NAPI.
+ */
+bool b67_rx_dead(const struct b67_rx *rx)
+{
+	return rx->wl->chip->be &&
+	       (b67_rx_fifo_dead(rx) || b67_rx_fifo_dead(rx->mgmt));
+}
+
+/* The new entries of the RX status; false if the write index is not one */
+static bool b67_rx_entries(struct b67_rx *rx)
+{
+	unsigned int wr;
+
+	if (rx->wl->chip->be) {
+		rx->stats.entries += b67_hwa_rxs_look(rx->wl);
+		return true;
+	}
+	/* Read twice, as the stock driver does */
+	bcmn_read32(rx->m2m, B67_RXS_WRITE);
+	wr = bcmn_read32(rx->m2m, B67_RXS_WRITE);
+	if (wr >= B67_RXS_ENTRIES) {
+		if (!rx->bad)
+			dev_err(rx->cdev, "RX-status write index 0x%08x: outside the ring\n",
+				wr);
+		rx->bad = true;
+		return false;
+	}
+	rx->rxs_wr = wr;
+	while (rx->rxs_read != wr) {
+		b67_rx_entry(rx, rx->rxs_read);
+		rx->rxs_read = (rx->rxs_read + 1) % B67_RXS_ENTRIES;
+		bcmn_write32(rx->m2m, B67_RXS_READ, rx->rxs_read);
+	}
+	return true;
+}
+
+/* At most @budget buffers of a FIFO, up to slot @cd, and the refill */
+static unsigned int b67_rx_ring(struct b67_rx *rx, unsigned int cd,
+				struct sk_buff_head *frames,
+				unsigned int budget)
+{
+	unsigned int slot, n, before = rx->stats.frames;
+	unsigned int slots = rx->fifo->slots;
+	u32 status;
 	u64 t;
 
-	rx->stats.episodes++;
-	tmp = b67_read32(wl, B67_RCV0(B67_DMA64_RXSTATUS));
-	cd = (tmp & B67_RXSTAT_CD) / sizeof(*rx->ring);
-	if (cd >= B67_RX_SLOTS) {
-		if (!rx->bad)
-			dev_err(rx->cdev, "RCV0 status 0x%08x: outside the ring\n",
-				tmp);
-		rx->bad = true;
+	if (rx->cd == cd || !budget)
 		return 0;
-	}
-
-	if (rx->rxs_on) {
-		/* Read twice, as the stock driver does */
-		bcmn_read32(rx->m2m, B67_RXS_WRITE);
-		wr = bcmn_read32(rx->m2m, B67_RXS_WRITE);
-		if (wr >= B67_RXS_ENTRIES) {
-			if (!rx->bad)
-				dev_err(rx->cdev, "RX-status write index 0x%08x: outside the ring\n",
-					wr);
-			rx->bad = true;
-			return 0;
-		}
-		while (rx->rxs_read != wr) {
-			b67_rx_entry(rx, rx->rxs_read);
-			rx->rxs_read = (rx->rxs_read + 1) % B67_RXS_ENTRIES;
-			bcmn_write32(rx->m2m, B67_RXS_READ, rx->rxs_read);
-		}
-	}
-
-	if (rx->cd == cd)
-		return 0;
-	n = (cd + B67_RX_SLOTS - rx->cd) % B67_RX_SLOTS;
+	n = (cd + slots - rx->cd) % slots;
 	rx->stats.filled_max = max(rx->stats.filled_max, n);
 	for (n = 0; rx->cd != cd && n < budget; ) {
 		if (b67_rx_status_due(rx, &status))
 			break;
-		if (b67_rx_entry_due(rx, wr, status)) {
+		if (b67_rx_entry_due(rx, status)) {
 			rx->stats.entry_waits++;
 			break;
 		}
 		t = b67_rx_clock();
 		b67_rx_frame(rx, rx->cd, frames);
 		b67_rx_time(rx, B67_RXT_FRAME, t, 1);
-		slot = (rx->cd + B67_RX_POSTED) % B67_RX_SLOTS;
+		slot = (rx->cd + rx->fifo->posted) % slots;
 		b67_rx_post(rx, slot, rx->slot_buf[rx->cd]);
-		rx->cd = (rx->cd + 1) % B67_RX_SLOTS;
+		rx->cd = (rx->cd + 1) % slots;
 		if (!(++n % B67_RX_REFILL) && rx->cd != cd)
 			b67_rx_refill(rx);
 	}
 	rx->stats.episode_max = max(rx->stats.episode_max,
 				    rx->stats.frames - before);
 	b67_rx_refill(rx);
+	return n;
+}
+
+/*
+ * A look of the RX NAPI's poll: the entries, then at most @budget buffers'
+ * frames, and the refill. The frames are added to @frames, for mac80211.
+ * Returns the buffers taken; those past the budget wait for the next look.
+ * FIFO 2's go first: a station's data come after the frames that let it in.
+ * A FIFO whose status is outside its ring does not stop the other.
+ */
+unsigned int b67_rx_episode(struct b67_rx *rx, struct sk_buff_head *frames,
+			    unsigned int budget)
+{
+	unsigned int cd, mgmt_cd, n = 0;
+	bool data, mgmt;
+
+	rx->stats.episodes++;
+	data = b67_rx_cd(rx, &cd);
+	mgmt = rx->mgmt && b67_rx_cd(rx->mgmt, &mgmt_cd);
+	if (!data && !mgmt)
+		return 0;
+	if (rx->rxs_on && !b67_rx_entries(rx))
+		return 0;
+	if (mgmt)
+		n = b67_rx_ring(rx->mgmt, mgmt_cd, frames, budget);
+	if (data)
+		n += b67_rx_ring(rx, cd, frames, budget - n);
 	return n;
 }
 
@@ -2259,18 +2670,20 @@ static void b67_rx_times_dump(struct b67_rx *rx, struct seq_file *s)
 		   b67_rx_us(ns[B67_RXT_STACK]));
 }
 
-/* How many frames come at once, with the time, for rates */
-void b67_rx_dump(struct b67_rx *rx, struct seq_file *s)
+static void b67_rx_fifo_dump(struct b67_rx *rx, struct seq_file *s)
 {
 	const struct b67_rx_stats *stats = &rx->stats;
 
-	seq_printf(s, "read at %llu ms\n",
-		   div_u64(ktime_get_mono_fast_ns(), NSEC_PER_MSEC));
 	seq_printf(s, "received: %u frames in %u interrupts with RX status, at most %u in one; %u RX-status entries, %u frames with that of the frame before; %u interrupts left a frame for its entry, %u frames without one\n",
 		   READ_ONCE(stats->frames), READ_ONCE(stats->episodes),
 		   READ_ONCE(stats->episode_max), READ_ONCE(stats->entries),
 		   READ_ONCE(stats->same_entry), READ_ONCE(stats->entry_waits),
 		   READ_ONCE(stats->no_entry));
+	if (rx->wl->chip->be)
+		seq_printf(s, "status outside the ring: at %u looks, %s\n",
+			   READ_ONCE(rx->bad_looks),
+			   READ_ONCE(rx->bad) ? "at the last too" :
+						"not at the last");
 	seq_printf(s, "PPDUs by MPDUs, as the frames of an RX-status entry: %u of 1, %u of 2-7, %u of 8-15, %u of 16-31, %u of 32-63, %u of more\n",
 		   READ_ONCE(stats->sizes[0]), READ_ONCE(stats->sizes[1]),
 		   READ_ONCE(stats->sizes[2]), READ_ONCE(stats->sizes[3]),
@@ -2294,8 +2707,8 @@ void b67_rx_dump(struct b67_rx *rx, struct seq_file *s)
 		   READ_ONCE(stats->multi), READ_ONCE(stats->multi_descs));
 	b67_rx_dec_dump(s, "data", &stats->dec);
 	b67_rx_dec_dump(s, "management", &stats->dec_mgmt);
-	seq_printf(s, "RX frame length limit: %u bytes from +40; frames over it, lost: %u\n",
-		   B67_MAXRXFRMLEN, READ_ONCE(stats->over));
+	seq_printf(s, "RX frame length limit: %u bytes from +%u; frames over it, lost: %u\n",
+		   rx->fifo->limit, rx->fifo->offset, READ_ONCE(stats->over));
 	seq_printf(s, "FCS by the CRC: %s; without KEEP_BAD %u frames taken with the MAC's bit set, %u checked as a sample (ax_rx_crc_sample %u), %u of them bad, taken\n",
 		   READ_ONCE(rx->keep_bad) ? "every frame not decrypted (KEEP_BAD)" :
 		   "none",
@@ -2303,7 +2716,7 @@ void b67_rx_dump(struct b67_rx *rx, struct seq_file *s)
 		   READ_ONCE(modparam_ax_rx_crc_sample),
 		   READ_ONCE(stats->crc_sample_bad));
 	seq_printf(s, "ring: at most %u of the %u buffers posted were filled at an interrupt; given back every %u taken; %u interrupts found it run out (I_RU)\n",
-		   READ_ONCE(stats->filled_max), B67_RX_POSTED,
+		   READ_ONCE(stats->filled_max), rx->fifo->posted,
 		   B67_RX_REFILL, READ_ONCE(stats->underflows));
 	seq_printf(s, "buffers: %u handed up with their frames, %u frames copied out of theirs\n",
 		   READ_ONCE(stats->taken), READ_ONCE(stats->copied));
@@ -2316,16 +2729,29 @@ void b67_rx_dump(struct b67_rx *rx, struct seq_file *s)
 	b67_rx_times_dump(rx, s);
 }
 
+/* How many frames come at once, with the time, for rates */
+void b67_rx_dump(struct b67_rx *rx, struct seq_file *s)
+{
+	seq_printf(s, "read at %llu ms\n",
+		   div_u64(ktime_get_mono_fast_ns(), NSEC_PER_MSEC));
+	b67_rx_fifo_dump(rx, s);
+	if (!rx->mgmt)
+		return;
+	seq_printf(s, "FIFO %u:\n", rx->mgmt->fifo->nr);
+	b67_rx_fifo_dump(rx->mgmt, s);
+	b67_hwa_dump(rx->wl, s);
+}
+
 /* What was received since the set-up, with the core still clocked */
 void b67_rx_summary(struct b67_rx *rx)
 {
 	const struct b67_rx_stats *stats = &rx->stats;
 
-	dev_info(rx->cdev, "received in %u interrupts: %u frames (%u management, %u control, %u data, %u extension), %u RX-status entries; RCV0 status 0x%08x, FIFO 0 status seen 0x%08x\n",
+	dev_info(rx->cdev, "received in %u interrupts: %u frames (%u management, %u control, %u data, %u extension), %u RX-status entries; RCV%u status 0x%08x, FIFO status seen 0x%08x\n",
 		 stats->episodes, stats->frames, stats->types[0],
 		 stats->types[1], stats->types[2], stats->types[3],
-		 stats->entries,
-		 b67_read32(rx->wl, B67_RCV0(B67_DMA64_RXSTATUS)),
+		 stats->entries, rx->fifo->nr,
+		 b67_read32(rx->wl, b67_rx_reg(rx, B67_DMA64_RXSTATUS)),
 		 stats->fifo0_seen);
 	dev_info(rx->cdev, "PPDUs: %u CCK, %u legacy OFDM, %u HT, %u VHT SU, %u HE SU, %u HE TB, %u not decoded; %u with a bad FCS, %u without their RX-status entry (%u interrupts left one for it), %u with that of the frame before; HE SU: %u of the GI 0.8 us, %u of 1.6 us, %u of 3.2 us, %u with STBC, %u with DCM\n",
 		 stats->ppdus[B67_PPDU_CCK],
@@ -2340,9 +2766,9 @@ void b67_rx_summary(struct b67_rx *rx)
 		 stats->he_gi[NL80211_RATE_INFO_HE_GI_1_6],
 		 stats->he_gi[NL80211_RATE_INFO_HE_GI_3_2],
 		 stats->he_stbc, stats->he_dcm);
-	dev_info(rx->cdev, "FCS: of the frames not decrypted %u are bad by the CRC and good for the MAC, %u the other way round; over the RX frame length limit of %u from +40, lost: %u\n",
-		 stats->fcs_diff[0], stats->fcs_diff[1], B67_MAXRXFRMLEN,
-		 stats->over);
+	dev_info(rx->cdev, "FCS: of the frames not decrypted %u are bad by the CRC and good for the MAC, %u the other way round; over the RX frame length limit of %u from +%u, lost: %u\n",
+		 stats->fcs_diff[0], stats->fcs_diff[1], rx->fifo->limit,
+		 rx->fifo->offset, stats->over);
 	dev_info(rx->cdev, "FCS without KEEP_BAD: %u frames taken with the MAC's bit set; %u checked by the CRC as a sample, %u of them bad, taken\n",
 		 stats->fcs_unchecked, stats->crc_sampled,
 		 stats->crc_sample_bad);
@@ -2363,28 +2789,51 @@ void b67_rx_summary(struct b67_rx *rx)
 			 stats->m2m_seen,
 			 bcmn_read32(rx->m2m, B67_RXS_WRITE),
 			 bcmn_read32(rx->m2m, B67_RXS_READ));
+	if (rx->mgmt)
+		b67_rx_summary(rx->mgmt);
 }
 
-/* The first step of a down, before the MAC is suspended */
+/*
+ * The first step of a down, before the MAC is suspended; on the 802.11be cores
+ * after it is [T wl1 #454661-454678 of the capture with multi-link]
+ */
 void b67_rx_status_stop(struct b67_rx *rx)
 {
 	if (!rx->rxs_on)
 		return;
+	if (rx->wl->chip->be) {
+		b67_hwa_stop(rx->wl);
+		rx->rxs_on = false;
+		return;
+	}
 	b67_rx_ch3(rx, false);
 	bcmn_write32(rx->m2m, B67_M2M_INTMASK, 0);
 	bcmn_mask32(rx->m2m, B67_RXS_CTL, ~B67_RXS_CTL_EN);
 	rx->rxs_on = false;
 }
 
-/* With the MAC suspended */
+/*
+ * With the MAC suspended. The buffers are the engine's until it is disabled, or
+ * the core is in reset (b67_rx_release()).
+ */
 void b67_rx_stop(struct b67_rx *rx)
 {
 	struct b67_wl *wl = rx->wl;
+	u32 status;
 
 	if (!rx->rcv0_on)
 		return;
-	b67_write32(wl, B67_RCV0(B67_DMA64_RXCTL), 0);
+	b67_write32(wl, b67_rx_reg(rx, B67_DMA64_RXCTL), 0);
+	if (read_poll_timeout_atomic(b67_read32, status,
+				     !(status & B67_DMA64_RXSTAT), 1,
+				     B67_RX_STOP_US, false, wl,
+				     b67_rx_reg(rx, B67_DMA64_RXSTATUS)))
+		dev_err(rx->cdev, "RCV%u not stopped: status 0x%08x\n",
+			rx->fifo->nr, status);
+	else
+		dev_info(rx->cdev, "RCV%u stopped: status 0x%08x\n",
+			 rx->fifo->nr, status);
 	rx->rcv0_on = false;
-	dev_info(rx->cdev, "RCV0 stopped: status 0x%08x\n",
-		 b67_read32(wl, B67_RCV0(B67_DMA64_RXSTATUS)));
+	if (rx->mgmt)
+		b67_rx_stop(rx->mgmt);
 }

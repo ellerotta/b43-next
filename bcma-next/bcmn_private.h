@@ -34,6 +34,7 @@ int bcmn_bus_resume(struct bcmn_bus *bus);
 
 /* scan.c */
 void bcmn_detect_chip(struct bcmn_bus *bus);
+void bcmn_unmap_core(struct bcmn_device *core);
 int bcmn_bus_scan(struct bcmn_bus *bus);
 
 /* sprom.c */
@@ -41,12 +42,20 @@ int bcmn_sprom_get(struct bcmn_bus *bus);
 
 /* driver_chipcommon.c */
 /*
- * The WLAN of the BCM63178 and the BCM6755: what its ChipCommon and PMU
- * need is not known, so they are left as the boot loader set them up.
+ * The WLANs of the BCM63178, the BCM6755 and the BCM6764: ChipCommon and the
+ * PMU are left as they are found. What they need for the radio is the 802.11
+ * driver's.
  */
 static inline bool bcmn_cc_left_alone(struct bcmn_bus *bus)
 {
-	return bus->chipinfo.id == BCMN_CHIP_ID_BCM63178;
+	switch (bus->chipinfo.id) {
+	case BCMN_CHIP_ID_BCM63178:
+	case BCMN_CHIP_ID_BCM6764_5G:
+	case BCMN_CHIP_ID_BCM6764_2G:
+		return true;
+	default:
+		return false;
+	}
 }
 void bcmn_core_chipcommon_early_init(struct bcmn_drv_cc *cc);
 void bcmn_core_chipcommon_init(struct bcmn_drv_cc *cc);

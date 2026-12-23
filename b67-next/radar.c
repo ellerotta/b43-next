@@ -526,7 +526,7 @@ int b67_radar_alloc(struct b67_wl *wl)
 {
 	struct b67_radar *r;
 
-	if (!b67_modparam_ax_dfs || b67_band_2g(wl))
+	if (!b67_dfs(wl) || b67_band_2g(wl))
 		return 0;
 	r = kzalloc(sizeof(*r), GFP_KERNEL);
 	if (!r)

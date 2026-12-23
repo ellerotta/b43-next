@@ -109,12 +109,21 @@ struct b67_link {
 	bool bfee;		/* An SU beamformee in the format */
 	u16 dl_link;		/* HE: bits of word 10 of a user of DL OFDMA */
 	bool moved;		/* A part: of a relink at a new width */
+	/* Of the 802.11be cores, with HE: b67_txrec_link_caps() */
+	u8 nss;			/* To it and from it */
+	u8 he_caps;		/* B67_LINK_HE_* */
+#define B67_LINK_HE_RX_1024_SMALL_RU	BIT(0)
+#define B67_LINK_HE_TX_1024_SMALL_RU	BIT(1)
+#define B67_LINK_HE_LDPC		BIT(2)
+#define B67_LINK_HE_BSR			BIT(3)
 };
 
 void b67_rate_legacy(struct b67_rate *rate, u16 hw_value, u8 cores);
 bool b67_rate_bf_power(u8 format, u8 streams, u8 mcs);
 bool b67_rate_known(const struct b67_rate *rate);
 bool b67_rate_he32(void);
+void b67_txrec_link_caps(struct b67_link *link,
+			 const struct ieee80211_sta *sta);
 
 struct b67_txrec *b67_txrec_alloc(struct b67_wl *wl);
 void b67_txrec_free(struct b67_txrec *txrec);

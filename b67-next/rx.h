@@ -54,8 +54,10 @@ void b67_rx_limit(struct b67_rx *rx);
 void b67_rx_keep_bad(struct b67_rx *rx, bool on);
 void b67_rx_status_init(struct b67_rx *rx);
 bool b67_rx_irq_ack(struct b67_rx *rx);
+bool b67_rx_dma_irq_ack(struct b67_rx *rx);
 void b67_rx_irq_mask(struct b67_rx *rx, bool mask);
 bool b67_rx_status_waits(const struct b67_rx *rx);
+bool b67_rx_dead(const struct b67_rx *rx);
 struct bcmn_device *b67_rx_m2m(const struct b67_rx *rx);
 unsigned int b67_rx_episode(struct b67_rx *rx, struct sk_buff_head *frames,
 			    unsigned int budget);
@@ -66,5 +68,32 @@ void b67_rx_time(struct b67_rx *rx, enum b67_rx_part part, u64 since,
 		 unsigned int n);
 void b67_rx_status_stop(struct b67_rx *rx);
 void b67_rx_stop(struct b67_rx *rx);
+
+/*
+ * be_hwa.c: the status rings of the 802.11be cores. A TX status is a record of
+ * B67_TXS_WORDS words. The TX NAPI's poll takes them one after the other with
+ * b67_txs_next(), each valid until it gives all of them back with
+ * b67_txs_done(). The masks and the acknowledgements are under wl->irq_lock.
+ */
+#define B67_TXS_WORDS			20
+
+const __le32 *b67_txs_next(struct b67_wl *wl);
+void b67_txs_done(struct b67_wl *wl);
+bool b67_txs_irq_ack(struct b67_wl *wl);
+void b67_txs_irq_mask(struct b67_wl *wl, bool mask);
+
+/* What a PHY status begins with, as b67_hwa_rxs_find() has it */
+#define B67_PHYS_LEN			12
+
+/* For rx.c */
+struct bcmn_device *b67_hwa_alloc(struct b67_wl *wl);
+void b67_hwa_free(struct b67_wl *wl);
+void b67_hwa_init(struct b67_wl *wl);
+void b67_hwa_stop(struct b67_wl *wl);
+bool b67_hwa_rxs_irq_ack(struct b67_wl *wl);
+void b67_hwa_rxs_irq_mask(struct b67_wl *wl, bool mask);
+unsigned int b67_hwa_rxs_look(struct b67_wl *wl);
+const u8 *b67_hwa_rxs_find(struct b67_wl *wl, u16 ref);
+void b67_hwa_dump(struct b67_wl *wl, struct seq_file *s);
 
 #endif /* B67_RX_H_ */
