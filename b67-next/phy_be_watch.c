@@ -30,9 +30,19 @@ module_param_named(be_watch, b67_modparam_be_watch, uint, 0444);
 MODULE_PARM_DESC(be_watch,
 		 "BCM6764 PHY's periodic jobs: 1 measures the noise, 2 also has the CCA's thresholds follow it, 4 reads the temperature, 8 lowers the sensitivity under interference (default 0)");
 
-/* Stock's tick [T 1130651-1151995]; the temperature each 30th [I] */
-#define B67_BE_TICK_MS			1020
-#define B67_BE_TEMP_TICKS		30
+/*
+ * Stock's tick [T 1130651-1151995], and the temperature's, each 10th: 10.24 s
+ * in all captures, 53 times from 1026 s on in that of 2026-12-23 18:20
+ */
+#define B67_BE_TICK_MS			1024
+#define B67_BE_TEMP_TICKS		10
+
+/*
+ * The first tick after an up or a switch: b67_set_chanspec() has the core
+ * tuned by then. Stock's first measurement ends within 0.14 s of the end of an
+ * init, 7 times in the capture of 2026-12-23 18:29.
+ */
+#define B67_BE_FIRST_MS			50
 
 /**************************************************
  * The noise
@@ -55,9 +65,17 @@ MODULE_PARM_DESC(be_watch,
 #define  B67_BE_NOISE_STATUS_DONE	0x0002
 #define B67_BE_NOISE_RESULT		0x3589
 
-/* Measurements of a tick, and the pause after which one is there */
+/*
+ * Measurements of a tick and of a scan's visit, and the pause after which one
+ * is there. One that is not is left out and not made up for, as stock does it:
+ * its ticks have 5 reads with such ones among them too, which were up to 1.2 %
+ * at 5 GHz and 2.8 % at 2.4 GHz. Those of a visit are as stock has them
+ * in a scan [D phy_ac_hwknoise_engine].
+ */
 #define B67_BE_NOISE_RUNS		5
 #define B67_BE_NOISE_MS			10
+#define B67_BE_NOISE_VISIT_RUNS		3
+#define B67_BE_NOISE_VISIT_MS		7
 
 /*
  * The fixed part of a result: the thresholds step at the results of 3 modulo 4
@@ -294,43 +312,53 @@ static bool b67_be_watch_ready(struct b67_wl *wl)
 	       !READ_ONCE(wl->scan);
 }
 
+/* The mean of the RF cores, for the channel's survey */
+static void b67_be_noise_survey(struct b67_wl *wl, const s8 *noise)
+{
+	b67_survey_noise(wl, (noise[0] + noise[1]) * 100 / B67_PHY_AX_CORES);
+}
+
 /*
- * The mutex is not held over the measurements: a switch between two of them
- * begins a new @tune, and the tick ends
+ * The next step of a tick's measurements, or of a scan's visit: the one that
+ * runs is read, and another started. Returns the ms until the step after it,
+ * or 0 at the end. The survey has the quietest one of a tick, as the thresholds
+ * do. A visit has them for the survey alone, and each of them, as one of an
+ * active scan can be over before the last.
  */
-static void b67_be_noise_tick(struct b67_wl *wl)
+static unsigned int b67_be_noise_step(struct b67_wl *wl)
 {
 	struct b67_phy_be *be = wl->phy_be;
-	s8 noise[B67_PHY_AX_CORES], best[B67_PHY_AX_CORES] = { 0 };
-	unsigned int i, tune;
-	bool any = false;
+	unsigned int runs = wl->visit ? B67_BE_NOISE_VISIT_RUNS :
+					B67_BE_NOISE_RUNS;
+	s8 noise[B67_PHY_AX_CORES];
 
-	mutex_lock(&wl->mutex);
-	tune = be->tune;
-	for (i = 0; i < B67_BE_NOISE_RUNS; i++) {
-		if (!b67_be_watch_ready(wl) || be->tune != tune)
-			goto out;
-		b67_be_noise_start(wl);
-		mutex_unlock(&wl->mutex);
-		msleep(B67_BE_NOISE_MS);
-		mutex_lock(&wl->mutex);
-		if (!b67_be_watch_ready(wl) || be->tune != tune)
-			goto out;
-		if (!b67_be_noise_read(wl, noise)) {
-			be->noise_misses++;
-			continue;
-		}
+	if (!be->run) {
+		be->noise_any = false;
+	} else if (!b67_be_noise_read(wl, noise)) {
+		be->noise_misses++;
+	} else {
 		be->noise_runs++;
-		if (!any || noise[0] + noise[1] < best[0] + best[1])
-			memcpy(best, noise, sizeof(best));
-		any = true;
+		if (!be->noise_any ||
+		    noise[0] + noise[1] < be->best[0] + be->best[1])
+			memcpy(be->best, noise, sizeof(be->best));
+		be->noise_any = true;
+		if (wl->visit)
+			b67_be_noise_survey(wl, noise);
 	}
-	if (any) {
-		memcpy(be->noise, best, sizeof(be->noise));
-		b67_be_noise_follow(wl, best);
+	if (be->run < runs) {
+		be->run++;
+		b67_be_noise_start(wl);
+		return wl->visit ? B67_BE_NOISE_VISIT_MS : B67_BE_NOISE_MS;
 	}
-out:
-	mutex_unlock(&wl->mutex);
+	be->run = 0;
+	if (!be->noise_any || wl->visit)
+		return 0;
+	b67_be_noise_survey(wl, be->best);
+	if (b67_be_watch_ready(wl)) {
+		memcpy(be->noise, be->best, sizeof(be->noise));
+		b67_be_noise_follow(wl, be->best);
+	}
+	return 0;
 }
 
 /**************************************************
@@ -431,13 +459,17 @@ static void b67_be_desense_apply(struct b67_wl *wl)
 				      core * B67_PHY_AX_CORE_STRIDE, 0);
 }
 
-/* What an init leaves, which the levels add to: at the end of an init */
+/*
+ * What an init leaves, which the levels add to: at the end of an init. Stock's
+ * first step came three ticks after its first one there [T 1143524].
+ */
 void b67_phy_be_desense_reset(struct b67_wl *wl)
 {
 	struct b67_phy_be *be = wl->phy_be;
 	unsigned int i;
 
 	memset(&be->desense, 0, sizeof(be->desense));
+	be->desense.skip = 2;
 	for (i = 0; i < ARRAY_SIZE(be->desense.ring); i++)
 		be->desense.ring[i] = B67_BE_DESENSE_COUNTS_START;
 	for (i = 0; i < B67_BE_LESI_GAINS; i++)
@@ -462,7 +494,7 @@ static bool b67_be_desense_step(struct b67_be_desense *d, u32 count, int limit)
 	unsigned int first = 0, second = 0, i, need;
 
 	if (d->skip) {
-		d->skip = false;
+		d->skip--;
 		return false;
 	}
 	d->ring[d->pos] = count;
@@ -515,14 +547,17 @@ static bool b67_be_desense_step(struct b67_be_desense *d, u32 count, int limit)
 	d->half = half;
 	for (i = 0; i < ARRAY_SIZE(d->ring); i++)
 		d->ring[i] = B67_BE_DESENSE_COUNTS_START;
-	d->skip = true;
+	d->skip = 1;
 	return true;
 }
 
 /*
- * Without a station whose signal is known the level ends where the LESI
- * detector goes off, before the thresholds rise: a new one must be heard. This
- * is not from stock, whose level then is not known.
+ * The level that the weakest station allows. Without one it is
+ * B67_BE_DESENSE_LESI, as stock's: 100 s there with 700 to 4400 false carriers
+ * a tick, and up to 32 from the join of a station on [T 1143524 to the end]. But
+ * after the last station stock goes back by 1 dB a step, half a minute from the
+ * levels it has with one nearby, and all that time does not hear one far away
+ * [D wlc_watchdog, wlc_phy_desense_aci_engine_acphy]. Here it is one step.
  */
 static int b67_be_desense_limit(struct b67_wl *wl)
 {
@@ -542,16 +577,10 @@ static void b67_be_desense_tick(struct b67_wl *wl)
 	struct b67_phy_be *be = wl->phy_be;
 	struct b67_be_desense *d = &be->desense;
 	u16 now, delta[B67_BE_COUNTERS];
+	bool based = d->based;
 	unsigned int i;
-	bool based;
 	int count;
 
-	mutex_lock(&wl->mutex);
-	based = d->based;
-	if (!b67_be_watch_ready(wl)) {
-		d->based = false;
-		goto out;
-	}
 	for (i = 0; i < B67_BE_COUNTERS; i++) {
 		now = b67_shm_read16(wl, B67_SHM_SHARED, shm[i]);
 		delta[i] = now - d->last[i];
@@ -559,22 +588,20 @@ static void b67_be_desense_tick(struct b67_wl *wl)
 	}
 	d->based = true;
 	if (!based)
-		goto out;
+		return;
 	count = delta[0] + 2 * delta[1];
 	if (b67_chanspec_2g(be->chanspec))
 		count -= delta[2] + 2 * delta[3];
 	d->count = max(count, 0);
 	if (!b67_be_desense_step(d, d->count, b67_be_desense_limit(wl)))
-		goto out;
+		return;
 	be->desense_steps++;
 	if (b67_mac_suspend(wl)) {
 		be->watch_errs++;
-		goto out;
+		return;
 	}
 	b67_be_desense_apply(wl);
 	b67_mac_resume(wl);
-out:
-	mutex_unlock(&wl->mutex);
 }
 
 /**************************************************
@@ -780,12 +807,9 @@ static void b67_be_temp_tick(struct b67_wl *wl)
 {
 	struct b67_phy_be *be = wl->phy_be;
 
-	mutex_lock(&wl->mutex);
-	if (!b67_be_watch_ready(wl))
-		goto out;
 	if (b67_mac_suspend(wl)) {
 		be->watch_errs++;
-		goto out;
+		return;
 	}
 	if (b67_be_temp_read(wl)) {
 		be->temp_max = be->temp_runs ? max(be->temp_max, be->temp) :
@@ -795,29 +819,64 @@ static void b67_be_temp_tick(struct b67_wl *wl)
 		be->temp_misses++;
 	}
 	b67_mac_resume(wl);
-out:
-	mutex_unlock(&wl->mutex);
 }
 
 /**************************************************
  * The job
  **************************************************/
 
+static void b67_be_watch_queue(struct b67_wl *wl, unsigned int ms)
+{
+	/* A jiffy more, as a delayed work can run up to one sooner */
+	ieee80211_queue_delayed_work(wl->hw, &wl->phy_be->work,
+				     msecs_to_jiffies(ms) + 1);
+}
+
+/*
+ * A tick, up to the start of its noise measurements; those are steps of their
+ * own, so that nothing sleeps on mac80211's queue, which other works wait in.
+ * Returns the ms until the first of them, or 0 without one.
+ */
+static unsigned int b67_be_tick(struct b67_wl *wl)
+{
+	struct b67_phy_be *be = wl->phy_be;
+
+	if (b67_be_watch_ready(wl)) {
+		if (b67_modparam_be_watch & B67_BE_JOB_DESENSE)
+			b67_be_desense_tick(wl);
+		if ((b67_modparam_be_watch & B67_BE_JOB_TEMP) &&
+		    !(be->ticks++ % B67_BE_TEMP_TICKS))
+			b67_be_temp_tick(wl);
+	} else {
+		be->desense.based = false;
+	}
+	if (!(b67_modparam_be_watch & (B67_BE_JOB_NOISE | B67_BE_JOB_CRS)) ||
+	    !wl->up || !wl->tuned || !be->chanspec)
+		return 0;
+	return b67_be_noise_step(wl);
+}
+
+/* An init and a switch end the measurements (@run) in between two steps */
 static void b67_be_watch_work(struct work_struct *work)
 {
 	struct b67_phy_be *be = container_of(to_delayed_work(work),
 					     struct b67_phy_be, work);
 	struct b67_wl *wl = be->wl;
+	unsigned int ms;
 
-	if (b67_modparam_be_watch & B67_BE_JOB_DESENSE)
-		b67_be_desense_tick(wl);
-	if (b67_modparam_be_watch & (B67_BE_JOB_NOISE | B67_BE_JOB_CRS))
-		b67_be_noise_tick(wl);
-	if ((b67_modparam_be_watch & B67_BE_JOB_TEMP) &&
-	    !(be->ticks++ % B67_BE_TEMP_TICKS))
-		b67_be_temp_tick(wl);
-	ieee80211_queue_delayed_work(wl->hw, &be->work,
-				     msecs_to_jiffies(B67_BE_TICK_MS));
+	mutex_lock(&wl->mutex);
+	if (be->run) {
+		ms = b67_be_noise_step(wl);
+	} else {
+		be->due = jiffies + msecs_to_jiffies(B67_BE_TICK_MS);
+		ms = b67_be_tick(wl);
+	}
+	if (ms)
+		b67_be_watch_queue(wl, ms);
+	else
+		ieee80211_queue_delayed_work(wl->hw, &be->work,
+			max_t(long, be->due - jiffies, 1));
+	mutex_unlock(&wl->mutex);
 }
 
 void b67_phy_be_watch_init(struct b67_phy_be *be)
@@ -829,13 +888,25 @@ void b67_phy_be_watch_init(struct b67_phy_be *be)
 void b67_phy_be_watch_start(struct b67_wl *wl)
 {
 	if (b67_modparam_be_watch)
-		ieee80211_queue_delayed_work(wl->hw, &wl->phy_be->work,
-					     msecs_to_jiffies(B67_BE_TICK_MS));
+		b67_be_watch_queue(wl, B67_BE_FIRST_MS);
 }
 
 void b67_phy_be_watch_stop(struct b67_wl *wl)
 {
 	cancel_delayed_work_sync(&wl->phy_be->work);
+}
+
+/*
+ * After a switch, under the mutex: a tick soon, for the noise there. A visit
+ * is tuned when the mutex is free. If the work waits for the mutex now, its
+ * tick comes before, finds the core not tuned yet and leaves this one queued.
+ */
+void b67_phy_be_watch_switch(struct b67_wl *wl, bool visit)
+{
+	if (!b67_modparam_be_watch)
+		return;
+	cancel_delayed_work(&wl->phy_be->work);
+	b67_be_watch_queue(wl, visit ? 0 : B67_BE_FIRST_MS);
 }
 
 void b67_phy_be_watch_dump(struct b67_wl *wl, struct seq_file *s)
@@ -845,9 +916,10 @@ void b67_phy_be_watch_dump(struct b67_wl *wl, struct seq_file *s)
 	mutex_lock(&wl->mutex);
 	seq_printf(s, "jobs 0x%x, chanspec 0x%04x\n", b67_modparam_be_watch,
 		   be->chanspec);
-	seq_printf(s, "noise %d %d dBm, %u measurements, %u not done in time\n",
-		   be->noise[0], be->noise[1], be->noise_runs,
-		   be->noise_misses);
+	if (be->noise_runs)
+		seq_printf(s, "noise %d %d dBm, %u measurements, %u not done in time\n",
+			   be->noise[0], be->noise[1], be->noise_runs,
+			   be->noise_misses);
 	if (be->crs)
 		seq_printf(s, "threshold %u for levels %d %d, %u moves\n",
 			   be->crs, be->level[0], be->level[1], be->crs_moves);

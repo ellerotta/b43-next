@@ -1104,7 +1104,7 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running)
 		list = b67_be_switch_list(be, cs);
 	be->chanspec = chanspec;
 	be->timeouts = 0;
-	be->tune++;
+	be->run = 0;
 	be->ring_n = 0;
 	be->crs = 0;
 	wl->ax.tbl_gate_depth = 0;
@@ -1211,11 +1211,6 @@ static void b67_phy_be_watch_free(struct b67_wl *wl)
 	wl->phy_be = NULL;
 	iounmap(be->dsp);
 	kfree(be);
-}
-
-/* A switch is an init here, which starts the jobs' state again */
-static void b67_phy_be_watch_switch(struct b67_wl *wl, bool visit)
-{
 }
 
 /**************************************************

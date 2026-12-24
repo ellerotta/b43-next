@@ -32,7 +32,7 @@ struct b67_be_desense {
 	bool half;
 	int low, high;			/* The last levels too low, too high */
 	unsigned int ticks;		/* Below the limit, at this level */
-	bool skip;			/* The tick after a step */
+	unsigned int skip;		/* Ticks that do not count */
 	u32 ring[4];			/* False carriers of the last ticks */
 	unsigned int pos;
 	u16 last[B67_BE_COUNTERS];	/* The microcode's counters */
@@ -67,11 +67,14 @@ struct b67_phy_be {
 	s16 pa[B67_PHY_AX_CORES][B67_BE_PA_SETS][B67_BE_PA_RANGES]
 	      [B67_BE_PA_PARAMS];
 	u16 est[3 * B67_BE_EST_CELLS];	/* A table while it is made */
-	unsigned int tune;		/* Counts the inits and switches */
 	struct b67_be_txcal txcal;	/* Of the last init */
-	/* The periodic jobs (phy_be_watch.c), under the mutex but @ticks */
+	/* The periodic jobs (phy_be_watch.c), under the mutex */
 	struct delayed_work work;
+	unsigned long due;		/* The next tick, in jiffies */
 	unsigned int ticks;
+	unsigned int run;		/* The measurement that runs, from 1 */
+	bool noise_any;			/* One of the tick's is in @best */
+	s8 best[B67_PHY_AX_CORES];
 	s8 noise[B67_PHY_AX_CORES];	/* The last tick's, in dBm */
 	s8 ring[B67_PHY_AX_CORES][B67_BE_NOISE_RING];	/* As levels */
 	unsigned int ring_n;		/* 0 since the last init */
@@ -119,6 +122,7 @@ void b67_phy_be_desense_reset(struct b67_wl *wl);
 void b67_phy_be_watch_init(struct b67_phy_be *be);
 void b67_phy_be_watch_start(struct b67_wl *wl);
 void b67_phy_be_watch_stop(struct b67_wl *wl);
+void b67_phy_be_watch_switch(struct b67_wl *wl, bool visit);
 void b67_phy_be_watch_dump(struct b67_wl *wl, struct seq_file *s);
 
 #endif /* B67_PHY_BE_H_ */
