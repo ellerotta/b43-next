@@ -90,9 +90,9 @@ MODULE_PARM_DESC(be_watch,
  * The thresholds by the noise behind the initial gain, one entry for a dB
  * from @first on, the first entry's value below it and the last one's above.
  * They, the ring and the steps of b67_be_noise_follow() give what stock wrote
- * in each of 5000 ticks of made-up results from -439 to -281, at 0x1006,
- * 0x1808, 0xd024, 0xd826 and 0xe02a [pmap]; one that moves elsewhere would
- * disprove it.
+ * in each of 6000 ticks of made-up results from -439 to -281, at 0x1006,
+ * 0x1808, 0xd024, 0xd826, 0xe02a and 0xe832 [pmap]; one that moves elsewhere
+ * would disprove it.
  */
 struct b67_be_curve {
 	s8 first;
@@ -113,13 +113,17 @@ static const u8 b67_be_crs_80[] = {
 	44, 47, 50, 52, 55, 58, 60, 63, 66, 68, 71, 74, 76, 79, 82,
 };
 
+static const u8 b67_be_crs_160[] = {
+	43, 45, 48, 51, 53, 56, 59, 61, 64, 67, 69, 72, 74, 77, 80,
+};
+
 static const u8 b67_be_lesi[] = {
 	64, 57, 50, 45, 40, 35, 32, 28, 25, 22, 20, 18, 16, 14, 12, 11, 10, 9,
 	8, 7, 6, 5,
 };
 
 /* By the band, 2.4 GHz first, and the width */
-static const struct b67_be_curve b67_be_crs_curves[2][3] = {
+static const struct b67_be_curve b67_be_crs_curves[2][4] = {
 	{
 		{ -39, ARRAY_SIZE(b67_be_crs_20), b67_be_crs_20 },
 		{ -34, ARRAY_SIZE(b67_be_crs_40), b67_be_crs_40 },
@@ -127,10 +131,11 @@ static const struct b67_be_curve b67_be_crs_curves[2][3] = {
 		{ -39, ARRAY_SIZE(b67_be_crs_20), b67_be_crs_20 },
 		{ -34, ARRAY_SIZE(b67_be_crs_40), b67_be_crs_40 },
 		{ -31, ARRAY_SIZE(b67_be_crs_80), b67_be_crs_80 },
+		{ -28, ARRAY_SIZE(b67_be_crs_160), b67_be_crs_160 },
 	},
 };
 
-static const struct b67_be_curve b67_be_lesi_curves[2][3] = {
+static const struct b67_be_curve b67_be_lesi_curves[2][4] = {
 	{
 		{ -43, ARRAY_SIZE(b67_be_lesi), b67_be_lesi },
 		{ -40, ARRAY_SIZE(b67_be_lesi), b67_be_lesi },
@@ -138,6 +143,7 @@ static const struct b67_be_curve b67_be_lesi_curves[2][3] = {
 		{ -43, ARRAY_SIZE(b67_be_lesi), b67_be_lesi },
 		{ -37, ARRAY_SIZE(b67_be_lesi), b67_be_lesi },
 		{ -34, ARRAY_SIZE(b67_be_lesi), b67_be_lesi },
+		{ -30, ARRAY_SIZE(b67_be_lesi), b67_be_lesi },
 	},
 };
 
@@ -164,14 +170,9 @@ static u8 b67_be_curve(const struct b67_be_curve *c, int noise)
 	return c->v[clamp(noise - c->first, 0, c->n - 1)];
 }
 
-static unsigned int b67_be_bw(u16 chanspec)
-{
-	return min_t(unsigned int, b67_chanspec_bw(chanspec), 2);
-}
-
 static void b67_be_noise_start(struct b67_wl *wl)
 {
-	unsigned int bw = b67_be_bw(wl->phy_be->chanspec);
+	unsigned int bw = b67_chanspec_bw(wl->phy_be->chanspec);
 	u16 ctl;
 
 	b67_phy_set(wl, B67_BE_NOISE_CTL, B67_BE_NOISE_CTL_RESET);
@@ -179,7 +180,7 @@ static void b67_be_noise_start(struct b67_wl *wl)
 	b67_phy_write(wl, B67_BE_NOISE_CTL, ctl | B67_BE_NOISE_CTL_MODE);
 	b67_phy_write(wl, B67_BE_NOISE_WAIT, 500 << bw);
 	b67_phy_write(wl, B67_BE_NOISE_TIME, 400 << bw);
-	b67_phy_write(wl, B67_BE_NOISE_GAP, 40 << bw);
+	b67_phy_write(wl, B67_BE_NOISE_GAP, min(40 << bw, 255));
 	b67_phy_set(wl, B67_BE_NOISE_CTL, B67_BE_NOISE_CTL_START);
 }
 
@@ -208,7 +209,7 @@ static void b67_be_lesi_thresholds(struct b67_wl *wl)
 	struct b67_phy_be *be = wl->phy_be;
 	bool is_5g = !b67_chanspec_2g(be->chanspec);
 	const struct b67_be_curve *lesi =
-		&b67_be_lesi_curves[is_5g][b67_be_bw(be->chanspec)];
+		&b67_be_lesi_curves[is_5g][b67_chanspec_bw(be->chanspec)];
 	unsigned int n = is_5g ? ARRAY_SIZE(b67_be_lesi_regs) : 3, core, i;
 
 	for (core = 0; core < B67_PHY_AX_CORES; core++)
@@ -222,7 +223,7 @@ static void b67_be_thresholds(struct b67_wl *wl)
 {
 	struct b67_phy_be *be = wl->phy_be;
 	bool is_5g = !b67_chanspec_2g(be->chanspec);
-	unsigned int bw = b67_be_bw(be->chanspec), core, i, n;
+	unsigned int bw = b67_chanspec_bw(be->chanspec), core, i, n;
 	const struct b67_be_curve *crs = &b67_be_crs_curves[is_5g][bw];
 	u8 low, over;
 
@@ -283,7 +284,7 @@ static bool b67_be_watch_suspend(struct b67_wl *wl)
  * A tick's quietest measurement, the one with the least sum of the cores,
  * goes in; the thresholds move when a core's level is 2 dB or more from the
  * one it last moved them at. The level is the noise behind the initial gain,
- * 64 dB at 2.4 GHz and 65 dB at 5 GHz, 1 dB less at 80 MHz.
+ * 64 dB at 2.4 GHz and 65 dB at 5 GHz, 1 dB less from 80 MHz on.
  */
 static void b67_be_noise_follow(struct b67_wl *wl, const s8 *noise)
 {
@@ -293,7 +294,7 @@ static void b67_be_noise_follow(struct b67_wl *wl, const s8 *noise)
 	bool first = !be->ring_n, moved[B67_PHY_AX_CORES], move = false;
 	unsigned int core;
 
-	if (b67_be_bw(be->chanspec) == 2)
+	if (b67_chanspec_bw(be->chanspec) >= 2)
 		gain--;
 	for (core = 0; core < B67_PHY_AX_CORES; core++)
 		be->ring[core][be->ring_n % B67_BE_NOISE_RING] =
@@ -440,7 +441,7 @@ static void b67_be_desense_apply(struct b67_wl *wl)
 	bool is_5g = !b67_chanspec_2g(be->chanspec);
 	int level = be->desense.level, low, high, i;
 	const struct b67_be_curve *crs =
-		&b67_be_crs_curves[is_5g][b67_be_bw(be->chanspec)];
+		&b67_be_crs_curves[is_5g][b67_chanspec_bw(be->chanspec)];
 	unsigned int core, n;
 	u16 add;
 
