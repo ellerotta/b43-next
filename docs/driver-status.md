@@ -28,8 +28,8 @@ is refused at the probe as an unsupported PHY.
 | LCN40 | BCMA | rev 3, radio 2065 rev 0: the BCM43142 | partial, see [below](#the-lcn40-phy) |
 | AC | BCMA | rev 1 or lower, radio 2069 | BCM4352 and BCM4360 only, see [below](#the-ac-phy); rev 18 (BCM43602) is recognised, not up |
 | AX | BCMA | core rev 130, AX-PHY rev 51 with two RF cores, radio 20704 | b67's driver (`b67-next/`), on bcma-next's BCA host only |
-| AX | BCMA | the BCM6764: core rev 140, PHY rev 136, radio 20713 | b67's, 2.4 GHz: an access point on hardware, one interface, see [`bcm6764.md`](bcm6764.md) |
-| AX | BCMA | the BCM6764: core rev 139, PHY rev 138, radio 20715 | b67's, 5 GHz: never run on hardware, see [`bcm6764.md`](bcm6764.md) |
+| AX | BCMA | the BCM6764: core rev 140, PHY rev 136, radio 20713 | b67's, 2.4 GHz: an access point on hardware at 20 and 40 MHz, one interface, see [`bcm6764.md`](bcm6764.md) |
+| AX | BCMA | the BCM6764: core rev 139, PHY rev 138, radio 20715 | b67's, 5 GHz: an access point on hardware up to 80 MHz, one interface, see [`bcm6764.md`](bcm6764.md) |
 
 ## The LP-PHY
 

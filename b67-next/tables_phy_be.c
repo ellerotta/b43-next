@@ -12980,224 +12980,8 @@ static const u16 b67_be_p134[] = {
 	B67_BE_END
 };
 
-/* Registers and tables of the bandwidth */
-static const u16 b67_be_p135[] = {
-	B67_BE_PM(8),
-	0x019e, 0x0002, 0x0002, 0x0076, 0x0010, 0x0010, 0x0076, 0x0007, 0x0001,
-	0x0140, 0x0800, 0x0800, 0x0164, 0x0010, 0x0010, 0x0180, 0x001f, 0x0015,
-	0x0271, 0x3fff, 0x0014, 0x01b5, 0x00ff, 0x0097,
-	B67_BE_PW(34),
-	0x0200, 0xdc31, 0x0201, 0x0000, 0x0202, 0x008d, 0x020f, 0x0000,
-	0x0130, 0x037f, 0x0131, 0x0360, 0x0132, 0x0096, 0x0133, 0x03b3,
-	0x0134, 0x00e8, 0x0135, 0x038c, 0x0136, 0x0386, 0x0137, 0x0097,
-	0x0138, 0x03da, 0x0139, 0x00eb, 0x00b6, 0xffe9, 0x00b7, 0x00c3,
-	0x00b8, 0x009a, 0x00b9, 0x0140, 0x00ba, 0x00ed, 0x00bb, 0xfff1,
-	0x00bc, 0x00ee, 0x00bd, 0x00b0, 0x00be, 0x0153, 0x00bf, 0x00f5,
-	0x00d0, 0x0039, 0x00d1, 0x017f, 0x00d2, 0x00c4, 0x00d3, 0x01c8,
-	0x00d4, 0x00f7, 0x012b, 0xff90, 0x012c, 0xffa0, 0x012d, 0x00a8,
-	0x012e, 0xffeb, 0x012f, 0x00f2,
-	B67_BE_PM(5),
-	0x0301, 0x007f, 0x007f, 0x1047, 0x0800, 0x0800, 0x0180, 0x4000, 0x0000,
-	0x06e6, 0xff00, 0x0300, 0x08e6, 0xff00, 0x0300,
-	B67_BE_RM(60),
-	0x0004, 0x00f0, 0x0000, 0x00bf, 0x003f, 0x0024, 0x009f, 0x0008, 0x0008,
-	0x00a0, 0x0002, 0x0000, 0x00a0, 0x8000, 0x0000, 0x0068, 0x8000, 0x0000,
-	0x01fb, 0x0008, 0x0000, 0x00a0, 0x000c, 0x0000, 0x0068, 0x0003, 0x0000,
-	0x00a0, 0x07f0, 0x01e0, 0x0005, 0x0080, 0x0000, 0x004c, 0x0001, 0x0001,
-	0x002d, 0x7e00, 0x0000, 0x0018, 0x0020, 0x0000, 0x01df, 0x0080, 0x0000,
-	0x00c2, 0x0080, 0x0000, 0x004c, 0x2000, 0x0000, 0x004c, 0x1000, 0x0000,
-	0x004c, 0x0800, 0x0000, 0x0004, 0x00f0, 0x0000, 0x009f, 0x0300, 0x0300,
-	0x009f, 0x0300, 0x0000, 0x004d, 0x0008, 0x0000, 0x004d, 0x0020, 0x0000,
-	0x0204, 0x00f0, 0x0000, 0x02bf, 0x003f, 0x0024, 0x029f, 0x0008, 0x0008,
-	0x02a0, 0x0002, 0x0000, 0x02a0, 0x8000, 0x0000, 0x0268, 0x8000, 0x0000,
-	0x03fb, 0x0008, 0x0000, 0x02a0, 0x000c, 0x0000, 0x0268, 0x0003, 0x0000,
-	0x02a0, 0x07f0, 0x01e0, 0x0205, 0x0080, 0x0000, 0x024c, 0x0001, 0x0001,
-	0x022d, 0x7e00, 0x0000, 0x0218, 0x0020, 0x0000, 0x03df, 0x0080, 0x0000,
-	0x02c2, 0x0080, 0x0000, 0x024c, 0x2000, 0x0000, 0x024c, 0x1000, 0x0000,
-	0x024c, 0x0800, 0x0000, 0x0204, 0x00f0, 0x0000, 0x029f, 0x0300, 0x0300,
-	0x029f, 0x0300, 0x0000, 0x024d, 0x0008, 0x0000, 0x024d, 0x0020, 0x0000,
-	0x00a2, 0x0010, 0x0000, 0x00c2, 0x0008, 0x0008, 0x00a2, 0x0010, 0x0010,
-	0x00a2, 0x0040, 0x0000, 0x00c2, 0x0004, 0x0004, 0x00a2, 0x0040, 0x0040,
-	0x0075, 0x0010, 0x0000, 0x006d, 0x0004, 0x0004, 0x0075, 0x0020, 0x0020,
-	0x001c, 0x0020, 0x0000, 0x006d, 0x0f00, 0x0100, 0x00a5, 0x0020, 0x0020,
-	B67_BE_RW(2),
-	0x00a2, 0x7af5, 0x00c2, 0x0000,
-	B67_BE_RM(12),
-	0x02a2, 0x0010, 0x0000, 0x02c2, 0x0008, 0x0008, 0x02a2, 0x0010, 0x0010,
-	0x02a2, 0x0040, 0x0000, 0x02c2, 0x0004, 0x0004, 0x02a2, 0x0040, 0x0040,
-	0x0275, 0x0010, 0x0000, 0x026d, 0x0004, 0x0004, 0x0275, 0x0020, 0x0020,
-	0x021c, 0x0020, 0x0000, 0x026d, 0x0f00, 0x0100, 0x02a5, 0x0020, 0x0020,
-	B67_BE_RW(2),
-	0x02a2, 0x7af5, 0x02c2, 0x0000,
-	B67_BE_PW(4),
-	0x0276, 0x0050, 0x0278, 0x0050, 0x022e, 0x0050, 0x022f, 0x0050,
-	B67_BE_PM(13),
-	0x029d, 0x0010, 0x0000, 0x0314, 0xff00, 0x1300, 0x0315, 0x00ff, 0x0013,
-	0x113d, 0x03e0, 0x0020, 0x113d, 0xf000, 0x0000, 0x127b, 0x001f, 0x0004,
-	0x127b, 0xff00, 0x0d00, 0x1720, 0x03ff, 0x000a, 0x1780, 0x03ff, 0x000a,
-	0x1920, 0x03ff, 0x000a, 0x1980, 0x03ff, 0x000a, 0x06e9, 0x03ff, 0x01c0,
-	0x08e9, 0x03ff, 0x01c0,
-	B67_BE_PW(4),
-	0x06d0, 0x0e0e, 0x06d1, 0x1717, 0x06d3, 0x1717, 0x06d7, 0x1717,
-	B67_BE_PM(1),
-	0x06ea, 0x00ff, 0x000e,
-	B67_BE_PW(4),
-	0x1730, 0x0e0e, 0x1731, 0x1717, 0x1732, 0x1717, 0x1733, 0x1717,
-	B67_BE_PM(1),
-	0x1734, 0x00ff, 0x000e,
-	B67_BE_PW(4),
-	0x1790, 0x0e0e, 0x1791, 0x1717, 0x1792, 0x1717, 0x1793, 0x1717,
-	B67_BE_PM(1),
-	0x1794, 0x00ff, 0x000e,
-	B67_BE_PW(4),
-	0x08d0, 0x0e0e, 0x08d1, 0x1717, 0x08d3, 0x1717, 0x08d7, 0x1717,
-	B67_BE_PM(1),
-	0x08ea, 0x00ff, 0x000e,
-	B67_BE_PW(4),
-	0x1930, 0x0e0e, 0x1931, 0x1717, 0x1932, 0x1717, 0x1933, 0x1717,
-	B67_BE_PM(1),
-	0x1934, 0x00ff, 0x000e,
-	B67_BE_PW(4),
-	0x1990, 0x0e0e, 0x1991, 0x1717, 0x1992, 0x1717, 0x1993, 0x1717,
-	B67_BE_PM(38),
-	0x1994, 0x00ff, 0x000e, 0x0605, 0x2000, 0x0000, 0x0805, 0x2000, 0x0000,
-	0x1664, 0xff00, 0xa500, 0x1665, 0xff00, 0xa500, 0x1666, 0xff00, 0xa500,
-	0x1667, 0xff00, 0xa500, 0x165b, 0xff00, 0xa500, 0x165c, 0xff00, 0xa500,
-	0x165d, 0xff00, 0xa500, 0x165e, 0xff00, 0xa500, 0x1678, 0xff00, 0xa500,
-	0x1679, 0xff00, 0xa500, 0x1864, 0xff00, 0xa500, 0x1865, 0xff00, 0xa500,
-	0x1866, 0xff00, 0xa500, 0x1867, 0xff00, 0xa500, 0x185b, 0xff00, 0xa500,
-	0x185c, 0xff00, 0xa500, 0x185d, 0xff00, 0xa500, 0x185e, 0xff00, 0xa500,
-	0x1878, 0xff00, 0xa500, 0x1879, 0xff00, 0xa500, 0x1680, 0x00ff, 0x0034,
-	0x1681, 0x00ff, 0x0034, 0x1880, 0x00ff, 0x0034, 0x1881, 0x00ff, 0x0034,
-	0x02fe, 0x01e0, 0x0000, 0x02fe, 0x001f, 0x0000, 0x0308, 0x001f, 0x0000,
-	0x0308, 0x03e0, 0x0000, 0x02ff, 0x03e0, 0x0000, 0x085f, 0x1f00, 0x0000,
-	0x0303, 0x00ff, 0x0000, 0x085f, 0x00ff, 0x0000, 0x02ff, 0x7c00, 0x0000,
-	0x02ff, 0x001f, 0x0000, 0x082d, 0x00f0, 0x0000,
-	B67_BE_PW(5),
-	0x0e48, 0x5555, 0x0e49, 0x5555, 0x0e60, 0x5555, 0x0e61, 0x5555,
-	0x0828, 0x0000,
-	B67_BE_PM(1),
-	0x1240, 0x0010, 0x0000,
-	B67_BE_PW(1),
-	0x47d5, 0x0018,
-	B67_BE_PM(3),
-	0x02a9, 0x00ff, 0x00a2, 0x04a9, 0x00ff, 0x00a2, 0x2006, 0x00ff, 0x00a2,
-	B67_BE_PW(1),
-	0x0316, 0x0009,
-	B67_BE_PM(4),
-	0x14b0, 0x00ff, 0x000a, 0x1300, 0x0008, 0x0000, 0x0313, 0xff00, 0x1300,
-	0x0312, 0x00ff, 0x0013,
-	B67_BE_PW(2),
-	0x021a, 0x1801, 0x021b, 0x1f10,
-	B67_BE_PM(3),
-	0x021c, 0xff00, 0xff00, 0x028d, 0x3f00, 0x0900, 0x028d, 0x003f, 0x000d,
-	B67_BE_PW(1),
-	0x01f8, 0x0002,
-	B67_BE_PM(2),
-	0x0592, 0xff00, 0x0800, 0x10a2, 0x01ff, 0x0014,
-	B67_BE_PW(9),
-	0x0272, 0x0030, 0x0273, 0x0050, 0x0274, 0x0010, 0x47b3, 0x0df8,
-	0x47b4, 0x0ea0, 0x47b7, 0x0ed0, 0x47b8, 0x0120, 0x47bf, 0x0120,
-	0x47df, 0x0120,
-	B67_BE_PM(25),
-	0x02fb, 0x00ff, 0x0080, 0x02fc, 0x03ff, 0x0380, 0x02fd, 0x03ff, 0x0380,
-	0x1263, 0x3fe0, 0x0140, 0x034d, 0x1fff, 0x001e, 0x034e, 0x1fff, 0x0055,
-	0x034f, 0x1fff, 0x0080, 0x0350, 0x1fff, 0x00aa, 0x0351, 0x1fff, 0x02bc,
-	0x0352, 0x1fff, 0x0320, 0x0353, 0x1fff, 0x0384, 0x0362, 0x1fff, 0x0080,
-	0x06ee, 0xff00, 0x0f00, 0x1669, 0x00ff, 0x0055, 0x07d4, 0x00ff, 0x0010,
-	0x07d5, 0x00ff, 0x0018, 0x16a0, 0x000c, 0x0000, 0x16a0, 0x0003, 0x0000,
-	0x08ee, 0xff00, 0x0f00, 0x1869, 0x00ff, 0x0055, 0x09d4, 0x00ff, 0x0010,
-	0x09d5, 0x00ff, 0x0018, 0x18a0, 0x000c, 0x0000, 0x18a0, 0x0003, 0x0000,
-	0x06ed, 0x03ff, 0x000a,
-	B67_BE_PW(2),
-	0x06ef, 0x0e17, 0x1721, 0x0e17,
-	B67_BE_PM(1),
-	0x08ed, 0x03ff, 0x000a,
-	B67_BE_PW(2),
-	0x08ef, 0x0e17, 0x1921, 0x0e17,
-	B67_BE_PM(6),
-	0x1306, 0x3fff, 0x006a, 0x0176, 0x0020, 0x0000, 0x14b0, 0x7f00, 0x0400,
-	0x14b1, 0xfc00, 0x0400, 0x06ef, 0x00ff, 0x000f, 0x08ef, 0x00ff, 0x000f,
-	B67_BE_RM(2),
-	0x004d, 0x0002, 0x0000, 0x024d, 0x0002, 0x0000,
-	B67_BE_TAB(8),
-	0x0007, 0x00b0, 0x0001, 0x0002, 0x0002, 0x0002, 0x0002, 0x0001,
-	0x0001, 0x0001,
-	B67_BE_PW(4),
-	0x016f, 0x00f0, 0x0183, 0x07d0, 0x0170, 0x0578, 0x0171, 0x0020,
-	B67_BE_PM(5),
-	0x016e, 0x0010, 0x0000, 0x016e, 0x0008, 0x0008, 0x016e, 0x0004, 0x0004,
-	0x016e, 0x0002, 0x0002, 0x016e, 0x0001, 0x0001,
-	B67_BE_PW(1),
-	0x0198, 0x0014,
-	B67_BE_PM(1),
-	0x0176, 0x0020, 0x0000,
-	B67_BE_PW(2),
-	0x5669, 0x2055, 0x5668, 0x2055,
-	B67_BE_PM(1),
-	0x019e, 0x0002, 0x0002,
-	B67_BE_TAB(9),
-	0x0007, 0x0142, 0x4010, 0x4010, 0x4010, 0x5155, 0x5155, 0x5155,
-	0x629a, 0x629a, 0x4010,
-	B67_BE_TABZ(9),
-	0x0007, 0x0362,
-	B67_BE_TAB(9),
-	0x0007, 0x0152, 0x4010, 0x4010, 0x4010, 0x5155, 0x5155, 0x5155,
-	0x629a, 0x629a, 0x4010,
-	B67_BE_TABZ(9),
-	0x0007, 0x0372,
-	B67_BE_TAB(4),
-	0x0007, 0x05c0, 0x73df, 0x73df, 0x0000, 0x0000,
-	B67_BE_PM(5),
-	0x019e, 0x0002, 0x0002, 0x129f, 0x001c, 0x0000, 0x1380, 0x000e, 0x0008,
-	0x0076, 0x0010, 0x0010, 0x0271, 0x3fff, 0x0014,
-	B67_BE_PW(1),
-	0x0313, 0x090a,
-	B67_BE_PM(5),
-	0x0312, 0x00ff, 0x0009, 0x01a5, 0x000c, 0x0000, 0x01a5, 0x0001, 0x0001,
-	0x1669, 0x00ff, 0x0055, 0x1869, 0x00ff, 0x0055,
-	B67_BE_TABZ(256),
-	0x10e4, 0x0000,
-	B67_BE_PM(6),
-	0x1769, 0x03ff, 0x03c0, 0x176a, 0x03ff, 0x03ff, 0x07c8, 0x0007, 0x0004,
-	0x1969, 0x03ff, 0x03c0, 0x196a, 0x03ff, 0x03ff, 0x09c8, 0x0007, 0x0004,
-	B67_BE_PW(4),
-	0x0277, 0x010d, 0x06db, 0x2108, 0x08db, 0x2108, 0x0026, 0x01c4,
-	B67_BE_D11M(9),
-	0x0696, 0xffff, 0x04e4, 0x0680, 0xffff, 0x2025, 0x0682, 0xffff, 0x0220,
-	0x0696, 0xffff, 0x14e4, 0x0680, 0xffff, 0x2225, 0x0682, 0xffff, 0x0222,
-	0x0696, 0xffff, 0x24e4, 0x0680, 0xffff, 0x2225, 0x0682, 0xffff, 0x0222,
-	B67_BE_SHM(1),
-	0x3c3c, 0x4a48,
-	B67_BE_TABZ(1),
-	0x1030, 0x8000,
-	B67_BE_TAB(8),
-	0x1030, 0x0000, 0x1000, 0x1010, 0x0000, 0x001e, 0x0000, 0x0000,
-	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0xb000,
-	0x0100, 0x0301,
-	B67_BE_TAB(1),
-	0x103f, 0x007e, 0x0001, 0x0000,
-	B67_BE_TABZ(1),
-	0x103f, 0x00e0,
-	B67_BE_PW(2),
-	0x02e0, 0x07aa, 0x02f5, 0x12aa,
-	B67_BE_TAB(1),
-	0x0007, 0x014d, 0x500e,
-	B67_BE_TAB(1),
-	0x0007, 0x015d, 0x500e,
-	B67_BE_TAB(1),
-	0x0007, 0x016d, 0x500e,
-	B67_BE_TAB(1),
-	0x0007, 0x048d, 0x500e,
-	B67_BE_PW(1),
-	0x14bc, 0x0000,
-	B67_BE_PM(2),
-	0x0180, 0x4000, 0x0000, 0x019e, 0x0002, 0x0000,
-	B67_BE_END
-};
-
 /* The receiver's resampler */
-static const u16 b67_be_p136[] = {
+static const u16 b67_be_p135[] = {
 	B67_BE_PW(8),
 	0x419a, 0x999a, 0x419b, 0x4199, 0x019c, 0x0780, 0x4199, 0x00b3,
 	0x41a1, 0x999a, 0x41a2, 0x4199, 0x01a3, 0x0780, 0x41a0, 0x00b3,
@@ -13205,7 +12989,7 @@ static const u16 b67_be_p136[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p137[] = {
+static const u16 b67_be_p136[] = {
 	B67_BE_PW(4),
 	0x4603, 0xe3fa, 0x4602, 0xe865, 0x4607, 0xe3fa, 0x4606, 0xe865,
 	B67_BE_PM(1),
@@ -13216,7 +13000,7 @@ static const u16 b67_be_p137[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p138[] = {
+static const u16 b67_be_p137[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -13241,7 +13025,7 @@ static const u16 b67_be_p138[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p139[] = {
+static const u16 b67_be_p138[] = {
 	B67_BE_PM(2),
 	0x03a9, 0x007f, 0x0040, 0x03a9, 0x0800, 0x0000,
 	B67_BE_TAB(4),
@@ -13255,7 +13039,7 @@ static const u16 b67_be_p139[] = {
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p140[] = {
+static const u16 b67_be_p139[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(6),
@@ -13265,7 +13049,7 @@ static const u16 b67_be_p140[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p141[] = {
+static const u16 b67_be_p140[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -13424,276 +13208,8 @@ static const u16 b67_be_p141[] = {
 	B67_BE_END
 };
 
-/* The DC offset's calibration */
-static const u16 b67_be_p142[] = {
-	B67_BE_PM(4),
-	0x019e, 0x0001, 0x0000, 0x059c, 0x0001, 0x0001, 0x07c7, 0x8000, 0x0000,
-	0x07cd, 0x7ff8, 0x0000,
-	B67_BE_PW(1),
-	0x1765, 0x000f,
-	B67_BE_PM(2),
-	0x07cd, 0x8000, 0x8000, 0x07cd, 0x8000, 0x0000,
-	B67_BE_PW(2),
-	0x075b, 0xffc0, 0x35a2, 0x00ff,
-	B67_BE_PM(8),
-	0x0754, 0x0001, 0x0001, 0x0754, 0x0001, 0x0000, 0x0754, 0x0008, 0x0008,
-	0x0754, 0x2000, 0x0000, 0x07cf, 0x0200, 0x0000, 0x0756, 0x0100, 0x0000,
-	0x09c7, 0x8000, 0x0000, 0x09cd, 0x7ff8, 0x0000,
-	B67_BE_PW(1),
-	0x1965, 0x000f,
-	B67_BE_PM(2),
-	0x09cd, 0x8000, 0x8000, 0x09cd, 0x8000, 0x0000,
-	B67_BE_PW(2),
-	0x095b, 0xffc0, 0x37a2, 0x00ff,
-	B67_BE_PM(7),
-	0x0954, 0x0001, 0x0001, 0x0954, 0x0001, 0x0000, 0x0954, 0x0008, 0x0008,
-	0x0954, 0x2000, 0x0000, 0x09cf, 0x0200, 0x0000, 0x0956, 0x0100, 0x0000,
-	0x019e, 0x0002, 0x0002,
-	B67_BE_PW(1),
-	0x059b, 0xfa00,
-	B67_BE_PM(28),
-	0x059c, 0x0001, 0x0001, 0x041b, 0x0800, 0x0800, 0x059c, 0x0002, 0x0002,
-	0x0180, 0x4000, 0x0000, 0x07c7, 0x4000, 0x4000, 0x07c9, 0x001f, 0x0000,
-	0x07ce, 0x0001, 0x0001, 0x07cf, 0x4000, 0x4000, 0x21c6, 0x2000, 0x2000,
-	0x07cf, 0x2000, 0x2000, 0x07cf, 0x1000, 0x1000, 0x0754, 0x0010, 0x0010,
-	0x0754, 0x0008, 0x0008, 0x0754, 0x0004, 0x0000, 0x0754, 0x0002, 0x0002,
-	0x07ce, 0x0080, 0x0000, 0x0755, 0x0fff, 0x002a, 0x1712, 0x0fc0, 0x0a80,
-	0x0756, 0x00ff, 0x0028, 0x0756, 0x0200, 0x0200, 0x0756, 0x0400, 0x0400,
-	0x1712, 0x0fc0, 0x0a80, 0x07c0, 0x0008, 0x0000, 0x07c0, 0x0010, 0x0010,
-	0x07c0, 0x03e0, 0x0000, 0x07c0, 0xfc00, 0x6000, 0x0754, 0x0002, 0x0000,
-	0x07c8, 0xe000, 0x8000,
-	B67_BE_PW(4),
-	0x1765, 0xfc00, 0x176f, 0xffff, 0x1764, 0x0000, 0x1763, 0x0000,
-	B67_BE_PM(176),
-	0x07cd, 0x8000, 0x8000, 0x07cd, 0x8000, 0x0000, 0x07c7, 0x3f00, 0x2000,
-	0x07c8, 0x1800, 0x1000, 0x07c1, 0x0f00, 0x0f00, 0x07c1, 0xf000, 0xf000,
-	0x07c2, 0x000f, 0x000f, 0x07c2, 0x00f0, 0x00f0, 0x07c2, 0x0f00, 0x0600,
-	0x07c2, 0xf000, 0x6000, 0x07c3, 0x000f, 0x0006, 0x07c3, 0x00f0, 0x0060,
-	0x07c3, 0x0f00, 0x0500, 0x07c3, 0xf000, 0x4000, 0x07c4, 0x000f, 0x0003,
-	0x07c4, 0x00f0, 0x0020, 0x07c4, 0x0f00, 0x0100, 0x07c4, 0xf000, 0x0000,
-	0x07c5, 0x000f, 0x0006, 0x07c5, 0x00f0, 0x0050, 0x07c5, 0x0f00, 0x0400,
-	0x07c5, 0xf000, 0x3000, 0x07c6, 0x000f, 0x0002, 0x07c6, 0x00f0, 0x0010,
-	0x07c6, 0x0f00, 0x0000, 0x07c6, 0xf000, 0x6000, 0x07c7, 0x000f, 0x0005,
-	0x07c7, 0x00f0, 0x0040, 0x21b0, 0x000f, 0x0003, 0x21b0, 0x00f0, 0x0020,
-	0x21b0, 0x0f00, 0x0100, 0x21b0, 0xf000, 0x0000, 0x21b1, 0x000f, 0x0006,
-	0x21b1, 0x00f0, 0x0050, 0x21b1, 0x0f00, 0x0400, 0x21b1, 0xf000, 0x3000,
-	0x21b2, 0x000f, 0x0002, 0x21b2, 0x00f0, 0x0010, 0x21b2, 0x0f00, 0x0000,
-	0x21b2, 0xf000, 0x6000, 0x21b3, 0x000f, 0x0005, 0x21b3, 0x00f0, 0x0040,
-	0x21b3, 0x0f00, 0x0300, 0x21b3, 0xf000, 0x2000, 0x21b4, 0x000f, 0x0001,
-	0x21b4, 0x00f0, 0x0000, 0x21ba, 0x0007, 0x0003, 0x21ba, 0x0038, 0x0010,
-	0x21ba, 0x01c0, 0x0040, 0x21ba, 0x0e00, 0x0000, 0x21ba, 0x7000, 0x3000,
-	0x21bb, 0x0007, 0x0002, 0x21bb, 0x0038, 0x0008, 0x21bb, 0x01c0, 0x0000,
-	0x21bb, 0x0e00, 0x0000, 0x21bb, 0x7000, 0x0000, 0x21bc, 0x0007, 0x0000,
-	0x21bc, 0x0038, 0x0000, 0x21bc, 0x01c0, 0x0000, 0x21bc, 0x0e00, 0x0000,
-	0x21bc, 0x7000, 0x0000, 0x21bd, 0x0007, 0x0000, 0x21bd, 0x0038, 0x0000,
-	0x21bd, 0x01c0, 0x0000, 0x21bd, 0x0e00, 0x0000, 0x21bd, 0x7000, 0x0000,
-	0x21be, 0x0007, 0x0000, 0x21be, 0x0038, 0x0000, 0x21be, 0x01c0, 0x0000,
-	0x21be, 0x0e00, 0x0000, 0x21be, 0x7000, 0x0000, 0x21bf, 0x0007, 0x0000,
-	0x21bf, 0x0038, 0x0000, 0x21bf, 0x01c0, 0x0000, 0x21bf, 0x0e00, 0x0000,
-	0x21bf, 0x7000, 0x0000, 0x21c0, 0x0007, 0x0000, 0x21c0, 0x0038, 0x0000,
-	0x21c0, 0x01c0, 0x0000, 0x21c0, 0x0e00, 0x0000, 0x21c0, 0x7000, 0x0000,
-	0x21c1, 0x0007, 0x0000, 0x21c1, 0x0038, 0x0000, 0x21c1, 0x01c0, 0x0000,
-	0x21c1, 0x0e00, 0x0000, 0x21c1, 0x7000, 0x0000, 0x21c2, 0x0007, 0x0000,
-	0x21c2, 0x0038, 0x0000, 0x09c1, 0x0f00, 0x0f00, 0x09c1, 0xf000, 0xf000,
-	0x09c2, 0x000f, 0x000f, 0x09c2, 0x00f0, 0x00f0, 0x09c2, 0x0f00, 0x0600,
-	0x09c2, 0xf000, 0x6000, 0x09c3, 0x000f, 0x0006, 0x09c3, 0x00f0, 0x0060,
-	0x09c3, 0x0f00, 0x0500, 0x09c3, 0xf000, 0x4000, 0x09c4, 0x000f, 0x0003,
-	0x09c4, 0x00f0, 0x0020, 0x09c4, 0x0f00, 0x0100, 0x09c4, 0xf000, 0x0000,
-	0x09c5, 0x000f, 0x0006, 0x09c5, 0x00f0, 0x0050, 0x09c5, 0x0f00, 0x0400,
-	0x09c5, 0xf000, 0x3000, 0x09c6, 0x000f, 0x0002, 0x09c6, 0x00f0, 0x0010,
-	0x09c6, 0x0f00, 0x0000, 0x09c6, 0xf000, 0x6000, 0x09c7, 0x000f, 0x0005,
-	0x09c7, 0x00f0, 0x0040, 0x23b0, 0x000f, 0x0003, 0x23b0, 0x00f0, 0x0020,
-	0x23b0, 0x0f00, 0x0100, 0x23b0, 0xf000, 0x0000, 0x23b1, 0x000f, 0x0006,
-	0x23b1, 0x00f0, 0x0050, 0x23b1, 0x0f00, 0x0400, 0x23b1, 0xf000, 0x3000,
-	0x23b2, 0x000f, 0x0002, 0x23b2, 0x00f0, 0x0010, 0x23b2, 0x0f00, 0x0000,
-	0x23b2, 0xf000, 0x6000, 0x23b3, 0x000f, 0x0005, 0x23b3, 0x00f0, 0x0040,
-	0x23b3, 0x0f00, 0x0300, 0x23b3, 0xf000, 0x2000, 0x23b4, 0x000f, 0x0001,
-	0x23b4, 0x00f0, 0x0000, 0x23ba, 0x0007, 0x0003, 0x23ba, 0x0038, 0x0010,
-	0x23ba, 0x01c0, 0x0040, 0x23ba, 0x0e00, 0x0000, 0x23ba, 0x7000, 0x3000,
-	0x23bb, 0x0007, 0x0002, 0x23bb, 0x0038, 0x0008, 0x23bb, 0x01c0, 0x0000,
-	0x23bb, 0x0e00, 0x0000, 0x23bb, 0x7000, 0x0000, 0x23bc, 0x0007, 0x0000,
-	0x23bc, 0x0038, 0x0000, 0x23bc, 0x01c0, 0x0000, 0x23bc, 0x0e00, 0x0000,
-	0x23bc, 0x7000, 0x0000, 0x23bd, 0x0007, 0x0000, 0x23bd, 0x0038, 0x0000,
-	0x23bd, 0x01c0, 0x0000, 0x23bd, 0x0e00, 0x0000, 0x23bd, 0x7000, 0x0000,
-	0x23be, 0x0007, 0x0000, 0x23be, 0x0038, 0x0000, 0x23be, 0x01c0, 0x0000,
-	0x23be, 0x0e00, 0x0000, 0x23be, 0x7000, 0x0000, 0x23bf, 0x0007, 0x0000,
-	0x23bf, 0x0038, 0x0000, 0x23bf, 0x01c0, 0x0000, 0x23bf, 0x0e00, 0x0000,
-	0x23bf, 0x7000, 0x0000, 0x23c0, 0x0007, 0x0000, 0x23c0, 0x0038, 0x0000,
-	0x23c0, 0x01c0, 0x0000, 0x23c0, 0x0e00, 0x0000, 0x23c0, 0x7000, 0x0000,
-	0x23c1, 0x0007, 0x0000, 0x23c1, 0x0038, 0x0000, 0x23c1, 0x01c0, 0x0000,
-	0x23c1, 0x0e00, 0x0000, 0x23c1, 0x7000, 0x0000, 0x23c2, 0x0007, 0x0000,
-	0x23c2, 0x0038, 0x0000, 0x1766, 0x00f0, 0x00a0, 0x1766, 0x000f, 0x0006,
-	0x1766, 0x7000, 0x0000, 0x07ce, 0x0078, 0x0000,
-	B67_BE_PW(9),
-	0x07fb, 0xe000, 0x07fc, 0x00ff, 0x075b, 0xe000, 0x07fb, 0x0000,
-	0x07fc, 0x0000, 0x35a5, 0x0000, 0x35a6, 0x0000, 0x075b, 0x0000,
-	0x35a2, 0x0000,
-	B67_BE_PM(3),
-	0x0754, 0x0001, 0x0001, 0x0754, 0x0001, 0x0000, 0x07cf, 0x1000, 0x0000,
-	B67_BE_TABZ(42),
-	0x1141, 0x0000,
-	B67_BE_TABZ(42),
-	0x1142, 0x0000,
-	B67_BE_TABZ(42),
-	0x0149, 0x0000,
-	B67_BE_PM(25),
-	0x07cf, 0x1000, 0x1000, 0x09c7, 0x4000, 0x4000, 0x09c9, 0x001f, 0x0000,
-	0x09ce, 0x0001, 0x0001, 0x09cf, 0x4000, 0x4000, 0x23c6, 0x2000, 0x2000,
-	0x09cf, 0x2000, 0x2000, 0x09cf, 0x1000, 0x1000, 0x0954, 0x0010, 0x0010,
-	0x0954, 0x0008, 0x0008, 0x0954, 0x0004, 0x0000, 0x0954, 0x0002, 0x0002,
-	0x09ce, 0x0080, 0x0000, 0x0955, 0x0fff, 0x002a, 0x1912, 0x0fc0, 0x0a80,
-	0x0956, 0x00ff, 0x0028, 0x0956, 0x0200, 0x0200, 0x0956, 0x0400, 0x0400,
-	0x1912, 0x0fc0, 0x0a80, 0x09c0, 0x0008, 0x0000, 0x09c0, 0x0010, 0x0010,
-	0x09c0, 0x03e0, 0x0000, 0x09c0, 0xfc00, 0x6000, 0x0954, 0x0002, 0x0000,
-	0x09c8, 0xe000, 0x8000,
-	B67_BE_PW(4),
-	0x1965, 0xfc00, 0x196f, 0xffff, 0x1964, 0x0000, 0x1963, 0x0000,
-	B67_BE_PM(176),
-	0x09cd, 0x8000, 0x8000, 0x09cd, 0x8000, 0x0000, 0x09c7, 0x3f00, 0x2000,
-	0x09c8, 0x1800, 0x1000, 0x07c1, 0x0f00, 0x0f00, 0x07c1, 0xf000, 0xf000,
-	0x07c2, 0x000f, 0x000f, 0x07c2, 0x00f0, 0x00f0, 0x07c2, 0x0f00, 0x0600,
-	0x07c2, 0xf000, 0x6000, 0x07c3, 0x000f, 0x0006, 0x07c3, 0x00f0, 0x0060,
-	0x07c3, 0x0f00, 0x0500, 0x07c3, 0xf000, 0x4000, 0x07c4, 0x000f, 0x0003,
-	0x07c4, 0x00f0, 0x0020, 0x07c4, 0x0f00, 0x0100, 0x07c4, 0xf000, 0x0000,
-	0x07c5, 0x000f, 0x0006, 0x07c5, 0x00f0, 0x0050, 0x07c5, 0x0f00, 0x0400,
-	0x07c5, 0xf000, 0x3000, 0x07c6, 0x000f, 0x0002, 0x07c6, 0x00f0, 0x0010,
-	0x07c6, 0x0f00, 0x0000, 0x07c6, 0xf000, 0x6000, 0x07c7, 0x000f, 0x0005,
-	0x07c7, 0x00f0, 0x0040, 0x21b0, 0x000f, 0x0003, 0x21b0, 0x00f0, 0x0020,
-	0x21b0, 0x0f00, 0x0100, 0x21b0, 0xf000, 0x0000, 0x21b1, 0x000f, 0x0006,
-	0x21b1, 0x00f0, 0x0050, 0x21b1, 0x0f00, 0x0400, 0x21b1, 0xf000, 0x3000,
-	0x21b2, 0x000f, 0x0002, 0x21b2, 0x00f0, 0x0010, 0x21b2, 0x0f00, 0x0000,
-	0x21b2, 0xf000, 0x6000, 0x21b3, 0x000f, 0x0005, 0x21b3, 0x00f0, 0x0040,
-	0x21b3, 0x0f00, 0x0300, 0x21b3, 0xf000, 0x2000, 0x21b4, 0x000f, 0x0001,
-	0x21b4, 0x00f0, 0x0000, 0x21ba, 0x0007, 0x0003, 0x21ba, 0x0038, 0x0010,
-	0x21ba, 0x01c0, 0x0040, 0x21ba, 0x0e00, 0x0000, 0x21ba, 0x7000, 0x3000,
-	0x21bb, 0x0007, 0x0002, 0x21bb, 0x0038, 0x0008, 0x21bb, 0x01c0, 0x0000,
-	0x21bb, 0x0e00, 0x0000, 0x21bb, 0x7000, 0x0000, 0x21bc, 0x0007, 0x0000,
-	0x21bc, 0x0038, 0x0000, 0x21bc, 0x01c0, 0x0000, 0x21bc, 0x0e00, 0x0000,
-	0x21bc, 0x7000, 0x0000, 0x21bd, 0x0007, 0x0000, 0x21bd, 0x0038, 0x0000,
-	0x21bd, 0x01c0, 0x0000, 0x21bd, 0x0e00, 0x0000, 0x21bd, 0x7000, 0x0000,
-	0x21be, 0x0007, 0x0000, 0x21be, 0x0038, 0x0000, 0x21be, 0x01c0, 0x0000,
-	0x21be, 0x0e00, 0x0000, 0x21be, 0x7000, 0x0000, 0x21bf, 0x0007, 0x0000,
-	0x21bf, 0x0038, 0x0000, 0x21bf, 0x01c0, 0x0000, 0x21bf, 0x0e00, 0x0000,
-	0x21bf, 0x7000, 0x0000, 0x21c0, 0x0007, 0x0000, 0x21c0, 0x0038, 0x0000,
-	0x21c0, 0x01c0, 0x0000, 0x21c0, 0x0e00, 0x0000, 0x21c0, 0x7000, 0x0000,
-	0x21c1, 0x0007, 0x0000, 0x21c1, 0x0038, 0x0000, 0x21c1, 0x01c0, 0x0000,
-	0x21c1, 0x0e00, 0x0000, 0x21c1, 0x7000, 0x0000, 0x21c2, 0x0007, 0x0000,
-	0x21c2, 0x0038, 0x0000, 0x09c1, 0x0f00, 0x0f00, 0x09c1, 0xf000, 0xf000,
-	0x09c2, 0x000f, 0x000f, 0x09c2, 0x00f0, 0x00f0, 0x09c2, 0x0f00, 0x0600,
-	0x09c2, 0xf000, 0x6000, 0x09c3, 0x000f, 0x0006, 0x09c3, 0x00f0, 0x0060,
-	0x09c3, 0x0f00, 0x0500, 0x09c3, 0xf000, 0x4000, 0x09c4, 0x000f, 0x0003,
-	0x09c4, 0x00f0, 0x0020, 0x09c4, 0x0f00, 0x0100, 0x09c4, 0xf000, 0x0000,
-	0x09c5, 0x000f, 0x0006, 0x09c5, 0x00f0, 0x0050, 0x09c5, 0x0f00, 0x0400,
-	0x09c5, 0xf000, 0x3000, 0x09c6, 0x000f, 0x0002, 0x09c6, 0x00f0, 0x0010,
-	0x09c6, 0x0f00, 0x0000, 0x09c6, 0xf000, 0x6000, 0x09c7, 0x000f, 0x0005,
-	0x09c7, 0x00f0, 0x0040, 0x23b0, 0x000f, 0x0003, 0x23b0, 0x00f0, 0x0020,
-	0x23b0, 0x0f00, 0x0100, 0x23b0, 0xf000, 0x0000, 0x23b1, 0x000f, 0x0006,
-	0x23b1, 0x00f0, 0x0050, 0x23b1, 0x0f00, 0x0400, 0x23b1, 0xf000, 0x3000,
-	0x23b2, 0x000f, 0x0002, 0x23b2, 0x00f0, 0x0010, 0x23b2, 0x0f00, 0x0000,
-	0x23b2, 0xf000, 0x6000, 0x23b3, 0x000f, 0x0005, 0x23b3, 0x00f0, 0x0040,
-	0x23b3, 0x0f00, 0x0300, 0x23b3, 0xf000, 0x2000, 0x23b4, 0x000f, 0x0001,
-	0x23b4, 0x00f0, 0x0000, 0x23ba, 0x0007, 0x0003, 0x23ba, 0x0038, 0x0010,
-	0x23ba, 0x01c0, 0x0040, 0x23ba, 0x0e00, 0x0000, 0x23ba, 0x7000, 0x3000,
-	0x23bb, 0x0007, 0x0002, 0x23bb, 0x0038, 0x0008, 0x23bb, 0x01c0, 0x0000,
-	0x23bb, 0x0e00, 0x0000, 0x23bb, 0x7000, 0x0000, 0x23bc, 0x0007, 0x0000,
-	0x23bc, 0x0038, 0x0000, 0x23bc, 0x01c0, 0x0000, 0x23bc, 0x0e00, 0x0000,
-	0x23bc, 0x7000, 0x0000, 0x23bd, 0x0007, 0x0000, 0x23bd, 0x0038, 0x0000,
-	0x23bd, 0x01c0, 0x0000, 0x23bd, 0x0e00, 0x0000, 0x23bd, 0x7000, 0x0000,
-	0x23be, 0x0007, 0x0000, 0x23be, 0x0038, 0x0000, 0x23be, 0x01c0, 0x0000,
-	0x23be, 0x0e00, 0x0000, 0x23be, 0x7000, 0x0000, 0x23bf, 0x0007, 0x0000,
-	0x23bf, 0x0038, 0x0000, 0x23bf, 0x01c0, 0x0000, 0x23bf, 0x0e00, 0x0000,
-	0x23bf, 0x7000, 0x0000, 0x23c0, 0x0007, 0x0000, 0x23c0, 0x0038, 0x0000,
-	0x23c0, 0x01c0, 0x0000, 0x23c0, 0x0e00, 0x0000, 0x23c0, 0x7000, 0x0000,
-	0x23c1, 0x0007, 0x0000, 0x23c1, 0x0038, 0x0000, 0x23c1, 0x01c0, 0x0000,
-	0x23c1, 0x0e00, 0x0000, 0x23c1, 0x7000, 0x0000, 0x23c2, 0x0007, 0x0000,
-	0x23c2, 0x0038, 0x0000, 0x1966, 0x00f0, 0x00a0, 0x1966, 0x000f, 0x0006,
-	0x1966, 0x7000, 0x0000, 0x09ce, 0x0078, 0x0000,
-	B67_BE_PW(9),
-	0x09fb, 0xe000, 0x09fc, 0x00ff, 0x095b, 0xe000, 0x09fb, 0x0000,
-	0x09fc, 0x0000, 0x37a5, 0x0000, 0x37a6, 0x0000, 0x095b, 0x0000,
-	0x37a2, 0x0000,
-	B67_BE_PM(3),
-	0x0954, 0x0001, 0x0001, 0x0954, 0x0001, 0x0000, 0x09cf, 0x1000, 0x0000,
-	B67_BE_TABZ(42),
-	0x1161, 0x0000,
-	B67_BE_TABZ(42),
-	0x1162, 0x0000,
-	B67_BE_TABZ(42),
-	0x0169, 0x0000,
-	B67_BE_PM(8),
-	0x09cf, 0x1000, 0x1000, 0x1769, 0x03ff, 0x03c0, 0x176a, 0x03ff, 0x03ff,
-	0x07c8, 0x0007, 0x0004, 0x1969, 0x03ff, 0x03c0, 0x196a, 0x03ff, 0x03ff,
-	0x09c8, 0x0007, 0x0004, 0x07cf, 0x0400, 0x0000,
-	B67_BE_RM(5),
-	0x0086, 0x0800, 0x0800, 0x0081, 0x2000, 0x2000, 0x0086, 0x0200, 0x0000,
-	0x0086, 0x0400, 0x0000, 0x0081, 0x1c00, 0x1800,
-	B67_BE_PM(1),
-	0x09cf, 0x0400, 0x0000,
-	B67_BE_RM(5),
-	0x0286, 0x0800, 0x0800, 0x0281, 0x2000, 0x2000, 0x0286, 0x0200, 0x0000,
-	0x0286, 0x0400, 0x0000, 0x0281, 0x1c00, 0x1800,
-	B67_BE_PM(3),
-	0x019e, 0x0002, 0x0000, 0x21c6, 0x4000, 0x4000, 0x21c6, 0x4000, 0x0000,
-	B67_BE_RM(2),
-	0x01f6, 0x0002, 0x0002, 0x001a, 0x0002, 0x0002,
-	B67_BE_PM(2),
-	0x23c6, 0x4000, 0x4000, 0x23c6, 0x4000, 0x0000,
-	B67_BE_RM(2),
-	0x03f6, 0x0002, 0x0002, 0x021a, 0x0002, 0x0002,
-	B67_BE_PM(6),
-	0x0722, 0x0004, 0x0004, 0x0734, 0x0007, 0x0000, 0x0922, 0x0004, 0x0004,
-	0x0934, 0x0007, 0x0000, 0x0745, 0x0004, 0x0004, 0x0745, 0x0001, 0x0001,
-	B67_BE_RM(35),
-	0x0086, 0x0200, 0x0200, 0x0086, 0x0400, 0x0400, 0x0081, 0x1c00, 0x1800,
-	0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100,
-	0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x1c00, 0x0080, 0x03ff, 0x0300,
-	0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100,
-	0x0081, 0x1c00, 0x0000, 0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300,
-	0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0400,
-	0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100,
-	0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0800, 0x0080, 0x03ff, 0x0300,
-	0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100,
-	0x0081, 0x1c00, 0x0000, 0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300,
-	0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0000,
-	0x0086, 0x0200, 0x0000, 0x0086, 0x0400, 0x0000,
-	B67_BE_PM(4),
-	0x0745, 0x0001, 0x0000, 0x0745, 0x0004, 0x0000, 0x0945, 0x0004, 0x0004,
-	0x0945, 0x0001, 0x0001,
-	B67_BE_RM(35),
-	0x0286, 0x0200, 0x0200, 0x0286, 0x0400, 0x0400, 0x0281, 0x1c00, 0x1800,
-	0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100,
-	0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x1c00, 0x0280, 0x03ff, 0x0300,
-	0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100,
-	0x0281, 0x1c00, 0x0000, 0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300,
-	0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0400,
-	0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100,
-	0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0800, 0x0280, 0x03ff, 0x0300,
-	0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100,
-	0x0281, 0x1c00, 0x0000, 0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300,
-	0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0000,
-	0x0286, 0x0200, 0x0000, 0x0286, 0x0400, 0x0000,
-	B67_BE_PM(20),
-	0x0945, 0x0001, 0x0000, 0x0945, 0x0004, 0x0000, 0x0754, 0x0010, 0x0010,
-	0x07ce, 0x0001, 0x0000, 0x0954, 0x0010, 0x0010, 0x09ce, 0x0001, 0x0000,
-	0x0745, 0x0004, 0x0004, 0x0745, 0x0001, 0x0001, 0x07c7, 0x8000, 0x0000,
-	0x0945, 0x0004, 0x0004, 0x0945, 0x0001, 0x0001, 0x09c7, 0x8000, 0x0000,
-	0x0754, 0x0001, 0x0001, 0x0754, 0x0001, 0x0000, 0x07ce, 0x0001, 0x0000,
-	0x0754, 0x0010, 0x0010, 0x0954, 0x0001, 0x0001, 0x0954, 0x0001, 0x0000,
-	0x09ce, 0x0001, 0x0000, 0x0954, 0x0010, 0x0010,
-	B67_BE_CALL(B67_BE_FN_DCCAL_RUN), 0x012c,
-	B67_BE_PM(6),
-	0x07ce, 0x0001, 0x0001, 0x09ce, 0x0001, 0x0001, 0x0745, 0x0001, 0x0000,
-	0x0945, 0x0001, 0x0000, 0x0722, 0x0004, 0x0000, 0x0922, 0x0004, 0x0000,
-	B67_BE_CALL(B67_BE_FN_DCCAL_DCOE), 0x0000,
-	B67_BE_PM(7),
-	0x07c7, 0x8000, 0x8000, 0x0754, 0x0010, 0x0010, 0x07ce, 0x0001, 0x0001,
-	0x09c7, 0x8000, 0x8000, 0x0954, 0x0010, 0x0010, 0x09ce, 0x0001, 0x0001,
-	0x019e, 0x0001, 0x0000,
-	B67_BE_END
-};
-
 /* The idle TSSI's measurement */
-static const u16 b67_be_p143[] = {
+static const u16 b67_be_p141[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -13881,8 +13397,9 @@ static const u16 b67_be_p143[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -14062,8 +13579,9 @@ static const u16 b67_be_p143[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -14234,14 +13752,14 @@ static const u16 b67_be_p143[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p144[] = {
+static const u16 b67_be_p142[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1002,
 	B67_BE_END
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p145[] = {
+static const u16 b67_be_p143[] = {
 	B67_BE_RM(76),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -14361,7 +13879,7 @@ static const u16 b67_be_p145[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p146[] = {
+static const u16 b67_be_p144[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -14380,7 +13898,7 @@ static const u16 b67_be_p146[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p147[] = {
+static const u16 b67_be_p145[] = {
 	B67_BE_PW(8),
 	0x419a, 0x4444, 0x419b, 0x4244, 0x019c, 0x0780, 0x4199, 0x00b3,
 	0x41a1, 0x4444, 0x41a2, 0x4244, 0x01a3, 0x0780, 0x41a0, 0x00b3,
@@ -14388,7 +13906,7 @@ static const u16 b67_be_p147[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p148[] = {
+static const u16 b67_be_p146[] = {
 	B67_BE_PW(4),
 	0x4603, 0xae05, 0x4602, 0x4c65, 0x4607, 0xae05, 0x4606, 0x4c65,
 	B67_BE_PM(1),
@@ -14399,7 +13917,7 @@ static const u16 b67_be_p148[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p149[] = {
+static const u16 b67_be_p147[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -14424,7 +13942,7 @@ static const u16 b67_be_p149[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p150[] = {
+static const u16 b67_be_p148[] = {
 	B67_BE_PM(2),
 	0x03a9, 0x007f, 0x0040, 0x03a9, 0x0800, 0x0000,
 	B67_BE_TAB(4),
@@ -14438,7 +13956,7 @@ static const u16 b67_be_p150[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p151[] = {
+static const u16 b67_be_p149[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -14598,7 +14116,7 @@ static const u16 b67_be_p151[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p152[] = {
+static const u16 b67_be_p150[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -14786,8 +14304,9 @@ static const u16 b67_be_p152[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -14967,8 +14486,9 @@ static const u16 b67_be_p152[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -15139,14 +14659,14 @@ static const u16 b67_be_p152[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p153[] = {
+static const u16 b67_be_p151[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1003,
 	B67_BE_END
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p154[] = {
+static const u16 b67_be_p152[] = {
 	B67_BE_RM(76),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -15266,7 +14786,7 @@ static const u16 b67_be_p154[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p155[] = {
+static const u16 b67_be_p153[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -15285,7 +14805,7 @@ static const u16 b67_be_p155[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p156[] = {
+static const u16 b67_be_p154[] = {
 	B67_BE_PW(8),
 	0x419a, 0xeeef, 0x419b, 0x42ee, 0x019c, 0x0780, 0x4199, 0x00b3,
 	0x41a1, 0xeeef, 0x41a2, 0x42ee, 0x01a3, 0x0780, 0x41a0, 0x00b3,
@@ -15293,7 +14813,7 @@ static const u16 b67_be_p156[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p157[] = {
+static const u16 b67_be_p155[] = {
 	B67_BE_PW(4),
 	0x4603, 0x7848, 0x4602, 0xb865, 0x4607, 0x7848, 0x4606, 0xb865,
 	B67_BE_PM(1),
@@ -15304,7 +14824,7 @@ static const u16 b67_be_p157[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p158[] = {
+static const u16 b67_be_p156[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -15329,7 +14849,7 @@ static const u16 b67_be_p158[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p159[] = {
+static const u16 b67_be_p157[] = {
 	B67_BE_PM(2),
 	0x03a9, 0x007f, 0x0040, 0x03a9, 0x0800, 0x0000,
 	B67_BE_TAB(4),
@@ -15343,7 +14863,7 @@ static const u16 b67_be_p159[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p160[] = {
+static const u16 b67_be_p158[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -15503,7 +15023,7 @@ static const u16 b67_be_p160[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p161[] = {
+static const u16 b67_be_p159[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -15691,8 +15211,9 @@ static const u16 b67_be_p161[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -15872,8 +15393,9 @@ static const u16 b67_be_p161[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -16044,14 +15566,14 @@ static const u16 b67_be_p161[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p162[] = {
+static const u16 b67_be_p160[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1004,
 	B67_BE_END
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p163[] = {
+static const u16 b67_be_p161[] = {
 	B67_BE_RM(76),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -16171,7 +15693,7 @@ static const u16 b67_be_p163[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p164[] = {
+static const u16 b67_be_p162[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -16190,7 +15712,7 @@ static const u16 b67_be_p164[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p165[] = {
+static const u16 b67_be_p163[] = {
 	B67_BE_PW(8),
 	0x419a, 0x999a, 0x419b, 0x4399, 0x019c, 0x0780, 0x4199, 0x00b3,
 	0x41a1, 0x999a, 0x41a2, 0x4399, 0x01a3, 0x0780, 0x41a0, 0x00b3,
@@ -16198,7 +15720,7 @@ static const u16 b67_be_p165[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p166[] = {
+static const u16 b67_be_p164[] = {
 	B67_BE_PW(4),
 	0x4603, 0x42c4, 0x4602, 0xd365, 0x4607, 0x42c4, 0x4606, 0xd365,
 	B67_BE_PM(1),
@@ -16209,7 +15731,7 @@ static const u16 b67_be_p166[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p167[] = {
+static const u16 b67_be_p165[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -16234,7 +15756,7 @@ static const u16 b67_be_p167[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p168[] = {
+static const u16 b67_be_p166[] = {
 	B67_BE_PM(2),
 	0x03a9, 0x007f, 0x0040, 0x03a9, 0x0800, 0x0000,
 	B67_BE_TAB(4),
@@ -16248,7 +15770,7 @@ static const u16 b67_be_p168[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p169[] = {
+static const u16 b67_be_p167[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -16408,7 +15930,7 @@ static const u16 b67_be_p169[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p170[] = {
+static const u16 b67_be_p168[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -16596,8 +16118,9 @@ static const u16 b67_be_p170[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -16777,8 +16300,9 @@ static const u16 b67_be_p170[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -16949,14 +16473,14 @@ static const u16 b67_be_p170[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p171[] = {
+static const u16 b67_be_p169[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1005,
 	B67_BE_END
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p172[] = {
+static const u16 b67_be_p170[] = {
 	B67_BE_RM(76),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -17076,7 +16600,7 @@ static const u16 b67_be_p172[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p173[] = {
+static const u16 b67_be_p171[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -17095,7 +16619,7 @@ static const u16 b67_be_p173[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p174[] = {
+static const u16 b67_be_p172[] = {
 	B67_BE_PW(8),
 	0x419a, 0x4444, 0x419b, 0x4444, 0x019c, 0x0780, 0x4199, 0x00b3,
 	0x41a1, 0x4444, 0x41a2, 0x4444, 0x01a3, 0x0780, 0x41a0, 0x00b3,
@@ -17103,7 +16627,7 @@ static const u16 b67_be_p174[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p175[] = {
+static const u16 b67_be_p173[] = {
 	B67_BE_PW(4),
 	0x4603, 0x0d79, 0x4602, 0x4365, 0x4607, 0x0d79, 0x4606, 0x4365,
 	B67_BE_PM(1),
@@ -17114,7 +16638,7 @@ static const u16 b67_be_p175[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p176[] = {
+static const u16 b67_be_p174[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -17139,7 +16663,7 @@ static const u16 b67_be_p176[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p177[] = {
+static const u16 b67_be_p175[] = {
 	B67_BE_PM(2),
 	0x03a9, 0x007f, 0x0040, 0x03a9, 0x0800, 0x0000,
 	B67_BE_TAB(4),
@@ -17153,7 +16677,7 @@ static const u16 b67_be_p177[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p178[] = {
+static const u16 b67_be_p176[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -17313,7 +16837,7 @@ static const u16 b67_be_p178[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p179[] = {
+static const u16 b67_be_p177[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -17501,8 +17025,9 @@ static const u16 b67_be_p179[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -17682,8 +17207,9 @@ static const u16 b67_be_p179[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -17854,14 +17380,14 @@ static const u16 b67_be_p179[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p180[] = {
+static const u16 b67_be_p178[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1007,
 	B67_BE_END
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p181[] = {
+static const u16 b67_be_p179[] = {
 	B67_BE_RM(76),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -17981,7 +17507,7 @@ static const u16 b67_be_p181[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p182[] = {
+static const u16 b67_be_p180[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -18000,7 +17526,7 @@ static const u16 b67_be_p182[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p183[] = {
+static const u16 b67_be_p181[] = {
 	B67_BE_PW(8),
 	0x419a, 0x999a, 0x419b, 0x4599, 0x019c, 0x0780, 0x4199, 0x00b3,
 	0x41a1, 0x999a, 0x41a2, 0x4599, 0x01a3, 0x0780, 0x41a0, 0x00b3,
@@ -18008,7 +17534,7 @@ static const u16 b67_be_p183[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p184[] = {
+static const u16 b67_be_p182[] = {
 	B67_BE_PW(4),
 	0x4603, 0xa389, 0x4602, 0xc064, 0x4607, 0xa389, 0x4606, 0xc064,
 	B67_BE_PM(1),
@@ -18019,7 +17545,7 @@ static const u16 b67_be_p184[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p185[] = {
+static const u16 b67_be_p183[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -18044,7 +17570,7 @@ static const u16 b67_be_p185[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p186[] = {
+static const u16 b67_be_p184[] = {
 	B67_BE_PM(2),
 	0x03a9, 0x007f, 0x0040, 0x03a9, 0x0800, 0x0000,
 	B67_BE_TAB(4),
@@ -18058,7 +17584,7 @@ static const u16 b67_be_p186[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p187[] = {
+static const u16 b67_be_p185[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -18218,7 +17744,7 @@ static const u16 b67_be_p187[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p188[] = {
+static const u16 b67_be_p186[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -18406,8 +17932,9 @@ static const u16 b67_be_p188[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -18587,8 +18114,9 @@ static const u16 b67_be_p188[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -18759,14 +18287,14 @@ static const u16 b67_be_p188[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p189[] = {
+static const u16 b67_be_p187[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1008,
 	B67_BE_END
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p190[] = {
+static const u16 b67_be_p188[] = {
 	B67_BE_RM(76),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -18886,7 +18414,7 @@ static const u16 b67_be_p190[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p191[] = {
+static const u16 b67_be_p189[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -18905,7 +18433,7 @@ static const u16 b67_be_p191[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p192[] = {
+static const u16 b67_be_p190[] = {
 	B67_BE_PW(8),
 	0x419a, 0x4444, 0x419b, 0x4644, 0x019c, 0x0780, 0x4199, 0x00b3,
 	0x41a1, 0x4444, 0x41a2, 0x4644, 0x01a3, 0x0780, 0x41a0, 0x00b3,
@@ -18913,7 +18441,7 @@ static const u16 b67_be_p192[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p193[] = {
+static const u16 b67_be_p191[] = {
 	B67_BE_PW(4),
 	0x4603, 0x6ee5, 0x4602, 0x1d64, 0x4607, 0x6ee5, 0x4606, 0x1d64,
 	B67_BE_PM(1),
@@ -18924,7 +18452,7 @@ static const u16 b67_be_p193[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p194[] = {
+static const u16 b67_be_p192[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -18949,7 +18477,7 @@ static const u16 b67_be_p194[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p195[] = {
+static const u16 b67_be_p193[] = {
 	B67_BE_PM(2),
 	0x03a9, 0x007f, 0x0040, 0x03a9, 0x0800, 0x0000,
 	B67_BE_TAB(4),
@@ -18963,7 +18491,7 @@ static const u16 b67_be_p195[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p196[] = {
+static const u16 b67_be_p194[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -19123,7 +18651,7 @@ static const u16 b67_be_p196[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p197[] = {
+static const u16 b67_be_p195[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -19311,8 +18839,9 @@ static const u16 b67_be_p197[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -19492,8 +19021,9 @@ static const u16 b67_be_p197[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -19664,14 +19194,14 @@ static const u16 b67_be_p197[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p198[] = {
+static const u16 b67_be_p196[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1009,
 	B67_BE_END
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p199[] = {
+static const u16 b67_be_p197[] = {
 	B67_BE_RM(76),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -19791,7 +19321,7 @@ static const u16 b67_be_p199[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p200[] = {
+static const u16 b67_be_p198[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -19810,7 +19340,7 @@ static const u16 b67_be_p200[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p201[] = {
+static const u16 b67_be_p199[] = {
 	B67_BE_PW(8),
 	0x419a, 0xeeef, 0x419b, 0x46ee, 0x019c, 0x0780, 0x4199, 0x00b3,
 	0x41a1, 0xeeef, 0x41a2, 0x46ee, 0x01a3, 0x0780, 0x41a0, 0x00b3,
@@ -19818,7 +19348,7 @@ static const u16 b67_be_p201[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p202[] = {
+static const u16 b67_be_p200[] = {
 	B67_BE_PW(4),
 	0x4603, 0x3a77, 0x4602, 0x7064, 0x4607, 0x3a77, 0x4606, 0x7064,
 	B67_BE_PM(1),
@@ -19829,7 +19359,7 @@ static const u16 b67_be_p202[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p203[] = {
+static const u16 b67_be_p201[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -19854,7 +19384,7 @@ static const u16 b67_be_p203[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p204[] = {
+static const u16 b67_be_p202[] = {
 	B67_BE_PM(2),
 	0x03a9, 0x007f, 0x0040, 0x03a9, 0x0800, 0x0000,
 	B67_BE_TAB(4),
@@ -19868,7 +19398,7 @@ static const u16 b67_be_p204[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p205[] = {
+static const u16 b67_be_p203[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -20028,7 +19558,7 @@ static const u16 b67_be_p205[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p206[] = {
+static const u16 b67_be_p204[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -20216,8 +19746,9 @@ static const u16 b67_be_p206[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -20397,8 +19928,9 @@ static const u16 b67_be_p206[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -20569,14 +20101,14 @@ static const u16 b67_be_p206[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p207[] = {
+static const u16 b67_be_p205[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x100a,
 	B67_BE_END
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p208[] = {
+static const u16 b67_be_p206[] = {
 	B67_BE_RM(76),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -20696,7 +20228,7 @@ static const u16 b67_be_p208[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p209[] = {
+static const u16 b67_be_p207[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -20715,7 +20247,7 @@ static const u16 b67_be_p209[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p210[] = {
+static const u16 b67_be_p208[] = {
 	B67_BE_PW(8),
 	0x419a, 0x999a, 0x419b, 0x4799, 0x019c, 0x0780, 0x4199, 0x00b3,
 	0x41a1, 0x999a, 0x41a2, 0x4799, 0x01a3, 0x0780, 0x41a0, 0x00b3,
@@ -20723,7 +20255,7 @@ static const u16 b67_be_p210[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p211[] = {
+static const u16 b67_be_p209[] = {
 	B67_BE_PW(4),
 	0x4603, 0x0640, 0x4602, 0x6464, 0x4607, 0x0640, 0x4606, 0x6464,
 	B67_BE_PM(1),
@@ -20734,7 +20266,7 @@ static const u16 b67_be_p211[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p212[] = {
+static const u16 b67_be_p210[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -20759,7 +20291,7 @@ static const u16 b67_be_p212[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p213[] = {
+static const u16 b67_be_p211[] = {
 	B67_BE_PM(2),
 	0x03a9, 0x007f, 0x0040, 0x03a9, 0x0800, 0x0000,
 	B67_BE_TAB(4),
@@ -20773,7 +20305,7 @@ static const u16 b67_be_p213[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p214[] = {
+static const u16 b67_be_p212[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -20933,7 +20465,7 @@ static const u16 b67_be_p214[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p215[] = {
+static const u16 b67_be_p213[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -21121,8 +20653,9 @@ static const u16 b67_be_p215[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -21302,8 +20835,9 @@ static const u16 b67_be_p215[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -21474,14 +21008,14 @@ static const u16 b67_be_p215[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p216[] = {
+static const u16 b67_be_p214[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x100b,
 	B67_BE_END
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p217[] = {
+static const u16 b67_be_p215[] = {
 	B67_BE_RM(76),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -21601,7 +21135,7 @@ static const u16 b67_be_p217[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p218[] = {
+static const u16 b67_be_p216[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -21620,7 +21154,7 @@ static const u16 b67_be_p218[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p219[] = {
+static const u16 b67_be_p217[] = {
 	B67_BE_PW(8),
 	0x419a, 0x4444, 0x419b, 0x4844, 0x019c, 0x0780, 0x4199, 0x00b3,
 	0x41a1, 0x4444, 0x41a2, 0x4844, 0x01a3, 0x0780, 0x41a0, 0x00b3,
@@ -21628,7 +21162,7 @@ static const u16 b67_be_p219[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p220[] = {
+static const u16 b67_be_p218[] = {
 	B67_BE_PW(4),
 	0x4603, 0xd23f, 0x4602, 0xa363, 0x4607, 0xd23f, 0x4606, 0xa363,
 	B67_BE_PM(1),
@@ -21639,7 +21173,7 @@ static const u16 b67_be_p220[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p221[] = {
+static const u16 b67_be_p219[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -21664,7 +21198,7 @@ static const u16 b67_be_p221[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p222[] = {
+static const u16 b67_be_p220[] = {
 	B67_BE_PM(2),
 	0x03a9, 0x007f, 0x0040, 0x03a9, 0x0800, 0x0000,
 	B67_BE_TAB(4),
@@ -21678,7 +21212,7 @@ static const u16 b67_be_p222[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p223[] = {
+static const u16 b67_be_p221[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -21838,7 +21372,7 @@ static const u16 b67_be_p223[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p224[] = {
+static const u16 b67_be_p222[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -22026,8 +21560,9 @@ static const u16 b67_be_p224[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -22207,8 +21742,9 @@ static const u16 b67_be_p224[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -22379,14 +21915,14 @@ static const u16 b67_be_p224[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p225[] = {
+static const u16 b67_be_p223[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x100c,
 	B67_BE_END
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p226[] = {
+static const u16 b67_be_p224[] = {
 	B67_BE_RM(76),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -22506,7 +22042,7 @@ static const u16 b67_be_p226[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p227[] = {
+static const u16 b67_be_p225[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -22525,7 +22061,7 @@ static const u16 b67_be_p227[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p228[] = {
+static const u16 b67_be_p226[] = {
 	B67_BE_PW(8),
 	0x419a, 0xeeef, 0x419b, 0x48ee, 0x019c, 0x0780, 0x4199, 0x00b3,
 	0x41a1, 0xeeef, 0x41a2, 0x48ee, 0x01a3, 0x0780, 0x41a0, 0x00b3,
@@ -22533,7 +22069,7 @@ static const u16 b67_be_p228[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p229[] = {
+static const u16 b67_be_p227[] = {
 	B67_BE_PW(4),
 	0x4603, 0x9e74, 0x4602, 0xd863, 0x4607, 0x9e74, 0x4606, 0xd863,
 	B67_BE_PM(1),
@@ -22544,7 +22080,7 @@ static const u16 b67_be_p229[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p230[] = {
+static const u16 b67_be_p228[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -22569,7 +22105,7 @@ static const u16 b67_be_p230[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p231[] = {
+static const u16 b67_be_p229[] = {
 	B67_BE_PM(2),
 	0x03a9, 0x007f, 0x0040, 0x03a9, 0x0800, 0x0000,
 	B67_BE_TAB(4),
@@ -22583,7 +22119,7 @@ static const u16 b67_be_p231[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p232[] = {
+static const u16 b67_be_p230[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -22743,7 +22279,7 @@ static const u16 b67_be_p232[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p233[] = {
+static const u16 b67_be_p231[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -22931,8 +22467,9 @@ static const u16 b67_be_p233[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -23112,8 +22649,9 @@ static const u16 b67_be_p233[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -23284,14 +22822,14 @@ static const u16 b67_be_p233[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p234[] = {
+static const u16 b67_be_p232[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x100d,
 	B67_BE_END
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p235[] = {
+static const u16 b67_be_p233[] = {
 	B67_BE_RM(76),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -23411,7 +22949,7 @@ static const u16 b67_be_p235[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p236[] = {
+static const u16 b67_be_p234[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -23430,7 +22968,7 @@ static const u16 b67_be_p236[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p237[] = {
+static const u16 b67_be_p235[] = {
 	B67_BE_PW(8),
 	0x419a, 0x999a, 0x419b, 0x4999, 0x019c, 0x0780, 0x4199, 0x00b3,
 	0x41a1, 0x999a, 0x41a2, 0x4999, 0x01a3, 0x0780, 0x41a0, 0x00b3,
@@ -23438,7 +22976,7 @@ static const u16 b67_be_p237[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p238[] = {
+static const u16 b67_be_p236[] = {
 	B67_BE_PW(4),
 	0x4603, 0x6adf, 0x4602, 0xb063, 0x4607, 0x6adf, 0x4606, 0xb063,
 	B67_BE_PM(1),
@@ -23449,7 +22987,7 @@ static const u16 b67_be_p238[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p239[] = {
+static const u16 b67_be_p237[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -23474,7 +23012,7 @@ static const u16 b67_be_p239[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p240[] = {
+static const u16 b67_be_p238[] = {
 	B67_BE_PM(2),
 	0x03a9, 0x007f, 0x0040, 0x03a9, 0x0800, 0x0000,
 	B67_BE_TAB(4),
@@ -23488,7 +23026,7 @@ static const u16 b67_be_p240[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p241[] = {
+static const u16 b67_be_p239[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -23648,7 +23186,7 @@ static const u16 b67_be_p241[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p242[] = {
+static const u16 b67_be_p240[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -23836,8 +23374,9 @@ static const u16 b67_be_p242[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -24017,8 +23556,9 @@ static const u16 b67_be_p242[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -24189,14 +23729,14 @@ static const u16 b67_be_p242[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p243[] = {
+static const u16 b67_be_p241[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1803,
 	B67_BE_END
 };
 
 /* The LESI detector */
-static const u16 b67_be_p244[] = {
+static const u16 b67_be_p242[] = {
 	B67_BE_PM(3),
 	0x1140, 0x0002, 0x0002, 0x1140, 0x0001, 0x0001, 0x1258, 0x1f00, 0x0200,
 	B67_BE_PW(3),
@@ -24230,7 +23770,7 @@ static const u16 b67_be_p244[] = {
 };
 
 /* The offsets of the RSSI */
-static const u16 b67_be_p245[] = {
+static const u16 b67_be_p243[] = {
 	B67_BE_PM(6),
 	0x3590, 0x00ff, 0x0002, 0x3590, 0xff00, 0xfe00, 0x3790, 0x00ff, 0x0002,
 	0x3790, 0xff00, 0xfe00, 0x1ff4, 0x00ff, 0x0000, 0x21f4, 0x00ff, 0x0000,
@@ -24238,7 +23778,7 @@ static const u16 b67_be_p245[] = {
 };
 
 /* Registers and tables of the bandwidth */
-static const u16 b67_be_p246[] = {
+static const u16 b67_be_p244[] = {
 	B67_BE_PM(8),
 	0x019e, 0x0002, 0x0002, 0x0076, 0x0010, 0x0010, 0x0076, 0x0007, 0x0002,
 	0x0140, 0x0800, 0x0000, 0x0164, 0x0010, 0x0000, 0x0180, 0x001f, 0x000b,
@@ -24430,8 +23970,8 @@ static const u16 b67_be_p246[] = {
 	0x0100, 0x0301,
 	B67_BE_TAB(1),
 	0x103f, 0x007e, 0x0001, 0x0000,
-	B67_BE_TABZ(1),
-	0x103f, 0x00e0,
+	B67_BE_TAB(1),
+	0x103f, 0x00e0, 0xfffe, 0xffff,
 	B67_BE_PW(2),
 	0x02e0, 0x0799, 0x02f5, 0x1299,
 	B67_BE_TAB(1),
@@ -24450,7 +23990,7 @@ static const u16 b67_be_p246[] = {
 };
 
 /* The receiver's gain tables */
-static const u16 b67_be_p247[] = {
+static const u16 b67_be_p245[] = {
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x016c, 0x0040, 0x0040,
 	B67_BE_TAB(6),
@@ -24585,7 +24125,7 @@ static const u16 b67_be_p247[] = {
 };
 
 /* The receiver's gain control */
-static const u16 b67_be_p248[] = {
+static const u16 b67_be_p246[] = {
 	B67_BE_PM(1),
 	0x019e, 0x0002, 0x0002,
 	B67_BE_PW(2),
@@ -24663,7 +24203,7 @@ static const u16 b67_be_p248[] = {
 };
 
 /* The gain control by several clip levels */
-static const u16 b67_be_p249[] = {
+static const u16 b67_be_p247[] = {
 	B67_BE_PW(2),
 	0x06dc, 0x07ba, 0x06dd, 0x1034,
 	B67_BE_TAB(1),
@@ -24696,7 +24236,7 @@ static const u16 b67_be_p249[] = {
 };
 
 /* The sensitivity, without interference */
-static const u16 b67_be_p250[] = {
+static const u16 b67_be_p248[] = {
 	B67_BE_PM(4),
 	0x0324, 0xff00, 0x2000, 0x0330, 0xff00, 0x2000, 0x0321, 0xff00, 0x2000,
 	0x032d, 0xff00, 0x2000,
@@ -24737,7 +24277,7 @@ static const u16 b67_be_p250[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p251[] = {
+static const u16 b67_be_p249[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -24897,7 +24437,7 @@ static const u16 b67_be_p251[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p252[] = {
+static const u16 b67_be_p250[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -25085,8 +24625,9 @@ static const u16 b67_be_p252[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -25266,8 +24807,9 @@ static const u16 b67_be_p252[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -25438,14 +24980,14 @@ static const u16 b67_be_p252[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p253[] = {
+static const u16 b67_be_p251[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1903,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p254[] = {
+static const u16 b67_be_p252[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -25470,14 +25012,14 @@ static const u16 b67_be_p254[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p255[] = {
+static const u16 b67_be_p253[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1804,
 	B67_BE_END
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p256[] = {
+static const u16 b67_be_p254[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -25637,7 +25179,7 @@ static const u16 b67_be_p256[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p257[] = {
+static const u16 b67_be_p255[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -25825,8 +25367,9 @@ static const u16 b67_be_p257[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -26006,8 +25549,9 @@ static const u16 b67_be_p257[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -26178,14 +25722,14 @@ static const u16 b67_be_p257[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p258[] = {
+static const u16 b67_be_p256[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1904,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p259[] = {
+static const u16 b67_be_p257[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -26210,14 +25754,14 @@ static const u16 b67_be_p259[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p260[] = {
+static const u16 b67_be_p258[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1805,
 	B67_BE_END
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p261[] = {
+static const u16 b67_be_p259[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -26377,7 +25921,7 @@ static const u16 b67_be_p261[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p262[] = {
+static const u16 b67_be_p260[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -26565,8 +26109,9 @@ static const u16 b67_be_p262[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -26746,8 +26291,9 @@ static const u16 b67_be_p262[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -26918,14 +26464,14 @@ static const u16 b67_be_p262[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p263[] = {
+static const u16 b67_be_p261[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1905,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p264[] = {
+static const u16 b67_be_p262[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -26950,14 +26496,14 @@ static const u16 b67_be_p264[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p265[] = {
+static const u16 b67_be_p263[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1806,
 	B67_BE_END
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p266[] = {
+static const u16 b67_be_p264[] = {
 	B67_BE_RM(76),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -27077,7 +26623,7 @@ static const u16 b67_be_p266[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p267[] = {
+static const u16 b67_be_p265[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -27237,7 +26783,7 @@ static const u16 b67_be_p267[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p268[] = {
+static const u16 b67_be_p266[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -27425,8 +26971,9 @@ static const u16 b67_be_p268[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -27606,8 +27153,9 @@ static const u16 b67_be_p268[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -27778,14 +27326,14 @@ static const u16 b67_be_p268[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p269[] = {
+static const u16 b67_be_p267[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1906,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p270[] = {
+static const u16 b67_be_p268[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -27810,14 +27358,14 @@ static const u16 b67_be_p270[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p271[] = {
+static const u16 b67_be_p269[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1807,
 	B67_BE_END
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p272[] = {
+static const u16 b67_be_p270[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -27977,7 +27525,7 @@ static const u16 b67_be_p272[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p273[] = {
+static const u16 b67_be_p271[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -28165,8 +27713,9 @@ static const u16 b67_be_p273[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -28346,8 +27895,9 @@ static const u16 b67_be_p273[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -28518,14 +28068,14 @@ static const u16 b67_be_p273[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p274[] = {
+static const u16 b67_be_p272[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1907,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p275[] = {
+static const u16 b67_be_p273[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -28550,14 +28100,14 @@ static const u16 b67_be_p275[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p276[] = {
+static const u16 b67_be_p274[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1808,
 	B67_BE_END
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p277[] = {
+static const u16 b67_be_p275[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -28717,7 +28267,7 @@ static const u16 b67_be_p277[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p278[] = {
+static const u16 b67_be_p276[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -28905,8 +28455,9 @@ static const u16 b67_be_p278[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -29086,8 +28637,9 @@ static const u16 b67_be_p278[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -29258,14 +28810,14 @@ static const u16 b67_be_p278[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p279[] = {
+static const u16 b67_be_p277[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1908,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p280[] = {
+static const u16 b67_be_p278[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -29290,14 +28842,14 @@ static const u16 b67_be_p280[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p281[] = {
+static const u16 b67_be_p279[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1809,
 	B67_BE_END
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p282[] = {
+static const u16 b67_be_p280[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -29457,7 +29009,7 @@ static const u16 b67_be_p282[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p283[] = {
+static const u16 b67_be_p281[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -29645,8 +29197,9 @@ static const u16 b67_be_p283[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -29826,8 +29379,9 @@ static const u16 b67_be_p283[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -29998,14 +29552,14 @@ static const u16 b67_be_p283[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p284[] = {
+static const u16 b67_be_p282[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x1909,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p285[] = {
+static const u16 b67_be_p283[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -30030,14 +29584,14 @@ static const u16 b67_be_p285[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p286[] = {
+static const u16 b67_be_p284[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x180a,
 	B67_BE_END
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p287[] = {
+static const u16 b67_be_p285[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -30197,7 +29751,7 @@ static const u16 b67_be_p287[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p288[] = {
+static const u16 b67_be_p286[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -30385,8 +29939,9 @@ static const u16 b67_be_p288[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -30566,8 +30121,9 @@ static const u16 b67_be_p288[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -30738,14 +30294,14 @@ static const u16 b67_be_p288[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p289[] = {
+static const u16 b67_be_p287[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x190a,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p290[] = {
+static const u16 b67_be_p288[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -30770,14 +30326,14 @@ static const u16 b67_be_p290[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p291[] = {
+static const u16 b67_be_p289[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x180b,
 	B67_BE_END
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p292[] = {
+static const u16 b67_be_p290[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -30937,7 +30493,7 @@ static const u16 b67_be_p292[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p293[] = {
+static const u16 b67_be_p291[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -31125,8 +30681,9 @@ static const u16 b67_be_p293[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -31306,8 +30863,9 @@ static const u16 b67_be_p293[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -31478,14 +31036,14 @@ static const u16 b67_be_p293[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p294[] = {
+static const u16 b67_be_p292[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0x190b,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p295[] = {
+static const u16 b67_be_p293[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -31510,14 +31068,14 @@ static const u16 b67_be_p295[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p296[] = {
+static const u16 b67_be_p294[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd024,
 	B67_BE_END
 };
 
 /* The radar detector */
-static const u16 b67_be_p297[] = {
+static const u16 b67_be_p295[] = {
 	B67_BE_PW(21),
 	0x025c, 0x0000, 0x0250, 0xa419, 0x025a, 0x0001, 0x025b, 0x0008,
 	0x025d, 0x0000, 0x025e, 0xb4a3, 0x025f, 0x5c88, 0x0260, 0x3237,
@@ -31529,7 +31087,7 @@ static const u16 b67_be_p297[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p298[] = {
+static const u16 b67_be_p296[] = {
 	B67_BE_RM(64),
 	0x01f2, 0xf800, 0xb800, 0x03f2, 0xf800, 0xb800, 0x002d, 0x000f, 0x0003,
 	0x022d, 0x000f, 0x0003, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -31645,7 +31203,7 @@ static const u16 b67_be_p298[] = {
 };
 
 /* The LESI detector */
-static const u16 b67_be_p299[] = {
+static const u16 b67_be_p297[] = {
 	B67_BE_PM(3),
 	0x1140, 0x0002, 0x0002, 0x1140, 0x0001, 0x0001, 0x1258, 0x1f00, 0x0100,
 	B67_BE_PW(3),
@@ -31681,7 +31239,7 @@ static const u16 b67_be_p299[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p300[] = {
+static const u16 b67_be_p298[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -31700,7 +31258,7 @@ static const u16 b67_be_p300[] = {
 };
 
 /* Registers and tables of the bandwidth */
-static const u16 b67_be_p301[] = {
+static const u16 b67_be_p299[] = {
 	B67_BE_PM(8),
 	0x019e, 0x0002, 0x0002, 0x0076, 0x0010, 0x0010, 0x0076, 0x0007, 0x0001,
 	0x0140, 0x0800, 0x0800, 0x0164, 0x0010, 0x0010, 0x0180, 0x001f, 0x0015,
@@ -31908,8 +31466,8 @@ static const u16 b67_be_p301[] = {
 	0x0100, 0x0301,
 	B67_BE_TAB(1),
 	0x103f, 0x007e, 0x0001, 0x0000,
-	B67_BE_TABZ(1),
-	0x103f, 0x00e0,
+	B67_BE_TAB(1),
+	0x103f, 0x00e0, 0xfffe, 0xffff,
 	B67_BE_PW(2),
 	0x02e0, 0x07aa, 0x02f5, 0x12aa,
 	B67_BE_TAB(1),
@@ -31928,7 +31486,7 @@ static const u16 b67_be_p301[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p302[] = {
+static const u16 b67_be_p300[] = {
 	B67_BE_PW(8),
 	0x419a, 0x5555, 0x419b, 0x5955, 0x019c, 0x0f00, 0x4199, 0x00b3,
 	0x41a1, 0x5555, 0x41a2, 0x5955, 0x01a3, 0x0f00, 0x41a0, 0x00b3,
@@ -31936,7 +31494,7 @@ static const u16 b67_be_p302[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p303[] = {
+static const u16 b67_be_p301[] = {
 	B67_BE_PW(4),
 	0x4603, 0xe355, 0x4602, 0xfe5e, 0x4607, 0xe355, 0x4606, 0xfe5e,
 	B67_BE_PM(1),
@@ -31947,7 +31505,7 @@ static const u16 b67_be_p303[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p304[] = {
+static const u16 b67_be_p302[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -31972,7 +31530,7 @@ static const u16 b67_be_p304[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p305[] = {
+static const u16 b67_be_p303[] = {
 	B67_BE_TAB(4),
 	0x10f0, 0x0000, 0xbedb, 0x001a, 0x2d1d, 0x0017, 0x9c77, 0x000a,
 	0x9333, 0x0007,
@@ -31984,7 +31542,7 @@ static const u16 b67_be_p305[] = {
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p306[] = {
+static const u16 b67_be_p304[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(64),
@@ -32014,7 +31572,7 @@ static const u16 b67_be_p306[] = {
 };
 
 /* The receiver's gain control */
-static const u16 b67_be_p307[] = {
+static const u16 b67_be_p305[] = {
 	B67_BE_PM(1),
 	0x019e, 0x0002, 0x0002,
 	B67_BE_PW(2),
@@ -32092,7 +31650,7 @@ static const u16 b67_be_p307[] = {
 };
 
 /* The gain control by several clip levels */
-static const u16 b67_be_p308[] = {
+static const u16 b67_be_p306[] = {
 	B67_BE_PW(2),
 	0x06dc, 0x07b9, 0x06dd, 0x1014,
 	B67_BE_TAB(1),
@@ -32125,7 +31683,7 @@ static const u16 b67_be_p308[] = {
 };
 
 /* The sensitivity, without interference */
-static const u16 b67_be_p309[] = {
+static const u16 b67_be_p307[] = {
 	B67_BE_PM(16),
 	0x0324, 0xff00, 0x2000, 0x0330, 0xff00, 0x2000, 0x0321, 0xff00, 0x2000,
 	0x032d, 0xff00, 0x2000, 0x0327, 0xff00, 0x2000, 0x0333, 0xff00, 0x2000,
@@ -32173,7 +31731,7 @@ static const u16 b67_be_p309[] = {
 };
 
 /* The energy detector's thresholds */
-static const u16 b67_be_p310[] = {
+static const u16 b67_be_p308[] = {
 	B67_BE_SHM(2),
 	0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PW(64),
@@ -32197,7 +31755,7 @@ static const u16 b67_be_p310[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p311[] = {
+static const u16 b67_be_p309[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -32357,7 +31915,7 @@ static const u16 b67_be_p311[] = {
 };
 
 /* The DC offset's calibration */
-static const u16 b67_be_p312[] = {
+static const u16 b67_be_p310[] = {
 	B67_BE_PM(4),
 	0x019e, 0x0001, 0x0000, 0x059c, 0x0001, 0x0001, 0x07c7, 0x8000, 0x0000,
 	0x07cd, 0x7ff8, 0x0000,
@@ -32633,35 +32191,17 @@ static const u16 b67_be_p312[] = {
 	B67_BE_PM(6),
 	0x0722, 0x0004, 0x0004, 0x0734, 0x0007, 0x0000, 0x0922, 0x0004, 0x0004,
 	0x0934, 0x0007, 0x0000, 0x0745, 0x0004, 0x0004, 0x0745, 0x0001, 0x0001,
-	B67_BE_RM(35),
+	B67_BE_RM(9),
 	0x0086, 0x0200, 0x0200, 0x0086, 0x0400, 0x0400, 0x0081, 0x1c00, 0x1800,
 	0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100,
-	0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x1c00, 0x0080, 0x03ff, 0x0300,
-	0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100,
-	0x0081, 0x1c00, 0x0000, 0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300,
-	0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0400,
-	0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100,
-	0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0800, 0x0080, 0x03ff, 0x0300,
-	0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100,
-	0x0081, 0x1c00, 0x0000, 0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300,
-	0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0000,
-	0x0086, 0x0200, 0x0000, 0x0086, 0x0400, 0x0000,
+	0x0081, 0x03ff, 0x0100, 0x0086, 0x0200, 0x0000, 0x0086, 0x0400, 0x0000,
 	B67_BE_PM(4),
 	0x0745, 0x0001, 0x0000, 0x0745, 0x0004, 0x0000, 0x0945, 0x0004, 0x0004,
 	0x0945, 0x0001, 0x0001,
-	B67_BE_RM(35),
+	B67_BE_RM(9),
 	0x0286, 0x0200, 0x0200, 0x0286, 0x0400, 0x0400, 0x0281, 0x1c00, 0x1800,
 	0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100,
-	0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x1c00, 0x0280, 0x03ff, 0x0300,
-	0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100,
-	0x0281, 0x1c00, 0x0000, 0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300,
-	0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0400,
-	0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100,
-	0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0800, 0x0280, 0x03ff, 0x0300,
-	0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100,
-	0x0281, 0x1c00, 0x0000, 0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300,
-	0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0000,
-	0x0286, 0x0200, 0x0000, 0x0286, 0x0400, 0x0000,
+	0x0281, 0x03ff, 0x0100, 0x0286, 0x0200, 0x0000, 0x0286, 0x0400, 0x0000,
 	B67_BE_PM(20),
 	0x0945, 0x0001, 0x0000, 0x0945, 0x0004, 0x0000, 0x0754, 0x0010, 0x0010,
 	0x07ce, 0x0001, 0x0000, 0x0954, 0x0010, 0x0010, 0x09ce, 0x0001, 0x0000,
@@ -32683,7 +32223,7 @@ static const u16 b67_be_p312[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p313[] = {
+static const u16 b67_be_p311[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -32872,8 +32412,9 @@ static const u16 b67_be_p313[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -33054,8 +32595,9 @@ static const u16 b67_be_p313[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -33227,14 +32769,14 @@ static const u16 b67_be_p313[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p314[] = {
+static const u16 b67_be_p312[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd028,
 	B67_BE_END
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p315[] = {
+static const u16 b67_be_p313[] = {
 	B67_BE_RM(64),
 	0x01f2, 0xf800, 0xb800, 0x03f2, 0xf800, 0xb800, 0x002d, 0x000f, 0x0003,
 	0x022d, 0x000f, 0x0003, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -33350,7 +32892,7 @@ static const u16 b67_be_p315[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p316[] = {
+static const u16 b67_be_p314[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -33369,7 +32911,7 @@ static const u16 b67_be_p316[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p317[] = {
+static const u16 b67_be_p315[] = {
 	B67_BE_PW(8),
 	0x419a, 0xaaab, 0x419b, 0x5aaa, 0x019c, 0x0f00, 0x4199, 0x00b3,
 	0x41a1, 0xaaab, 0x41a2, 0x5aaa, 0x01a3, 0x0f00, 0x41a0, 0x00b3,
@@ -33377,7 +32919,7 @@ static const u16 b67_be_p317[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p318[] = {
+static const u16 b67_be_p316[] = {
 	B67_BE_PW(4),
 	0x4603, 0x85e8, 0x4602, 0x5f5e, 0x4607, 0x85e8, 0x4606, 0x5f5e,
 	B67_BE_PM(1),
@@ -33388,7 +32930,7 @@ static const u16 b67_be_p318[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p319[] = {
+static const u16 b67_be_p317[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -33413,7 +32955,7 @@ static const u16 b67_be_p319[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p320[] = {
+static const u16 b67_be_p318[] = {
 	B67_BE_TAB(4),
 	0x10f0, 0x0000, 0xbedb, 0x001a, 0x2d1d, 0x0017, 0x9c77, 0x000a,
 	0x9333, 0x0007,
@@ -33425,7 +32967,7 @@ static const u16 b67_be_p320[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p321[] = {
+static const u16 b67_be_p319[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -33585,7 +33127,7 @@ static const u16 b67_be_p321[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p322[] = {
+static const u16 b67_be_p320[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -33774,8 +33316,9 @@ static const u16 b67_be_p322[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -33956,8 +33499,9 @@ static const u16 b67_be_p322[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -34129,14 +33673,14 @@ static const u16 b67_be_p322[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p323[] = {
+static const u16 b67_be_p321[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd02c,
 	B67_BE_END
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p324[] = {
+static const u16 b67_be_p322[] = {
 	B67_BE_RM(64),
 	0x01f2, 0xf800, 0xb800, 0x03f2, 0xf800, 0xb800, 0x002d, 0x000f, 0x0003,
 	0x022d, 0x000f, 0x0003, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -34252,7 +33796,7 @@ static const u16 b67_be_p324[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p325[] = {
+static const u16 b67_be_p323[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -34271,7 +33815,7 @@ static const u16 b67_be_p325[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p326[] = {
+static const u16 b67_be_p324[] = {
 	B67_BE_PW(8),
 	0x419a, 0x0000, 0x419b, 0x5c00, 0x019c, 0x0f00, 0x4199, 0x00b3,
 	0x41a1, 0x0000, 0x41a2, 0x5c00, 0x01a3, 0x0f00, 0x41a0, 0x00b3,
@@ -34279,7 +33823,7 @@ static const u16 b67_be_p326[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p327[] = {
+static const u16 b67_be_p325[] = {
 	B67_BE_PW(4),
 	0x4603, 0x2932, 0x4602, 0x065e, 0x4607, 0x2932, 0x4606, 0x065e,
 	B67_BE_PM(1),
@@ -34290,7 +33834,7 @@ static const u16 b67_be_p327[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p328[] = {
+static const u16 b67_be_p326[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -34315,7 +33859,7 @@ static const u16 b67_be_p328[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p329[] = {
+static const u16 b67_be_p327[] = {
 	B67_BE_TAB(4),
 	0x10f0, 0x0000, 0xbedb, 0x001a, 0x2d1d, 0x0017, 0x9c77, 0x000a,
 	0x9333, 0x0007,
@@ -34327,7 +33871,7 @@ static const u16 b67_be_p329[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p330[] = {
+static const u16 b67_be_p328[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -34487,7 +34031,7 @@ static const u16 b67_be_p330[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p331[] = {
+static const u16 b67_be_p329[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -34676,8 +34220,9 @@ static const u16 b67_be_p331[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -34858,8 +34403,9 @@ static const u16 b67_be_p331[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -35031,14 +34577,14 @@ static const u16 b67_be_p331[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p332[] = {
+static const u16 b67_be_p330[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd030,
 	B67_BE_END
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p333[] = {
+static const u16 b67_be_p331[] = {
 	B67_BE_RM(64),
 	0x01f2, 0xf800, 0xb800, 0x03f2, 0xf800, 0xb800, 0x002d, 0x000f, 0x0003,
 	0x022d, 0x000f, 0x0003, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -35154,7 +34700,7 @@ static const u16 b67_be_p333[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p334[] = {
+static const u16 b67_be_p332[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -35173,7 +34719,7 @@ static const u16 b67_be_p334[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p335[] = {
+static const u16 b67_be_p333[] = {
 	B67_BE_PW(8),
 	0x419a, 0x5555, 0x419b, 0x5d55, 0x019c, 0x0f00, 0x4199, 0x00b3,
 	0x41a1, 0x5555, 0x41a2, 0x5d55, 0x01a3, 0x0f00, 0x41a0, 0x00b3,
@@ -35181,7 +34727,7 @@ static const u16 b67_be_p335[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p336[] = {
+static const u16 b67_be_p334[] = {
 	B67_BE_PW(4),
 	0x4603, 0xcd30, 0x4602, 0xdb5d, 0x4607, 0xcd30, 0x4606, 0xdb5d,
 	B67_BE_PM(1),
@@ -35192,7 +34738,7 @@ static const u16 b67_be_p336[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p337[] = {
+static const u16 b67_be_p335[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -35217,7 +34763,7 @@ static const u16 b67_be_p337[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p338[] = {
+static const u16 b67_be_p336[] = {
 	B67_BE_TAB(4),
 	0x10f0, 0x0000, 0xbedb, 0x001a, 0x2d1d, 0x0017, 0x9c77, 0x000a,
 	0x9333, 0x0007,
@@ -35229,7 +34775,7 @@ static const u16 b67_be_p338[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p339[] = {
+static const u16 b67_be_p337[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -35389,7 +34935,7 @@ static const u16 b67_be_p339[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p340[] = {
+static const u16 b67_be_p338[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -35578,8 +35124,9 @@ static const u16 b67_be_p340[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -35760,8 +35307,9 @@ static const u16 b67_be_p340[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -35933,14 +35481,14 @@ static const u16 b67_be_p340[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p341[] = {
+static const u16 b67_be_p339[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd095,
 	B67_BE_END
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p342[] = {
+static const u16 b67_be_p340[] = {
 	B67_BE_RM(64),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -36056,7 +35604,7 @@ static const u16 b67_be_p342[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p343[] = {
+static const u16 b67_be_p341[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -36075,7 +35623,7 @@ static const u16 b67_be_p343[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p344[] = {
+static const u16 b67_be_p342[] = {
 	B67_BE_PW(8),
 	0x419a, 0x0000, 0x419b, 0x7f00, 0x019c, 0x0f00, 0x4199, 0x00b3,
 	0x41a1, 0x0000, 0x41a2, 0x7f00, 0x01a3, 0x0f00, 0x41a0, 0x00b3,
@@ -36083,7 +35631,7 @@ static const u16 b67_be_p344[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p345[] = {
+static const u16 b67_be_p343[] = {
 	B67_BE_PW(4),
 	0x4603, 0x8e5e, 0x4602, 0xea55, 0x4607, 0x8e5e, 0x4606, 0xea55,
 	B67_BE_PM(1),
@@ -36094,7 +35642,7 @@ static const u16 b67_be_p345[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p346[] = {
+static const u16 b67_be_p344[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -36119,7 +35667,7 @@ static const u16 b67_be_p346[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p347[] = {
+static const u16 b67_be_p345[] = {
 	B67_BE_TAB(4),
 	0x10f0, 0x0000, 0xbedb, 0x001a, 0x2d1d, 0x0017, 0x9c77, 0x000a,
 	0x9333, 0x0007,
@@ -36131,7 +35679,7 @@ static const u16 b67_be_p347[] = {
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p348[] = {
+static const u16 b67_be_p346[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(64),
@@ -36161,7 +35709,7 @@ static const u16 b67_be_p348[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p349[] = {
+static const u16 b67_be_p347[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -36321,7 +35869,7 @@ static const u16 b67_be_p349[] = {
 };
 
 /* A fixed TX gain */
-static const u16 b67_be_p350[] = {
+static const u16 b67_be_p348[] = {
 	B67_BE_PM(1),
 	0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -36358,7 +35906,7 @@ static const u16 b67_be_p350[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p351[] = {
+static const u16 b67_be_p349[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -36547,8 +36095,9 @@ static const u16 b67_be_p351[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -36729,8 +36278,9 @@ static const u16 b67_be_p351[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -36902,14 +36452,14 @@ static const u16 b67_be_p351[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p352[] = {
+static const u16 b67_be_p350[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd099,
 	B67_BE_END
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p353[] = {
+static const u16 b67_be_p351[] = {
 	B67_BE_RM(64),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -37025,7 +36575,7 @@ static const u16 b67_be_p353[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p354[] = {
+static const u16 b67_be_p352[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -37044,7 +36594,7 @@ static const u16 b67_be_p354[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p355[] = {
+static const u16 b67_be_p353[] = {
 	B67_BE_PW(8),
 	0x419a, 0x5555, 0x419b, 0x8055, 0x019c, 0x0f00, 0x4199, 0x00b3,
 	0x41a1, 0x5555, 0x41a2, 0x8055, 0x01a3, 0x0f00, 0x41a0, 0x00b3,
@@ -37052,7 +36602,7 @@ static const u16 b67_be_p355[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p356[] = {
+static const u16 b67_be_p354[] = {
 	B67_BE_PW(4),
 	0x4603, 0x4263, 0x4602, 0x0655, 0x4607, 0x4263, 0x4606, 0x0655,
 	B67_BE_PM(1),
@@ -37063,7 +36613,7 @@ static const u16 b67_be_p356[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p357[] = {
+static const u16 b67_be_p355[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -37088,7 +36638,7 @@ static const u16 b67_be_p357[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p358[] = {
+static const u16 b67_be_p356[] = {
 	B67_BE_TAB(4),
 	0x10f0, 0x0000, 0xbedb, 0x001a, 0x2d1d, 0x0017, 0x9c77, 0x000a,
 	0x9333, 0x0007,
@@ -37100,7 +36650,7 @@ static const u16 b67_be_p358[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p359[] = {
+static const u16 b67_be_p357[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -37260,7 +36810,7 @@ static const u16 b67_be_p359[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p360[] = {
+static const u16 b67_be_p358[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -37449,8 +36999,9 @@ static const u16 b67_be_p360[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -37631,8 +37182,9 @@ static const u16 b67_be_p360[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -37804,14 +37356,14 @@ static const u16 b67_be_p360[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p361[] = {
+static const u16 b67_be_p359[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd09d,
 	B67_BE_END
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p362[] = {
+static const u16 b67_be_p360[] = {
 	B67_BE_RM(64),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -37927,7 +37479,7 @@ static const u16 b67_be_p362[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p363[] = {
+static const u16 b67_be_p361[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -37946,7 +37498,7 @@ static const u16 b67_be_p363[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p364[] = {
+static const u16 b67_be_p362[] = {
 	B67_BE_PW(8),
 	0x419a, 0xaaab, 0x419b, 0x81aa, 0x019c, 0x0f00, 0x4199, 0x00b3,
 	0x41a1, 0xaaab, 0x41a2, 0x81aa, 0x01a3, 0x0f00, 0x41a0, 0x00b3,
@@ -37954,7 +37506,7 @@ static const u16 b67_be_p364[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p365[] = {
+static const u16 b67_be_p363[] = {
 	B67_BE_PW(4),
 	0x4603, 0xf6ed, 0x4602, 0xa354, 0x4607, 0xf6ed, 0x4606, 0xa354,
 	B67_BE_PM(1),
@@ -37965,7 +37517,7 @@ static const u16 b67_be_p365[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p366[] = {
+static const u16 b67_be_p364[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -37990,7 +37542,7 @@ static const u16 b67_be_p366[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p367[] = {
+static const u16 b67_be_p365[] = {
 	B67_BE_TAB(4),
 	0x10f0, 0x0000, 0xbedb, 0x001a, 0x2d1d, 0x0017, 0x9c77, 0x000a,
 	0x9333, 0x0007,
@@ -38002,7 +37554,7 @@ static const u16 b67_be_p367[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p368[] = {
+static const u16 b67_be_p366[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -38162,7 +37714,7 @@ static const u16 b67_be_p368[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p369[] = {
+static const u16 b67_be_p367[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -38351,8 +37903,9 @@ static const u16 b67_be_p369[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -38533,8 +38086,9 @@ static const u16 b67_be_p369[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -38706,14 +38260,14 @@ static const u16 b67_be_p369[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p370[] = {
+static const u16 b67_be_p368[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd0a1,
 	B67_BE_END
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p371[] = {
+static const u16 b67_be_p369[] = {
 	B67_BE_RM(64),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -38829,7 +38383,7 @@ static const u16 b67_be_p371[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p372[] = {
+static const u16 b67_be_p370[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -38848,7 +38402,7 @@ static const u16 b67_be_p372[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p373[] = {
+static const u16 b67_be_p371[] = {
 	B67_BE_PW(8),
 	0x419a, 0x0000, 0x419b, 0x8300, 0x019c, 0x0f00, 0x4199, 0x00b3,
 	0x41a1, 0x0000, 0x41a2, 0x8300, 0x01a3, 0x0f00, 0x41a0, 0x00b3,
@@ -38856,7 +38410,7 @@ static const u16 b67_be_p373[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p374[] = {
+static const u16 b67_be_p372[] = {
 	B67_BE_PW(4),
 	0x4603, 0xabfd, 0x4602, 0x5b54, 0x4607, 0xabfd, 0x4606, 0x5b54,
 	B67_BE_PM(1),
@@ -38867,7 +38421,7 @@ static const u16 b67_be_p374[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p375[] = {
+static const u16 b67_be_p373[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -38892,7 +38446,7 @@ static const u16 b67_be_p375[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p376[] = {
+static const u16 b67_be_p374[] = {
 	B67_BE_TAB(4),
 	0x10f0, 0x0000, 0xbedb, 0x001a, 0x2d1d, 0x0017, 0x9c77, 0x000a,
 	0x9333, 0x0007,
@@ -38904,7 +38458,7 @@ static const u16 b67_be_p376[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p377[] = {
+static const u16 b67_be_p375[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -39064,7 +38618,7 @@ static const u16 b67_be_p377[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p378[] = {
+static const u16 b67_be_p376[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -39253,8 +38807,9 @@ static const u16 b67_be_p378[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -39435,8 +38990,9 @@ static const u16 b67_be_p378[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -39608,14 +39164,14 @@ static const u16 b67_be_p378[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p379[] = {
+static const u16 b67_be_p377[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd0a5,
 	B67_BE_END
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p380[] = {
+static const u16 b67_be_p378[] = {
 	B67_BE_RM(64),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -39731,7 +39287,7 @@ static const u16 b67_be_p380[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p381[] = {
+static const u16 b67_be_p379[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -39750,7 +39306,7 @@ static const u16 b67_be_p381[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p382[] = {
+static const u16 b67_be_p380[] = {
 	B67_BE_PW(8),
 	0x419a, 0x5555, 0x419b, 0x8455, 0x019c, 0x0f00, 0x4199, 0x00b3,
 	0x41a1, 0x5555, 0x41a2, 0x8455, 0x01a3, 0x0f00, 0x41a0, 0x00b3,
@@ -39758,7 +39314,7 @@ static const u16 b67_be_p382[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p383[] = {
+static const u16 b67_be_p381[] = {
 	B67_BE_PW(4),
 	0x4603, 0x6190, 0x4602, 0xcf54, 0x4607, 0x6190, 0x4606, 0xcf54,
 	B67_BE_PM(1),
@@ -39769,7 +39325,7 @@ static const u16 b67_be_p383[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p384[] = {
+static const u16 b67_be_p382[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -39794,7 +39350,7 @@ static const u16 b67_be_p384[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p385[] = {
+static const u16 b67_be_p383[] = {
 	B67_BE_TAB(4),
 	0x10f0, 0x0000, 0xbedb, 0x001a, 0x2d1d, 0x0017, 0x9c77, 0x000a,
 	0x9333, 0x0007,
@@ -39806,7 +39362,7 @@ static const u16 b67_be_p385[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p386[] = {
+static const u16 b67_be_p384[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -39966,7 +39522,7 @@ static const u16 b67_be_p386[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p387[] = {
+static const u16 b67_be_p385[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -40155,8 +39711,9 @@ static const u16 b67_be_p387[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -40337,8 +39894,9 @@ static const u16 b67_be_p387[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -40510,14 +40068,14 @@ static const u16 b67_be_p387[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p388[] = {
+static const u16 b67_be_p386[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd826,
 	B67_BE_END
 };
 
 /* The radar detector */
-static const u16 b67_be_p389[] = {
+static const u16 b67_be_p387[] = {
 	B67_BE_PW(21),
 	0x025c, 0x0000, 0x0250, 0xa432, 0x025a, 0x0001, 0x025b, 0x0010,
 	0x025d, 0x0000, 0x025e, 0xb4a3, 0x025f, 0x5c88, 0x0260, 0x3237,
@@ -40529,7 +40087,7 @@ static const u16 b67_be_p389[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p390[] = {
+static const u16 b67_be_p388[] = {
 	B67_BE_RM(64),
 	0x01f2, 0xf800, 0xb800, 0x03f2, 0xf800, 0xb800, 0x002d, 0x000f, 0x0003,
 	0x022d, 0x000f, 0x0003, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -40645,7 +40203,7 @@ static const u16 b67_be_p390[] = {
 };
 
 /* The LESI detector */
-static const u16 b67_be_p391[] = {
+static const u16 b67_be_p389[] = {
 	B67_BE_PM(3),
 	0x1140, 0x0002, 0x0002, 0x1140, 0x0001, 0x0001, 0x1258, 0x1f00, 0x0200,
 	B67_BE_PW(3),
@@ -40681,7 +40239,7 @@ static const u16 b67_be_p391[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p392[] = {
+static const u16 b67_be_p390[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -40700,7 +40258,7 @@ static const u16 b67_be_p392[] = {
 };
 
 /* Registers and tables of the bandwidth */
-static const u16 b67_be_p393[] = {
+static const u16 b67_be_p391[] = {
 	B67_BE_PM(8),
 	0x019e, 0x0002, 0x0002, 0x0076, 0x0010, 0x0010, 0x0076, 0x0007, 0x0002,
 	0x0140, 0x0800, 0x0000, 0x0164, 0x0010, 0x0000, 0x0180, 0x001f, 0x000b,
@@ -40904,8 +40462,8 @@ static const u16 b67_be_p393[] = {
 	0x0100, 0x0301,
 	B67_BE_TAB(1),
 	0x103f, 0x007e, 0x0001, 0x0000,
-	B67_BE_TABZ(1),
-	0x103f, 0x00e0,
+	B67_BE_TAB(1),
+	0x103f, 0x00e0, 0xfffe, 0xffff,
 	B67_BE_PW(2),
 	0x02e0, 0x0799, 0x02f5, 0x1299,
 	B67_BE_TAB(1),
@@ -40924,7 +40482,7 @@ static const u16 b67_be_p393[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p394[] = {
+static const u16 b67_be_p392[] = {
 	B67_BE_PW(8),
 	0x419a, 0x0000, 0x419b, 0x5a00, 0x019c, 0x0f00, 0x4199, 0x00b3,
 	0x41a1, 0x0000, 0x41a2, 0x5a00, 0x01a3, 0x0f00, 0x41a0, 0x00b3,
@@ -40932,7 +40490,7 @@ static const u16 b67_be_p394[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p395[] = {
+static const u16 b67_be_p393[] = {
 	B67_BE_PW(4),
 	0x4603, 0xb488, 0x4602, 0x245e, 0x4607, 0xb488, 0x4606, 0x245e,
 	B67_BE_PM(1),
@@ -40943,7 +40501,7 @@ static const u16 b67_be_p395[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p396[] = {
+static const u16 b67_be_p394[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -40968,7 +40526,7 @@ static const u16 b67_be_p396[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p397[] = {
+static const u16 b67_be_p395[] = {
 	B67_BE_TAB(4),
 	0x10f0, 0x0000, 0xbedb, 0x001a, 0x2d1d, 0x0017, 0x9c77, 0x000a,
 	0x9333, 0x0007,
@@ -40980,7 +40538,7 @@ static const u16 b67_be_p397[] = {
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p398[] = {
+static const u16 b67_be_p396[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(64),
@@ -41010,7 +40568,7 @@ static const u16 b67_be_p398[] = {
 };
 
 /* The receiver's gain control */
-static const u16 b67_be_p399[] = {
+static const u16 b67_be_p397[] = {
 	B67_BE_PM(1),
 	0x019e, 0x0002, 0x0002,
 	B67_BE_PW(2),
@@ -41088,7 +40646,7 @@ static const u16 b67_be_p399[] = {
 };
 
 /* The gain control by several clip levels */
-static const u16 b67_be_p400[] = {
+static const u16 b67_be_p398[] = {
 	B67_BE_PW(2),
 	0x06dc, 0x07b9, 0x06dd, 0x1014,
 	B67_BE_TAB(1),
@@ -41121,7 +40679,7 @@ static const u16 b67_be_p400[] = {
 };
 
 /* The sensitivity, without interference */
-static const u16 b67_be_p401[] = {
+static const u16 b67_be_p399[] = {
 	B67_BE_PM(16),
 	0x0324, 0xff00, 0x2000, 0x0330, 0xff00, 0x2000, 0x0321, 0xff00, 0x2000,
 	0x032d, 0xff00, 0x2000, 0x0327, 0xff00, 0x2000, 0x0333, 0xff00, 0x2000,
@@ -41169,7 +40727,7 @@ static const u16 b67_be_p401[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p402[] = {
+static const u16 b67_be_p400[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -41329,7 +40887,7 @@ static const u16 b67_be_p402[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p403[] = {
+static const u16 b67_be_p401[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -41518,8 +41076,9 @@ static const u16 b67_be_p403[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -41700,8 +41259,9 @@ static const u16 b67_be_p403[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -41873,14 +41433,14 @@ static const u16 b67_be_p403[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p404[] = {
+static const u16 b67_be_p402[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd926,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p405[] = {
+static const u16 b67_be_p403[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -41905,14 +41465,14 @@ static const u16 b67_be_p405[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p406[] = {
+static const u16 b67_be_p404[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd82e,
 	B67_BE_END
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p407[] = {
+static const u16 b67_be_p405[] = {
 	B67_BE_RM(64),
 	0x01f2, 0xf800, 0xb800, 0x03f2, 0xf800, 0xb800, 0x002d, 0x000f, 0x0003,
 	0x022d, 0x000f, 0x0003, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -42028,7 +41588,7 @@ static const u16 b67_be_p407[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p408[] = {
+static const u16 b67_be_p406[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -42047,7 +41607,7 @@ static const u16 b67_be_p408[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p409[] = {
+static const u16 b67_be_p407[] = {
 	B67_BE_PW(8),
 	0x419a, 0xaaab, 0x419b, 0x5caa, 0x019c, 0x0f00, 0x4199, 0x00b3,
 	0x41a1, 0xaaab, 0x41a2, 0x5caa, 0x01a3, 0x0f00, 0x41a0, 0x00b3,
@@ -42055,7 +41615,7 @@ static const u16 b67_be_p409[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p410[] = {
+static const u16 b67_be_p408[] = {
 	B67_BE_PW(4),
 	0x4603, 0xfb1a, 0x4602, 0xec5d, 0x4607, 0xfb1a, 0x4606, 0xec5d,
 	B67_BE_PM(1),
@@ -42066,7 +41626,7 @@ static const u16 b67_be_p410[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p411[] = {
+static const u16 b67_be_p409[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -42091,7 +41651,7 @@ static const u16 b67_be_p411[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p412[] = {
+static const u16 b67_be_p410[] = {
 	B67_BE_TAB(4),
 	0x10f0, 0x0000, 0xbedb, 0x001a, 0x2d1d, 0x0017, 0x9c77, 0x000a,
 	0x9333, 0x0007,
@@ -42103,7 +41663,7 @@ static const u16 b67_be_p412[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p413[] = {
+static const u16 b67_be_p411[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -42263,7 +41823,7 @@ static const u16 b67_be_p413[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p414[] = {
+static const u16 b67_be_p412[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -42452,8 +42012,9 @@ static const u16 b67_be_p414[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -42634,8 +42195,9 @@ static const u16 b67_be_p414[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -42807,14 +42369,14 @@ static const u16 b67_be_p414[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p415[] = {
+static const u16 b67_be_p413[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd92e,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p416[] = {
+static const u16 b67_be_p414[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -42839,14 +42401,14 @@ static const u16 b67_be_p416[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p417[] = {
+static const u16 b67_be_p415[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd897,
 	B67_BE_END
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p418[] = {
+static const u16 b67_be_p416[] = {
 	B67_BE_RM(64),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -42962,7 +42524,7 @@ static const u16 b67_be_p418[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p419[] = {
+static const u16 b67_be_p417[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -42981,7 +42543,7 @@ static const u16 b67_be_p419[] = {
 };
 
 /* The RF sequencer's further tables */
-static const u16 b67_be_p420[] = {
+static const u16 b67_be_p418[] = {
 	B67_BE_TABR(26),
 	0x3008, 0x0000, 0x0014,
 	B67_BE_TAB(1),
@@ -43004,7 +42566,7 @@ static const u16 b67_be_p420[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p421[] = {
+static const u16 b67_be_p419[] = {
 	B67_BE_PW(8),
 	0x419a, 0x6276, 0x419b, 0x6227, 0x019c, 0x1040, 0x4199, 0x00b3,
 	0x41a1, 0x6276, 0x41a2, 0x6227, 0x01a3, 0x1040, 0x41a0, 0x00b3,
@@ -43012,7 +42574,7 @@ static const u16 b67_be_p421[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p422[] = {
+static const u16 b67_be_p420[] = {
 	B67_BE_PW(4),
 	0x4603, 0x8656, 0x4602, 0xbe5c, 0x4607, 0x8656, 0x4606, 0xbe5c,
 	B67_BE_PM(1),
@@ -43023,7 +42585,7 @@ static const u16 b67_be_p422[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p423[] = {
+static const u16 b67_be_p421[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -43048,7 +42610,7 @@ static const u16 b67_be_p423[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p424[] = {
+static const u16 b67_be_p422[] = {
 	B67_BE_TAB(4),
 	0x10f0, 0x0000, 0xbedb, 0x001a, 0x2d1d, 0x0017, 0x9c77, 0x000a,
 	0x9333, 0x0007,
@@ -43060,7 +42622,7 @@ static const u16 b67_be_p424[] = {
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p425[] = {
+static const u16 b67_be_p423[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(64),
@@ -43090,7 +42652,7 @@ static const u16 b67_be_p425[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p426[] = {
+static const u16 b67_be_p424[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -43250,7 +42812,7 @@ static const u16 b67_be_p426[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p427[] = {
+static const u16 b67_be_p425[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -43439,8 +43001,9 @@ static const u16 b67_be_p427[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -43621,8 +43184,9 @@ static const u16 b67_be_p427[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -43794,14 +43358,14 @@ static const u16 b67_be_p427[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p428[] = {
+static const u16 b67_be_p426[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd997,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p429[] = {
+static const u16 b67_be_p427[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -43826,14 +43390,14 @@ static const u16 b67_be_p429[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p430[] = {
+static const u16 b67_be_p428[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd89f,
 	B67_BE_END
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p431[] = {
+static const u16 b67_be_p429[] = {
 	B67_BE_RM(64),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -43949,7 +43513,7 @@ static const u16 b67_be_p431[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p432[] = {
+static const u16 b67_be_p430[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -43968,7 +43532,7 @@ static const u16 b67_be_p432[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p433[] = {
+static const u16 b67_be_p431[] = {
 	B67_BE_PW(8),
 	0x419a, 0x5555, 0x419b, 0x8255, 0x019c, 0x0f00, 0x4199, 0x00b3,
 	0x41a1, 0x5555, 0x41a2, 0x8255, 0x01a3, 0x0f00, 0x41a0, 0x00b3,
@@ -43976,7 +43540,7 @@ static const u16 b67_be_p433[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p434[] = {
+static const u16 b67_be_p432[] = {
 	B67_BE_PW(4),
 	0x4603, 0xd164, 0x4602, 0xf154, 0x4607, 0xd164, 0x4606, 0xf154,
 	B67_BE_PM(1),
@@ -43987,7 +43551,7 @@ static const u16 b67_be_p434[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p435[] = {
+static const u16 b67_be_p433[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -44012,7 +43576,7 @@ static const u16 b67_be_p435[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p436[] = {
+static const u16 b67_be_p434[] = {
 	B67_BE_TAB(4),
 	0x10f0, 0x0000, 0xbedb, 0x001a, 0x2d1d, 0x0017, 0x9c77, 0x000a,
 	0x9333, 0x0007,
@@ -44024,7 +43588,7 @@ static const u16 b67_be_p436[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p437[] = {
+static const u16 b67_be_p435[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -44184,7 +43748,7 @@ static const u16 b67_be_p437[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p438[] = {
+static const u16 b67_be_p436[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -44373,8 +43937,9 @@ static const u16 b67_be_p438[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -44555,8 +44120,9 @@ static const u16 b67_be_p438[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -44728,14 +44294,14 @@ static const u16 b67_be_p438[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p439[] = {
+static const u16 b67_be_p437[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xd99f,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p440[] = {
+static const u16 b67_be_p438[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -44760,238 +44326,14 @@ static const u16 b67_be_p440[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p441[] = {
+static const u16 b67_be_p439[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xe12a,
 	B67_BE_END
 };
 
-/* Registers and tables of the bandwidth */
-static const u16 b67_be_p442[] = {
-	B67_BE_PM(8),
-	0x019e, 0x0002, 0x0002, 0x0076, 0x0010, 0x0010, 0x0076, 0x0007, 0x0003,
-	0x0140, 0x0800, 0x0000, 0x0164, 0x0010, 0x0000, 0x0180, 0x001f, 0x0005,
-	0x0271, 0x3fff, 0x0028, 0x01b5, 0x00ff, 0x0097,
-	B67_BE_PW(34),
-	0x0200, 0xba28, 0x0201, 0x00f7, 0x0202, 0xe179, 0x020f, 0x0000,
-	0x0130, 0x0340, 0x0131, 0x0286, 0x0132, 0x00bd, 0x0133, 0x0287,
-	0x0134, 0x00f0, 0x0135, 0x038c, 0x0136, 0x0386, 0x0137, 0x0097,
-	0x0138, 0x03da, 0x0139, 0x00eb, 0x00b6, 0xffe9, 0x00b7, 0x00c3,
-	0x00b8, 0x009a, 0x00b9, 0x0140, 0x00ba, 0x00ed, 0x00bb, 0xfff1,
-	0x00bc, 0x00ee, 0x00bd, 0x00b0, 0x00be, 0x0153, 0x00bf, 0x00f5,
-	0x00d0, 0x0039, 0x00d1, 0x017f, 0x00d2, 0x00c4, 0x00d3, 0x01c8,
-	0x00d4, 0x00f7, 0x012b, 0xff90, 0x012c, 0xffa0, 0x012d, 0x00a8,
-	0x012e, 0xffeb, 0x012f, 0x00f2,
-	B67_BE_PM(5),
-	0x0301, 0x007f, 0x007f, 0x1047, 0x0800, 0x0800, 0x0180, 0x4000, 0x0000,
-	0x06e6, 0xff00, 0x0300, 0x08e6, 0xff00, 0x0300,
-	B67_BE_RM(58),
-	0x0004, 0x00f0, 0x0000, 0x00bf, 0x003f, 0x0024, 0x009f, 0x0008, 0x0008,
-	0x00a0, 0x0002, 0x0000, 0x00a0, 0x8000, 0x0000, 0x0068, 0x8000, 0x0000,
-	0x01fb, 0x0008, 0x0000, 0x00a0, 0x000c, 0x0000, 0x0068, 0x0003, 0x0000,
-	0x00a0, 0x07f0, 0x0340, 0x0005, 0x0080, 0x0000, 0x004c, 0x0001, 0x0001,
-	0x002d, 0x7e00, 0x0000, 0x0018, 0x0020, 0x0000, 0x01df, 0x0080, 0x0000,
-	0x00c2, 0x0080, 0x0000, 0x004c, 0x2000, 0x0000, 0x004c, 0x1000, 0x0000,
-	0x004c, 0x0800, 0x0000, 0x0004, 0x00f0, 0x0000, 0x009f, 0x0300, 0x0000,
-	0x004d, 0x0008, 0x0000, 0x004d, 0x0020, 0x0000, 0x0204, 0x00f0, 0x0000,
-	0x02bf, 0x003f, 0x0024, 0x029f, 0x0008, 0x0008, 0x02a0, 0x0002, 0x0000,
-	0x02a0, 0x8000, 0x0000, 0x0268, 0x8000, 0x0000, 0x03fb, 0x0008, 0x0000,
-	0x02a0, 0x000c, 0x0000, 0x0268, 0x0003, 0x0000, 0x02a0, 0x07f0, 0x0340,
-	0x0205, 0x0080, 0x0000, 0x024c, 0x0001, 0x0001, 0x022d, 0x7e00, 0x0000,
-	0x0218, 0x0020, 0x0000, 0x03df, 0x0080, 0x0000, 0x02c2, 0x0080, 0x0000,
-	0x024c, 0x2000, 0x0000, 0x024c, 0x1000, 0x0000, 0x024c, 0x0800, 0x0000,
-	0x0204, 0x00f0, 0x0000, 0x029f, 0x0300, 0x0000, 0x024d, 0x0008, 0x0000,
-	0x024d, 0x0020, 0x0000, 0x00a2, 0x0010, 0x0000, 0x00c2, 0x0008, 0x0008,
-	0x00a2, 0x0010, 0x0010, 0x00a2, 0x0040, 0x0000, 0x00c2, 0x0004, 0x0004,
-	0x00a2, 0x0040, 0x0040, 0x0075, 0x0010, 0x0000, 0x006d, 0x0004, 0x0000,
-	0x0075, 0x0020, 0x0000, 0x001c, 0x0020, 0x0000, 0x006d, 0x0f00, 0x0100,
-	0x00a5, 0x0020, 0x0020,
-	B67_BE_RW(2),
-	0x00a2, 0x7af5, 0x00c2, 0x0000,
-	B67_BE_RM(12),
-	0x02a2, 0x0010, 0x0000, 0x02c2, 0x0008, 0x0008, 0x02a2, 0x0010, 0x0010,
-	0x02a2, 0x0040, 0x0000, 0x02c2, 0x0004, 0x0004, 0x02a2, 0x0040, 0x0040,
-	0x0275, 0x0010, 0x0000, 0x026d, 0x0004, 0x0000, 0x0275, 0x0020, 0x0000,
-	0x021c, 0x0020, 0x0000, 0x026d, 0x0f00, 0x0100, 0x02a5, 0x0020, 0x0020,
-	B67_BE_RW(2),
-	0x02a2, 0x7af5, 0x02c2, 0x0000,
-	B67_BE_PW(4),
-	0x0276, 0x0140, 0x0278, 0x0140, 0x022e, 0x0140, 0x022f, 0x0140,
-	B67_BE_PM(13),
-	0x029d, 0x0010, 0x0010, 0x0314, 0xff00, 0x0900, 0x0315, 0x00ff, 0x0009,
-	0x113d, 0x03e0, 0x0000, 0x113d, 0xf000, 0x0000, 0x127b, 0x001f, 0x0004,
-	0x127b, 0xff00, 0x3900, 0x1720, 0x03ff, 0x0014, 0x1780, 0x03ff, 0x0014,
-	0x1920, 0x03ff, 0x0014, 0x1980, 0x03ff, 0x0014, 0x06e9, 0x03ff, 0x01c0,
-	0x08e9, 0x03ff, 0x01c0,
-	B67_BE_PW(4),
-	0x06d0, 0x3838, 0x06d1, 0x5c5c, 0x06d3, 0x5c5c, 0x06d7, 0x5c5c,
-	B67_BE_PM(1),
-	0x06ea, 0x00ff, 0x0038,
-	B67_BE_PW(4),
-	0x1730, 0x3838, 0x1731, 0x5c5c, 0x1732, 0x5c5c, 0x1733, 0x5c5c,
-	B67_BE_PM(1),
-	0x1734, 0x00ff, 0x0038,
-	B67_BE_PW(4),
-	0x1790, 0x3838, 0x1791, 0x5c5c, 0x1792, 0x5c5c, 0x1793, 0x5c5c,
-	B67_BE_PM(1),
-	0x1794, 0x00ff, 0x0038,
-	B67_BE_PW(4),
-	0x08d0, 0x3838, 0x08d1, 0x5c5c, 0x08d3, 0x5c5c, 0x08d7, 0x5c5c,
-	B67_BE_PM(1),
-	0x08ea, 0x00ff, 0x0038,
-	B67_BE_PW(4),
-	0x1930, 0x3838, 0x1931, 0x5c5c, 0x1932, 0x5c5c, 0x1933, 0x5c5c,
-	B67_BE_PM(1),
-	0x1934, 0x00ff, 0x0038,
-	B67_BE_PW(4),
-	0x1990, 0x3838, 0x1991, 0x5c5c, 0x1992, 0x5c5c, 0x1993, 0x5c5c,
-	B67_BE_PM(62),
-	0x1994, 0x00ff, 0x0038, 0x0605, 0x2000, 0x0000, 0x0805, 0x2000, 0x0000,
-	0x1664, 0xff00, 0x9100, 0x1665, 0xff00, 0x9c00, 0x1666, 0xff00, 0x9c00,
-	0x1667, 0xff00, 0x9100, 0x165b, 0xff00, 0x9100, 0x165c, 0xff00, 0x9c00,
-	0x165d, 0xff00, 0x9c00, 0x165e, 0xff00, 0x9100, 0x1678, 0xff00, 0x9100,
-	0x1679, 0xff00, 0x9c00, 0x167a, 0xff00, 0x9c00, 0x167b, 0xff00, 0x9100,
-	0x17dd, 0xff00, 0x9100, 0x17de, 0xff00, 0x9c00, 0x17df, 0xff00, 0x9c00,
-	0x17e0, 0xff00, 0x9100, 0x1864, 0xff00, 0x9100, 0x1865, 0xff00, 0x9c00,
-	0x1866, 0xff00, 0x9c00, 0x1867, 0xff00, 0x9100, 0x185b, 0xff00, 0x9100,
-	0x185c, 0xff00, 0x9c00, 0x185d, 0xff00, 0x9c00, 0x185e, 0xff00, 0x9100,
-	0x1878, 0xff00, 0x9100, 0x1879, 0xff00, 0x9c00, 0x187a, 0xff00, 0x9c00,
-	0x187b, 0xff00, 0x9100, 0x19dd, 0xff00, 0x9100, 0x19de, 0xff00, 0x9c00,
-	0x19df, 0xff00, 0x9c00, 0x19e0, 0xff00, 0x9100, 0x1680, 0x00ff, 0x001a,
-	0x1681, 0x00ff, 0x001a, 0x1682, 0x00ff, 0x001a, 0x1683, 0x00ff, 0x001a,
-	0x17e5, 0x00ff, 0x001a, 0x17e6, 0x00ff, 0x001a, 0x17e7, 0x00ff, 0x001a,
-	0x17e8, 0x00ff, 0x001a, 0x1880, 0x00ff, 0x001a, 0x1881, 0x00ff, 0x001a,
-	0x1882, 0x00ff, 0x001a, 0x1883, 0x00ff, 0x001a, 0x19e5, 0x00ff, 0x001a,
-	0x19e6, 0x00ff, 0x001a, 0x19e7, 0x00ff, 0x001a, 0x19e8, 0x00ff, 0x001a,
-	0x02fe, 0x01e0, 0x0000, 0x02fe, 0x001f, 0x0000, 0x0308, 0x001f, 0x0000,
-	0x0308, 0x03e0, 0x0000, 0x02ff, 0x03e0, 0x0020, 0x085f, 0x1f00, 0x0100,
-	0x0303, 0x00ff, 0x0009, 0x085f, 0x00ff, 0x0009, 0x02ff, 0x7c00, 0x0400,
-	0x02ff, 0x001f, 0x0000, 0x082d, 0x00f0, 0x0000,
-	B67_BE_PW(5),
-	0x0e48, 0x5555, 0x0e49, 0x5555, 0x0e60, 0x5555, 0x0e61, 0x5555,
-	0x0828, 0x0000,
-	B67_BE_PM(1),
-	0x1240, 0x0010, 0x0010,
-	B67_BE_PW(1),
-	0x47d5, 0x0060,
-	B67_BE_PM(3),
-	0x02a9, 0x00ff, 0x00a2, 0x04a9, 0x00ff, 0x00a2, 0x2006, 0x00ff, 0x00a2,
-	B67_BE_PW(1),
-	0x0316, 0x0003,
-	B67_BE_PM(28),
-	0x14b0, 0x00ff, 0x0036, 0x0250, 0x00ff, 0x0032, 0x1160, 0x00ff, 0x0032,
-	0x025b, 0x003f, 0x0020, 0x116b, 0x003f, 0x0020, 0x0261, 0x1fff, 0x0028,
-	0x1171, 0x1fff, 0x0028, 0x0262, 0x1fff, 0x0190, 0x1172, 0x1fff, 0x0190,
-	0x0263, 0x0fff, 0x0032, 0x1173, 0x0fff, 0x0032, 0x0269, 0x1f00, 0x0c00,
-	0x1179, 0x1f00, 0x0c00, 0x026a, 0x07e0, 0x00a0, 0x117a, 0x07e0, 0x00a0,
-	0x026a, 0x7800, 0x1800, 0x117a, 0x7800, 0x1800, 0x026d, 0x000e, 0x0008,
-	0x117d, 0x000e, 0x0008, 0x026d, 0x03f0, 0x0070, 0x117d, 0x03f0, 0x0070,
-	0x0256, 0x07ff, 0x0040, 0x1166, 0x07ff, 0x0040, 0x0267, 0x07ff, 0x0040,
-	0x11df, 0x07ff, 0x0040, 0x1300, 0x0008, 0x0000, 0x0313, 0xff00, 0x0900,
-	0x0312, 0x00ff, 0x0009,
-	B67_BE_PW(2),
-	0x021a, 0x6001, 0x021b, 0x7f40,
-	B67_BE_PM(3),
-	0x021c, 0xff00, 0x0400, 0x028d, 0x3f00, 0x0d00, 0x028d, 0x003f, 0x0011,
-	B67_BE_PW(1),
-	0x01f8, 0x0002,
-	B67_BE_PM(2),
-	0x0592, 0xff00, 0x1c00, 0x10a2, 0x01ff, 0x0050,
-	B67_BE_PW(9),
-	0x0272, 0x0140, 0x0273, 0x0140, 0x0274, 0x0040, 0x47b3, 0x0f74,
-	0x47b4, 0x0fa0, 0x47b7, 0x0fb0, 0x47b8, 0x0048, 0x47bf, 0x0048,
-	0x47df, 0x0048,
-	B67_BE_PM(15),
-	0x02fb, 0x00ff, 0x0080, 0x02fc, 0x03ff, 0x0380, 0x02fd, 0x03ff, 0x0380,
-	0x1263, 0x3fe0, 0x2080, 0x06ee, 0xff00, 0x3f00, 0x1669, 0x00ff, 0x004d,
-	0x07d4, 0x00ff, 0x0040, 0x16a0, 0x000c, 0x0000, 0x16a0, 0x0003, 0x0000,
-	0x08ee, 0xff00, 0x3f00, 0x1869, 0x00ff, 0x004d, 0x09d4, 0x00ff, 0x0040,
-	0x18a0, 0x000c, 0x0000, 0x18a0, 0x0003, 0x0000, 0x06ed, 0x03ff, 0x0014,
-	B67_BE_PW(2),
-	0x06ef, 0x2c54, 0x1721, 0x2c54,
-	B67_BE_PM(1),
-	0x08ed, 0x03ff, 0x0014,
-	B67_BE_PW(2),
-	0x08ef, 0x2c54, 0x1921, 0x2c54,
-	B67_BE_PM(6),
-	0x1306, 0x3fff, 0x0014, 0x0176, 0x0020, 0x0020, 0x14b0, 0x7f00, 0x1000,
-	0x14b1, 0xfc00, 0x1c00, 0x06ef, 0x00ff, 0x003c, 0x08ef, 0x00ff, 0x003c,
-	B67_BE_RM(2),
-	0x004d, 0x0002, 0x0000, 0x024d, 0x0002, 0x0000,
-	B67_BE_TAB(8),
-	0x0007, 0x00b0, 0x0001, 0x0002, 0x0002, 0x0002, 0x0002, 0x0001,
-	0x0001, 0x0001,
-	B67_BE_PW(4),
-	0x016f, 0x03c0, 0x0183, 0x1f40, 0x0170, 0x0af0, 0x0171, 0x0020,
-	B67_BE_PM(5),
-	0x016e, 0x0010, 0x0000, 0x016e, 0x0008, 0x0008, 0x016e, 0x0004, 0x0004,
-	0x016e, 0x0002, 0x0002, 0x016e, 0x0001, 0x0001,
-	B67_BE_PW(1),
-	0x0198, 0x0014,
-	B67_BE_PM(2),
-	0x0176, 0x0020, 0x0020, 0x019e, 0x0002, 0x0002,
-	B67_BE_TAB(9),
-	0x0007, 0x0142, 0x4010, 0x4010, 0x4010, 0x5155, 0x5155, 0x5155,
-	0x629a, 0x629a, 0x629a,
-	B67_BE_TABZ(9),
-	0x0007, 0x0362,
-	B67_BE_TAB(9),
-	0x0007, 0x0152, 0x4010, 0x4010, 0x4010, 0x5155, 0x5155, 0x5155,
-	0x629a, 0x629a, 0x629a,
-	B67_BE_TABZ(9),
-	0x0007, 0x0372,
-	B67_BE_TAB(4),
-	0x0007, 0x05c0, 0x73df, 0x73df, 0x0000, 0x0000,
-	B67_BE_PM(5),
-	0x019e, 0x0002, 0x0002, 0x129f, 0x001c, 0x0008, 0x1380, 0x000e, 0x0004,
-	0x0076, 0x0010, 0x0010, 0x0271, 0x3fff, 0x0028,
-	B67_BE_PW(1),
-	0x0313, 0x090a,
-	B67_BE_PM(5),
-	0x0312, 0x00ff, 0x0009, 0x01a5, 0x000c, 0x0000, 0x01a5, 0x0001, 0x0001,
-	0x1669, 0x00ff, 0x0055, 0x1869, 0x00ff, 0x0055,
-	B67_BE_TABZ(512),
-	0x10e4, 0x0000,
-	B67_BE_PM(6),
-	0x1769, 0x03ff, 0x03ff, 0x176a, 0x03ff, 0x03ff, 0x07c8, 0x0007, 0x0004,
-	0x1969, 0x03ff, 0x03ff, 0x196a, 0x03ff, 0x03ff, 0x09c8, 0x0007, 0x0004,
-	B67_BE_PW(4),
-	0x0277, 0x0001, 0x06db, 0x2018, 0x08db, 0x2018, 0x0026, 0x01c4,
-	B67_BE_D11M(9),
-	0x0696, 0xffff, 0x04e4, 0x0680, 0xffff, 0x334b, 0x0682, 0xffff, 0x0233,
-	0x0696, 0xffff, 0x14e4, 0x0680, 0xffff, 0x334b, 0x0682, 0xffff, 0x0233,
-	0x0696, 0xffff, 0x24e4, 0x0680, 0xffff, 0x334b, 0x0682, 0xffff, 0x0233,
-	B67_BE_SHM(1),
-	0x3c3c, 0x5b5b,
-	B67_BE_TABZ(1),
-	0x1030, 0x8000,
-	B67_BE_TAB(8),
-	0x1030, 0x0000, 0x1048, 0x1010, 0x0000, 0x001e, 0x0000, 0x0000,
-	0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0xb000,
-	0x0100, 0x0301,
-	B67_BE_TAB(1),
-	0x103f, 0x007e, 0x0001, 0x0000,
-	B67_BE_TABZ(1),
-	0x103f, 0x00e0,
-	B67_BE_PW(2),
-	0x02e0, 0x0777, 0x02f5, 0x1277,
-	B67_BE_TAB(1),
-	0x0007, 0x014d, 0x500e,
-	B67_BE_TAB(1),
-	0x0007, 0x015d, 0x500e,
-	B67_BE_TAB(1),
-	0x0007, 0x016d, 0x500e,
-	B67_BE_TAB(1),
-	0x0007, 0x048d, 0x500e,
-	B67_BE_PW(1),
-	0x14bc, 0xffff,
-	B67_BE_PM(2),
-	0x0180, 0x4000, 0x0000, 0x019e, 0x0002, 0x0000,
-	B67_BE_END
-};
-
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p443[] = {
+static const u16 b67_be_p440[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -45015,7 +44357,7 @@ static const u16 b67_be_p443[] = {
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p444[] = {
+static const u16 b67_be_p441[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(64),
@@ -45044,334 +44386,8 @@ static const u16 b67_be_p444[] = {
 	B67_BE_END
 };
 
-/* The DC offset's calibration */
-static const u16 b67_be_p445[] = {
-	B67_BE_PM(4),
-	0x019e, 0x0001, 0x0000, 0x059c, 0x0001, 0x0001, 0x07c7, 0x8000, 0x0000,
-	0x07cd, 0x7ff8, 0x0000,
-	B67_BE_PW(1),
-	0x1765, 0x000f,
-	B67_BE_PM(2),
-	0x07cd, 0x8000, 0x8000, 0x07cd, 0x8000, 0x0000,
-	B67_BE_PW(2),
-	0x075b, 0xffc0, 0x35a2, 0x00ff,
-	B67_BE_PM(8),
-	0x0754, 0x0001, 0x0001, 0x0754, 0x0001, 0x0000, 0x0754, 0x0008, 0x0008,
-	0x0754, 0x2000, 0x0000, 0x07cf, 0x0200, 0x0000, 0x0756, 0x0100, 0x0000,
-	0x09c7, 0x8000, 0x0000, 0x09cd, 0x7ff8, 0x0000,
-	B67_BE_PW(1),
-	0x1965, 0x000f,
-	B67_BE_PM(2),
-	0x09cd, 0x8000, 0x8000, 0x09cd, 0x8000, 0x0000,
-	B67_BE_PW(2),
-	0x095b, 0xffc0, 0x37a2, 0x00ff,
-	B67_BE_PM(7),
-	0x0954, 0x0001, 0x0001, 0x0954, 0x0001, 0x0000, 0x0954, 0x0008, 0x0008,
-	0x0954, 0x2000, 0x0000, 0x09cf, 0x0200, 0x0000, 0x0956, 0x0100, 0x0000,
-	0x019e, 0x0002, 0x0002,
-	B67_BE_PW(1),
-	0x059b, 0xfa00,
-	B67_BE_PM(28),
-	0x059c, 0x0001, 0x0001, 0x041b, 0x0800, 0x0800, 0x059c, 0x0002, 0x0002,
-	0x0180, 0x4000, 0x0000, 0x07c7, 0x4000, 0x4000, 0x07c9, 0x001f, 0x0000,
-	0x07ce, 0x0001, 0x0001, 0x07cf, 0x4000, 0x4000, 0x21c6, 0x2000, 0x2000,
-	0x07cf, 0x2000, 0x2000, 0x07cf, 0x1000, 0x1000, 0x0754, 0x0010, 0x0010,
-	0x0754, 0x0008, 0x0008, 0x0754, 0x0004, 0x0000, 0x0754, 0x0002, 0x0002,
-	0x07ce, 0x0080, 0x0000, 0x0755, 0x0fff, 0x0040, 0x1712, 0x0fc0, 0x0000,
-	0x0756, 0x00ff, 0x0028, 0x0756, 0x0200, 0x0200, 0x0756, 0x0400, 0x0400,
-	0x1712, 0x0fc0, 0x0000, 0x07c0, 0x0008, 0x0000, 0x07c0, 0x0010, 0x0010,
-	0x07c0, 0x03e0, 0x0000, 0x07c0, 0xfc00, 0x6000, 0x0754, 0x0002, 0x0000,
-	0x07c8, 0xe000, 0x8000,
-	B67_BE_PW(4),
-	0x1765, 0x0000, 0x176f, 0x0000, 0x1764, 0x0000, 0x1763, 0x0000,
-	B67_BE_PM(264),
-	0x07cd, 0x8000, 0x8000, 0x07cd, 0x8000, 0x0000, 0x07c7, 0x3f00, 0x2000,
-	0x07c8, 0x1800, 0x1000, 0x07c1, 0x0f00, 0x0f00, 0x07c1, 0xf000, 0xf000,
-	0x07c2, 0x000f, 0x000f, 0x07c2, 0x00f0, 0x00f0, 0x07c2, 0x0f00, 0x0600,
-	0x07c2, 0xf000, 0x6000, 0x07c3, 0x000f, 0x0006, 0x07c3, 0x00f0, 0x0060,
-	0x07c3, 0x0f00, 0x0500, 0x07c3, 0xf000, 0x4000, 0x07c4, 0x000f, 0x0003,
-	0x07c4, 0x00f0, 0x0020, 0x07c4, 0x0f00, 0x0100, 0x07c4, 0xf000, 0x5000,
-	0x07c5, 0x000f, 0x0004, 0x07c5, 0x00f0, 0x0030, 0x07c5, 0x0f00, 0x0200,
-	0x07c5, 0xf000, 0x1000, 0x07c6, 0x000f, 0x0000, 0x07c6, 0x00f0, 0x0050,
-	0x07c6, 0x0f00, 0x0400, 0x07c6, 0xf000, 0x3000, 0x07c7, 0x000f, 0x0002,
-	0x07c7, 0x00f0, 0x0010, 0x21b0, 0x000f, 0x0005, 0x21b0, 0x00f0, 0x0040,
-	0x21b0, 0x0f00, 0x0300, 0x21b0, 0xf000, 0x2000, 0x21b1, 0x000f, 0x0005,
-	0x21b1, 0x00f0, 0x0040, 0x21b1, 0x0f00, 0x0300, 0x21b1, 0xf000, 0x2000,
-	0x21b2, 0x000f, 0x0001, 0x21b2, 0x00f0, 0x0040, 0x21b2, 0x0f00, 0x0300,
-	0x21b2, 0xf000, 0x2000, 0x21b3, 0x000f, 0x0001, 0x21b3, 0x00f0, 0x0050,
-	0x21b3, 0x0f00, 0x0400, 0x21b3, 0xf000, 0x3000, 0x21b4, 0x000f, 0x0002,
-	0x21b4, 0x00f0, 0x0010, 0x21b4, 0x0f00, 0x0400, 0x21b4, 0xf000, 0x3000,
-	0x21b5, 0x000f, 0x0002, 0x21b5, 0x00f0, 0x0050, 0x21b5, 0x0f00, 0x0400,
-	0x21b5, 0xf000, 0x3000, 0x21b6, 0x000f, 0x0002, 0x21b6, 0x00f0, 0x0010,
-	0x21b6, 0x0f00, 0x0500, 0x21b6, 0xf000, 0x4000, 0x21b7, 0x000f, 0x0003,
-	0x21b7, 0x00f0, 0x0020, 0x21b7, 0x0f00, 0x0100, 0x21b7, 0xf000, 0x5000,
-	0x21b8, 0x000f, 0x0004, 0x21b8, 0x00f0, 0x0030, 0x21b8, 0x0f00, 0x0200,
-	0x21b8, 0xf000, 0x1000, 0x21b9, 0x000f, 0x0004, 0x21b9, 0x00f0, 0x0030,
-	0x21b9, 0x0f00, 0x0200, 0x21b9, 0xf000, 0x1000, 0x21ba, 0x0007, 0x0003,
-	0x21ba, 0x0038, 0x0010, 0x21ba, 0x01c0, 0x0040, 0x21ba, 0x0e00, 0x0000,
-	0x21ba, 0x7000, 0x3000, 0x21bb, 0x0007, 0x0002, 0x21bb, 0x0038, 0x0008,
-	0x21bb, 0x01c0, 0x0000, 0x21bb, 0x0e00, 0x0000, 0x21bb, 0x7000, 0x0000,
-	0x21bc, 0x0007, 0x0000, 0x21bc, 0x0038, 0x0000, 0x21bc, 0x01c0, 0x0000,
-	0x21bc, 0x0e00, 0x0000, 0x21bc, 0x7000, 0x0000, 0x21bd, 0x0007, 0x0000,
-	0x21bd, 0x0038, 0x0000, 0x21bd, 0x01c0, 0x0000, 0x21bd, 0x0e00, 0x0000,
-	0x21bd, 0x7000, 0x0000, 0x21be, 0x0007, 0x0000, 0x21be, 0x0038, 0x0000,
-	0x21be, 0x01c0, 0x0000, 0x21be, 0x0e00, 0x0000, 0x21be, 0x7000, 0x0000,
-	0x21bf, 0x0007, 0x0000, 0x21bf, 0x0038, 0x0000, 0x21bf, 0x01c0, 0x0000,
-	0x21bf, 0x0e00, 0x0000, 0x21bf, 0x7000, 0x0000, 0x21c0, 0x0007, 0x0000,
-	0x21c0, 0x0038, 0x0000, 0x21c0, 0x01c0, 0x0000, 0x21c0, 0x0e00, 0x0000,
-	0x21c0, 0x7000, 0x0000, 0x21c1, 0x0007, 0x0000, 0x21c1, 0x0038, 0x0000,
-	0x21c1, 0x01c0, 0x0000, 0x21c1, 0x0e00, 0x0000, 0x21c1, 0x7000, 0x0000,
-	0x21c2, 0x0007, 0x0000, 0x21c2, 0x0038, 0x0000, 0x21c2, 0x01c0, 0x0000,
-	0x21c2, 0x0e00, 0x0000, 0x21c2, 0x7000, 0x0000, 0x21c3, 0x0007, 0x0000,
-	0x21c3, 0x0038, 0x0000, 0x21c3, 0x01c0, 0x0000, 0x21c3, 0x0e00, 0x0000,
-	0x21c3, 0x7000, 0x0000, 0x21c4, 0x0007, 0x0000, 0x21c4, 0x0038, 0x0000,
-	0x21c4, 0x01c0, 0x0000, 0x21c4, 0x0e00, 0x0000, 0x21c4, 0x7000, 0x0000,
-	0x21c5, 0x0007, 0x0000, 0x21c5, 0x0038, 0x0000, 0x21c5, 0x01c0, 0x0000,
-	0x21c5, 0x0e00, 0x0000, 0x21c5, 0x7000, 0x0000, 0x21c6, 0x0007, 0x0000,
-	0x21c6, 0x0038, 0x0000, 0x21c6, 0x01c0, 0x0000, 0x21c6, 0x0e00, 0x0000,
-	0x09c1, 0x0f00, 0x0f00, 0x09c1, 0xf000, 0xf000, 0x09c2, 0x000f, 0x000f,
-	0x09c2, 0x00f0, 0x00f0, 0x09c2, 0x0f00, 0x0600, 0x09c2, 0xf000, 0x6000,
-	0x09c3, 0x000f, 0x0006, 0x09c3, 0x00f0, 0x0060, 0x09c3, 0x0f00, 0x0500,
-	0x09c3, 0xf000, 0x4000, 0x09c4, 0x000f, 0x0003, 0x09c4, 0x00f0, 0x0020,
-	0x09c4, 0x0f00, 0x0100, 0x09c4, 0xf000, 0x5000, 0x09c5, 0x000f, 0x0004,
-	0x09c5, 0x00f0, 0x0030, 0x09c5, 0x0f00, 0x0200, 0x09c5, 0xf000, 0x1000,
-	0x09c6, 0x000f, 0x0000, 0x09c6, 0x00f0, 0x0050, 0x09c6, 0x0f00, 0x0400,
-	0x09c6, 0xf000, 0x3000, 0x09c7, 0x000f, 0x0002, 0x09c7, 0x00f0, 0x0010,
-	0x23b0, 0x000f, 0x0005, 0x23b0, 0x00f0, 0x0040, 0x23b0, 0x0f00, 0x0300,
-	0x23b0, 0xf000, 0x2000, 0x23b1, 0x000f, 0x0005, 0x23b1, 0x00f0, 0x0040,
-	0x23b1, 0x0f00, 0x0300, 0x23b1, 0xf000, 0x2000, 0x23b2, 0x000f, 0x0001,
-	0x23b2, 0x00f0, 0x0040, 0x23b2, 0x0f00, 0x0300, 0x23b2, 0xf000, 0x2000,
-	0x23b3, 0x000f, 0x0001, 0x23b3, 0x00f0, 0x0050, 0x23b3, 0x0f00, 0x0400,
-	0x23b3, 0xf000, 0x3000, 0x23b4, 0x000f, 0x0002, 0x23b4, 0x00f0, 0x0010,
-	0x23b4, 0x0f00, 0x0400, 0x23b4, 0xf000, 0x3000, 0x23b5, 0x000f, 0x0002,
-	0x23b5, 0x00f0, 0x0050, 0x23b5, 0x0f00, 0x0400, 0x23b5, 0xf000, 0x3000,
-	0x23b6, 0x000f, 0x0002, 0x23b6, 0x00f0, 0x0010, 0x23b6, 0x0f00, 0x0500,
-	0x23b6, 0xf000, 0x4000, 0x23b7, 0x000f, 0x0003, 0x23b7, 0x00f0, 0x0020,
-	0x23b7, 0x0f00, 0x0100, 0x23b7, 0xf000, 0x5000, 0x23b8, 0x000f, 0x0004,
-	0x23b8, 0x00f0, 0x0030, 0x23b8, 0x0f00, 0x0200, 0x23b8, 0xf000, 0x1000,
-	0x23b9, 0x000f, 0x0004, 0x23b9, 0x00f0, 0x0030, 0x23b9, 0x0f00, 0x0200,
-	0x23b9, 0xf000, 0x1000, 0x23ba, 0x0007, 0x0003, 0x23ba, 0x0038, 0x0010,
-	0x23ba, 0x01c0, 0x0040, 0x23ba, 0x0e00, 0x0000, 0x23ba, 0x7000, 0x3000,
-	0x23bb, 0x0007, 0x0002, 0x23bb, 0x0038, 0x0008, 0x23bb, 0x01c0, 0x0000,
-	0x23bb, 0x0e00, 0x0000, 0x23bb, 0x7000, 0x0000, 0x23bc, 0x0007, 0x0000,
-	0x23bc, 0x0038, 0x0000, 0x23bc, 0x01c0, 0x0000, 0x23bc, 0x0e00, 0x0000,
-	0x23bc, 0x7000, 0x0000, 0x23bd, 0x0007, 0x0000, 0x23bd, 0x0038, 0x0000,
-	0x23bd, 0x01c0, 0x0000, 0x23bd, 0x0e00, 0x0000, 0x23bd, 0x7000, 0x0000,
-	0x23be, 0x0007, 0x0000, 0x23be, 0x0038, 0x0000, 0x23be, 0x01c0, 0x0000,
-	0x23be, 0x0e00, 0x0000, 0x23be, 0x7000, 0x0000, 0x23bf, 0x0007, 0x0000,
-	0x23bf, 0x0038, 0x0000, 0x23bf, 0x01c0, 0x0000, 0x23bf, 0x0e00, 0x0000,
-	0x23bf, 0x7000, 0x0000, 0x23c0, 0x0007, 0x0000, 0x23c0, 0x0038, 0x0000,
-	0x23c0, 0x01c0, 0x0000, 0x23c0, 0x0e00, 0x0000, 0x23c0, 0x7000, 0x0000,
-	0x23c1, 0x0007, 0x0000, 0x23c1, 0x0038, 0x0000, 0x23c1, 0x01c0, 0x0000,
-	0x23c1, 0x0e00, 0x0000, 0x23c1, 0x7000, 0x0000, 0x23c2, 0x0007, 0x0000,
-	0x23c2, 0x0038, 0x0000, 0x23c2, 0x01c0, 0x0000, 0x23c2, 0x0e00, 0x0000,
-	0x23c2, 0x7000, 0x0000, 0x23c3, 0x0007, 0x0000, 0x23c3, 0x0038, 0x0000,
-	0x23c3, 0x01c0, 0x0000, 0x23c3, 0x0e00, 0x0000, 0x23c3, 0x7000, 0x0000,
-	0x23c4, 0x0007, 0x0000, 0x23c4, 0x0038, 0x0000, 0x23c4, 0x01c0, 0x0000,
-	0x23c4, 0x0e00, 0x0000, 0x23c4, 0x7000, 0x0000, 0x23c5, 0x0007, 0x0000,
-	0x23c5, 0x0038, 0x0000, 0x23c5, 0x01c0, 0x0000, 0x23c5, 0x0e00, 0x0000,
-	0x23c5, 0x7000, 0x0000, 0x23c6, 0x0007, 0x0000, 0x23c6, 0x0038, 0x0000,
-	0x23c6, 0x01c0, 0x0000, 0x23c6, 0x0e00, 0x0000, 0x1766, 0x00f0, 0x00a0,
-	0x1766, 0x000f, 0x0006, 0x1766, 0x7000, 0x0000, 0x07ce, 0x0078, 0x0000,
-	B67_BE_PW(9),
-	0x07fb, 0xe000, 0x07fc, 0x00ff, 0x075b, 0xe000, 0x07fb, 0x0000,
-	0x07fc, 0x0000, 0x35a5, 0x0000, 0x35a6, 0x0000, 0x075b, 0x0000,
-	0x35a2, 0x0000,
-	B67_BE_PM(3),
-	0x0754, 0x0001, 0x0001, 0x0754, 0x0001, 0x0000, 0x07cf, 0x1000, 0x0000,
-	B67_BE_TABZ(64),
-	0x1141, 0x0000,
-	B67_BE_TABZ(64),
-	0x1142, 0x0000,
-	B67_BE_TABZ(64),
-	0x0149, 0x0000,
-	B67_BE_PM(25),
-	0x07cf, 0x1000, 0x1000, 0x09c7, 0x4000, 0x4000, 0x09c9, 0x001f, 0x0000,
-	0x09ce, 0x0001, 0x0001, 0x09cf, 0x4000, 0x4000, 0x23c6, 0x2000, 0x2000,
-	0x09cf, 0x2000, 0x2000, 0x09cf, 0x1000, 0x1000, 0x0954, 0x0010, 0x0010,
-	0x0954, 0x0008, 0x0008, 0x0954, 0x0004, 0x0000, 0x0954, 0x0002, 0x0002,
-	0x09ce, 0x0080, 0x0000, 0x0955, 0x0fff, 0x0040, 0x1912, 0x0fc0, 0x0000,
-	0x0956, 0x00ff, 0x0028, 0x0956, 0x0200, 0x0200, 0x0956, 0x0400, 0x0400,
-	0x1912, 0x0fc0, 0x0000, 0x09c0, 0x0008, 0x0000, 0x09c0, 0x0010, 0x0010,
-	0x09c0, 0x03e0, 0x0000, 0x09c0, 0xfc00, 0x6000, 0x0954, 0x0002, 0x0000,
-	0x09c8, 0xe000, 0x8000,
-	B67_BE_PW(4),
-	0x1965, 0x0000, 0x196f, 0x0000, 0x1964, 0x0000, 0x1963, 0x0000,
-	B67_BE_PM(264),
-	0x09cd, 0x8000, 0x8000, 0x09cd, 0x8000, 0x0000, 0x09c7, 0x3f00, 0x2000,
-	0x09c8, 0x1800, 0x1000, 0x07c1, 0x0f00, 0x0f00, 0x07c1, 0xf000, 0xf000,
-	0x07c2, 0x000f, 0x000f, 0x07c2, 0x00f0, 0x00f0, 0x07c2, 0x0f00, 0x0600,
-	0x07c2, 0xf000, 0x6000, 0x07c3, 0x000f, 0x0006, 0x07c3, 0x00f0, 0x0060,
-	0x07c3, 0x0f00, 0x0500, 0x07c3, 0xf000, 0x4000, 0x07c4, 0x000f, 0x0003,
-	0x07c4, 0x00f0, 0x0020, 0x07c4, 0x0f00, 0x0100, 0x07c4, 0xf000, 0x5000,
-	0x07c5, 0x000f, 0x0004, 0x07c5, 0x00f0, 0x0030, 0x07c5, 0x0f00, 0x0200,
-	0x07c5, 0xf000, 0x1000, 0x07c6, 0x000f, 0x0000, 0x07c6, 0x00f0, 0x0050,
-	0x07c6, 0x0f00, 0x0400, 0x07c6, 0xf000, 0x3000, 0x07c7, 0x000f, 0x0002,
-	0x07c7, 0x00f0, 0x0010, 0x21b0, 0x000f, 0x0005, 0x21b0, 0x00f0, 0x0040,
-	0x21b0, 0x0f00, 0x0300, 0x21b0, 0xf000, 0x2000, 0x21b1, 0x000f, 0x0005,
-	0x21b1, 0x00f0, 0x0040, 0x21b1, 0x0f00, 0x0300, 0x21b1, 0xf000, 0x2000,
-	0x21b2, 0x000f, 0x0001, 0x21b2, 0x00f0, 0x0040, 0x21b2, 0x0f00, 0x0300,
-	0x21b2, 0xf000, 0x2000, 0x21b3, 0x000f, 0x0001, 0x21b3, 0x00f0, 0x0050,
-	0x21b3, 0x0f00, 0x0400, 0x21b3, 0xf000, 0x3000, 0x21b4, 0x000f, 0x0002,
-	0x21b4, 0x00f0, 0x0010, 0x21b4, 0x0f00, 0x0400, 0x21b4, 0xf000, 0x3000,
-	0x21b5, 0x000f, 0x0002, 0x21b5, 0x00f0, 0x0050, 0x21b5, 0x0f00, 0x0400,
-	0x21b5, 0xf000, 0x3000, 0x21b6, 0x000f, 0x0002, 0x21b6, 0x00f0, 0x0010,
-	0x21b6, 0x0f00, 0x0500, 0x21b6, 0xf000, 0x4000, 0x21b7, 0x000f, 0x0003,
-	0x21b7, 0x00f0, 0x0020, 0x21b7, 0x0f00, 0x0100, 0x21b7, 0xf000, 0x5000,
-	0x21b8, 0x000f, 0x0004, 0x21b8, 0x00f0, 0x0030, 0x21b8, 0x0f00, 0x0200,
-	0x21b8, 0xf000, 0x1000, 0x21b9, 0x000f, 0x0004, 0x21b9, 0x00f0, 0x0030,
-	0x21b9, 0x0f00, 0x0200, 0x21b9, 0xf000, 0x1000, 0x21ba, 0x0007, 0x0003,
-	0x21ba, 0x0038, 0x0010, 0x21ba, 0x01c0, 0x0040, 0x21ba, 0x0e00, 0x0000,
-	0x21ba, 0x7000, 0x3000, 0x21bb, 0x0007, 0x0002, 0x21bb, 0x0038, 0x0008,
-	0x21bb, 0x01c0, 0x0000, 0x21bb, 0x0e00, 0x0000, 0x21bb, 0x7000, 0x0000,
-	0x21bc, 0x0007, 0x0000, 0x21bc, 0x0038, 0x0000, 0x21bc, 0x01c0, 0x0000,
-	0x21bc, 0x0e00, 0x0000, 0x21bc, 0x7000, 0x0000, 0x21bd, 0x0007, 0x0000,
-	0x21bd, 0x0038, 0x0000, 0x21bd, 0x01c0, 0x0000, 0x21bd, 0x0e00, 0x0000,
-	0x21bd, 0x7000, 0x0000, 0x21be, 0x0007, 0x0000, 0x21be, 0x0038, 0x0000,
-	0x21be, 0x01c0, 0x0000, 0x21be, 0x0e00, 0x0000, 0x21be, 0x7000, 0x0000,
-	0x21bf, 0x0007, 0x0000, 0x21bf, 0x0038, 0x0000, 0x21bf, 0x01c0, 0x0000,
-	0x21bf, 0x0e00, 0x0000, 0x21bf, 0x7000, 0x0000, 0x21c0, 0x0007, 0x0000,
-	0x21c0, 0x0038, 0x0000, 0x21c0, 0x01c0, 0x0000, 0x21c0, 0x0e00, 0x0000,
-	0x21c0, 0x7000, 0x0000, 0x21c1, 0x0007, 0x0000, 0x21c1, 0x0038, 0x0000,
-	0x21c1, 0x01c0, 0x0000, 0x21c1, 0x0e00, 0x0000, 0x21c1, 0x7000, 0x0000,
-	0x21c2, 0x0007, 0x0000, 0x21c2, 0x0038, 0x0000, 0x21c2, 0x01c0, 0x0000,
-	0x21c2, 0x0e00, 0x0000, 0x21c2, 0x7000, 0x0000, 0x21c3, 0x0007, 0x0000,
-	0x21c3, 0x0038, 0x0000, 0x21c3, 0x01c0, 0x0000, 0x21c3, 0x0e00, 0x0000,
-	0x21c3, 0x7000, 0x0000, 0x21c4, 0x0007, 0x0000, 0x21c4, 0x0038, 0x0000,
-	0x21c4, 0x01c0, 0x0000, 0x21c4, 0x0e00, 0x0000, 0x21c4, 0x7000, 0x0000,
-	0x21c5, 0x0007, 0x0000, 0x21c5, 0x0038, 0x0000, 0x21c5, 0x01c0, 0x0000,
-	0x21c5, 0x0e00, 0x0000, 0x21c5, 0x7000, 0x0000, 0x21c6, 0x0007, 0x0000,
-	0x21c6, 0x0038, 0x0000, 0x21c6, 0x01c0, 0x0000, 0x21c6, 0x0e00, 0x0000,
-	0x09c1, 0x0f00, 0x0f00, 0x09c1, 0xf000, 0xf000, 0x09c2, 0x000f, 0x000f,
-	0x09c2, 0x00f0, 0x00f0, 0x09c2, 0x0f00, 0x0600, 0x09c2, 0xf000, 0x6000,
-	0x09c3, 0x000f, 0x0006, 0x09c3, 0x00f0, 0x0060, 0x09c3, 0x0f00, 0x0500,
-	0x09c3, 0xf000, 0x4000, 0x09c4, 0x000f, 0x0003, 0x09c4, 0x00f0, 0x0020,
-	0x09c4, 0x0f00, 0x0100, 0x09c4, 0xf000, 0x5000, 0x09c5, 0x000f, 0x0004,
-	0x09c5, 0x00f0, 0x0030, 0x09c5, 0x0f00, 0x0200, 0x09c5, 0xf000, 0x1000,
-	0x09c6, 0x000f, 0x0000, 0x09c6, 0x00f0, 0x0050, 0x09c6, 0x0f00, 0x0400,
-	0x09c6, 0xf000, 0x3000, 0x09c7, 0x000f, 0x0002, 0x09c7, 0x00f0, 0x0010,
-	0x23b0, 0x000f, 0x0005, 0x23b0, 0x00f0, 0x0040, 0x23b0, 0x0f00, 0x0300,
-	0x23b0, 0xf000, 0x2000, 0x23b1, 0x000f, 0x0005, 0x23b1, 0x00f0, 0x0040,
-	0x23b1, 0x0f00, 0x0300, 0x23b1, 0xf000, 0x2000, 0x23b2, 0x000f, 0x0001,
-	0x23b2, 0x00f0, 0x0040, 0x23b2, 0x0f00, 0x0300, 0x23b2, 0xf000, 0x2000,
-	0x23b3, 0x000f, 0x0001, 0x23b3, 0x00f0, 0x0050, 0x23b3, 0x0f00, 0x0400,
-	0x23b3, 0xf000, 0x3000, 0x23b4, 0x000f, 0x0002, 0x23b4, 0x00f0, 0x0010,
-	0x23b4, 0x0f00, 0x0400, 0x23b4, 0xf000, 0x3000, 0x23b5, 0x000f, 0x0002,
-	0x23b5, 0x00f0, 0x0050, 0x23b5, 0x0f00, 0x0400, 0x23b5, 0xf000, 0x3000,
-	0x23b6, 0x000f, 0x0002, 0x23b6, 0x00f0, 0x0010, 0x23b6, 0x0f00, 0x0500,
-	0x23b6, 0xf000, 0x4000, 0x23b7, 0x000f, 0x0003, 0x23b7, 0x00f0, 0x0020,
-	0x23b7, 0x0f00, 0x0100, 0x23b7, 0xf000, 0x5000, 0x23b8, 0x000f, 0x0004,
-	0x23b8, 0x00f0, 0x0030, 0x23b8, 0x0f00, 0x0200, 0x23b8, 0xf000, 0x1000,
-	0x23b9, 0x000f, 0x0004, 0x23b9, 0x00f0, 0x0030, 0x23b9, 0x0f00, 0x0200,
-	0x23b9, 0xf000, 0x1000, 0x23ba, 0x0007, 0x0003, 0x23ba, 0x0038, 0x0010,
-	0x23ba, 0x01c0, 0x0040, 0x23ba, 0x0e00, 0x0000, 0x23ba, 0x7000, 0x3000,
-	0x23bb, 0x0007, 0x0002, 0x23bb, 0x0038, 0x0008, 0x23bb, 0x01c0, 0x0000,
-	0x23bb, 0x0e00, 0x0000, 0x23bb, 0x7000, 0x0000, 0x23bc, 0x0007, 0x0000,
-	0x23bc, 0x0038, 0x0000, 0x23bc, 0x01c0, 0x0000, 0x23bc, 0x0e00, 0x0000,
-	0x23bc, 0x7000, 0x0000, 0x23bd, 0x0007, 0x0000, 0x23bd, 0x0038, 0x0000,
-	0x23bd, 0x01c0, 0x0000, 0x23bd, 0x0e00, 0x0000, 0x23bd, 0x7000, 0x0000,
-	0x23be, 0x0007, 0x0000, 0x23be, 0x0038, 0x0000, 0x23be, 0x01c0, 0x0000,
-	0x23be, 0x0e00, 0x0000, 0x23be, 0x7000, 0x0000, 0x23bf, 0x0007, 0x0000,
-	0x23bf, 0x0038, 0x0000, 0x23bf, 0x01c0, 0x0000, 0x23bf, 0x0e00, 0x0000,
-	0x23bf, 0x7000, 0x0000, 0x23c0, 0x0007, 0x0000, 0x23c0, 0x0038, 0x0000,
-	0x23c0, 0x01c0, 0x0000, 0x23c0, 0x0e00, 0x0000, 0x23c0, 0x7000, 0x0000,
-	0x23c1, 0x0007, 0x0000, 0x23c1, 0x0038, 0x0000, 0x23c1, 0x01c0, 0x0000,
-	0x23c1, 0x0e00, 0x0000, 0x23c1, 0x7000, 0x0000, 0x23c2, 0x0007, 0x0000,
-	0x23c2, 0x0038, 0x0000, 0x23c2, 0x01c0, 0x0000, 0x23c2, 0x0e00, 0x0000,
-	0x23c2, 0x7000, 0x0000, 0x23c3, 0x0007, 0x0000, 0x23c3, 0x0038, 0x0000,
-	0x23c3, 0x01c0, 0x0000, 0x23c3, 0x0e00, 0x0000, 0x23c3, 0x7000, 0x0000,
-	0x23c4, 0x0007, 0x0000, 0x23c4, 0x0038, 0x0000, 0x23c4, 0x01c0, 0x0000,
-	0x23c4, 0x0e00, 0x0000, 0x23c4, 0x7000, 0x0000, 0x23c5, 0x0007, 0x0000,
-	0x23c5, 0x0038, 0x0000, 0x23c5, 0x01c0, 0x0000, 0x23c5, 0x0e00, 0x0000,
-	0x23c5, 0x7000, 0x0000, 0x23c6, 0x0007, 0x0000, 0x23c6, 0x0038, 0x0000,
-	0x23c6, 0x01c0, 0x0000, 0x23c6, 0x0e00, 0x0000, 0x1966, 0x00f0, 0x00a0,
-	0x1966, 0x000f, 0x0006, 0x1966, 0x7000, 0x0000, 0x09ce, 0x0078, 0x0000,
-	B67_BE_PW(9),
-	0x09fb, 0xe000, 0x09fc, 0x00ff, 0x095b, 0xe000, 0x09fb, 0x0000,
-	0x09fc, 0x0000, 0x37a5, 0x0000, 0x37a6, 0x0000, 0x095b, 0x0000,
-	0x37a2, 0x0000,
-	B67_BE_PM(3),
-	0x0954, 0x0001, 0x0001, 0x0954, 0x0001, 0x0000, 0x09cf, 0x1000, 0x0000,
-	B67_BE_TABZ(64),
-	0x1161, 0x0000,
-	B67_BE_TABZ(64),
-	0x1162, 0x0000,
-	B67_BE_TABZ(64),
-	0x0169, 0x0000,
-	B67_BE_PM(8),
-	0x09cf, 0x1000, 0x1000, 0x1769, 0x03ff, 0x03ff, 0x176a, 0x03ff, 0x03ff,
-	0x07c8, 0x0007, 0x0004, 0x1969, 0x03ff, 0x03ff, 0x196a, 0x03ff, 0x03ff,
-	0x09c8, 0x0007, 0x0004, 0x07cf, 0x0400, 0x0000,
-	B67_BE_RM(5),
-	0x0086, 0x0800, 0x0800, 0x0081, 0x2000, 0x2000, 0x0086, 0x0200, 0x0000,
-	0x0086, 0x0400, 0x0000, 0x0081, 0x1c00, 0x1800,
-	B67_BE_PM(1),
-	0x09cf, 0x0400, 0x0000,
-	B67_BE_RM(5),
-	0x0286, 0x0800, 0x0800, 0x0281, 0x2000, 0x2000, 0x0286, 0x0200, 0x0000,
-	0x0286, 0x0400, 0x0000, 0x0281, 0x1c00, 0x1800,
-	B67_BE_PM(3),
-	0x019e, 0x0002, 0x0000, 0x21c6, 0x4000, 0x4000, 0x21c6, 0x4000, 0x0000,
-	B67_BE_RM(2),
-	0x01f6, 0x0002, 0x0002, 0x001a, 0x0002, 0x0002,
-	B67_BE_PM(2),
-	0x23c6, 0x4000, 0x4000, 0x23c6, 0x4000, 0x0000,
-	B67_BE_RM(2),
-	0x03f6, 0x0002, 0x0002, 0x021a, 0x0002, 0x0002,
-	B67_BE_PM(6),
-	0x0722, 0x0004, 0x0004, 0x0734, 0x0007, 0x0000, 0x0922, 0x0004, 0x0004,
-	0x0934, 0x0007, 0x0000, 0x0745, 0x0004, 0x0004, 0x0745, 0x0001, 0x0001,
-	B67_BE_RM(35),
-	0x0086, 0x0200, 0x0200, 0x0086, 0x0400, 0x0400, 0x0081, 0x1c00, 0x1800,
-	0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100,
-	0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x1c00, 0x0080, 0x03ff, 0x0300,
-	0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100,
-	0x0081, 0x1c00, 0x0000, 0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300,
-	0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0400,
-	0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100,
-	0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0800, 0x0080, 0x03ff, 0x0300,
-	0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100,
-	0x0081, 0x1c00, 0x0000, 0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300,
-	0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0000,
-	0x0086, 0x0200, 0x0000, 0x0086, 0x0400, 0x0000,
-	B67_BE_PM(4),
-	0x0745, 0x0001, 0x0000, 0x0745, 0x0004, 0x0000, 0x0945, 0x0004, 0x0004,
-	0x0945, 0x0001, 0x0001,
-	B67_BE_RM(35),
-	0x0286, 0x0200, 0x0200, 0x0286, 0x0400, 0x0400, 0x0281, 0x1c00, 0x1800,
-	0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100,
-	0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x1c00, 0x0280, 0x03ff, 0x0300,
-	0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100,
-	0x0281, 0x1c00, 0x0000, 0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300,
-	0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0400,
-	0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100,
-	0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0800, 0x0280, 0x03ff, 0x0300,
-	0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100,
-	0x0281, 0x1c00, 0x0000, 0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300,
-	0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0000,
-	0x0286, 0x0200, 0x0000, 0x0286, 0x0400, 0x0000,
-	B67_BE_PM(20),
-	0x0945, 0x0001, 0x0000, 0x0945, 0x0004, 0x0000, 0x0754, 0x0010, 0x0010,
-	0x07ce, 0x0001, 0x0000, 0x0954, 0x0010, 0x0010, 0x09ce, 0x0001, 0x0000,
-	0x0745, 0x0004, 0x0004, 0x0745, 0x0001, 0x0001, 0x07c7, 0x8000, 0x0000,
-	0x0945, 0x0004, 0x0004, 0x0945, 0x0001, 0x0001, 0x09c7, 0x8000, 0x0000,
-	0x0754, 0x0001, 0x0001, 0x0754, 0x0001, 0x0000, 0x07ce, 0x0001, 0x0000,
-	0x0754, 0x0010, 0x0010, 0x0954, 0x0001, 0x0001, 0x0954, 0x0001, 0x0000,
-	0x09ce, 0x0001, 0x0000, 0x0954, 0x0010, 0x0010,
-	B67_BE_CALL(B67_BE_FN_DCCAL_RUN), 0x01f4,
-	B67_BE_PM(6),
-	0x07ce, 0x0001, 0x0001, 0x09ce, 0x0001, 0x0001, 0x0745, 0x0001, 0x0000,
-	0x0945, 0x0001, 0x0000, 0x0722, 0x0004, 0x0000, 0x0922, 0x0004, 0x0000,
-	B67_BE_CALL(B67_BE_FN_DCCAL_DCOE), 0x0000,
-	B67_BE_PM(7),
-	0x07c7, 0x8000, 0x8000, 0x0754, 0x0010, 0x0010, 0x07ce, 0x0001, 0x0001,
-	0x09c7, 0x8000, 0x8000, 0x0954, 0x0010, 0x0010, 0x09ce, 0x0001, 0x0001,
-	0x019e, 0x0001, 0x0000,
-	B67_BE_END
-};
-
 /* The idle TSSI's measurement */
-static const u16 b67_be_p446[] = {
+static const u16 b67_be_p442[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -45560,8 +44576,9 @@ static const u16 b67_be_p446[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -45742,8 +44759,9 @@ static const u16 b67_be_p446[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -45915,14 +44933,14 @@ static const u16 b67_be_p446[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p447[] = {
+static const u16 b67_be_p443[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xe22a,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p448[] = {
+static const u16 b67_be_p444[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -45946,14 +44964,14 @@ static const u16 b67_be_p448[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p449[] = {
+static const u16 b67_be_p445[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xe32a,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p450[] = {
+static const u16 b67_be_p446[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -45977,14 +44995,14 @@ static const u16 b67_be_p450[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p451[] = {
+static const u16 b67_be_p447[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xe09b,
 	B67_BE_END
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p452[] = {
+static const u16 b67_be_p448[] = {
 	B67_BE_RM(64),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -46100,7 +45118,7 @@ static const u16 b67_be_p452[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p453[] = {
+static const u16 b67_be_p449[] = {
 	B67_BE_PM(10),
 	0x02d8, 0x00f0, 0x0070, 0x02d8, 0x000f, 0x0007, 0x02d7, 0xf000, 0x7000,
 	0x02d7, 0x0f00, 0x0700, 0x02d7, 0x00f0, 0x0070, 0x02d7, 0x000f, 0x0007,
@@ -46119,7 +45137,7 @@ static const u16 b67_be_p453[] = {
 };
 
 /* The receiver's resampler */
-static const u16 b67_be_p454[] = {
+static const u16 b67_be_p450[] = {
 	B67_BE_PW(8),
 	0x419a, 0x0000, 0x419b, 0x20c0, 0x019c, 0x1400, 0x4199, 0x00b3,
 	0x41a1, 0x0000, 0x41a2, 0x20c0, 0x01a3, 0x1400, 0x41a0, 0x00b3,
@@ -46127,7 +45145,7 @@ static const u16 b67_be_p454[] = {
 };
 
 /* The transmitter's resampler */
-static const u16 b67_be_p455[] = {
+static const u16 b67_be_p451[] = {
 	B67_BE_PW(4),
 	0x4603, 0x7b74, 0x4602, 0xcf71, 0x4607, 0x7b74, 0x4606, 0xcf71,
 	B67_BE_PM(1),
@@ -46138,7 +45156,7 @@ static const u16 b67_be_p455[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p456[] = {
+static const u16 b67_be_p452[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -46162,7 +45180,7 @@ static const u16 b67_be_p456[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p457[] = {
+static const u16 b67_be_p453[] = {
 	B67_BE_TAB(4),
 	0x10f0, 0x0000, 0xbedb, 0x001a, 0x2d1d, 0x0017, 0x9c77, 0x000a,
 	0x9333, 0x0007,
@@ -46174,14 +45192,14 @@ static const u16 b67_be_p457[] = {
 };
 
 /* A word of shared memory */
-static const u16 b67_be_p458[] = {
+static const u16 b67_be_p454[] = {
 	B67_BE_SHM(1),
 	0x0192, 0xf6ea,
 	B67_BE_END
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p459[] = {
+static const u16 b67_be_p455[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(64),
@@ -46211,7 +45229,7 @@ static const u16 b67_be_p459[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p460[] = {
+static const u16 b67_be_p456[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -46371,7 +45389,7 @@ static const u16 b67_be_p460[] = {
 };
 
 /* The idle TSSI's measurement */
-static const u16 b67_be_p461[] = {
+static const u16 b67_be_p457[] = {
 	B67_BE_CALL(B67_BE_FN_CLASSIFIER), 0x0004,
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001,
@@ -46560,8 +45578,9 @@ static const u16 b67_be_p461[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0000,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -46742,8 +45761,9 @@ static const u16 b67_be_p461[] = {
 	0x0604, 0x0001, 0x0001, 0x0804, 0x0001, 0x0001,
 	B67_BE_DELAY(100),
 	B67_BE_CALL(B67_BE_FN_TSSI_SAMPLE), 0x0001,
-	B67_BE_PM(1),
-	0x016b, 0x0001, 0x0001,
+	B67_BE_PM(4),
+	0x016b, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002, 0x0460, 0x0002, 0x0002,
+	0x019e, 0x0002, 0x0000,
 	B67_BE_PW(1),
 	0x016b, 0x0000,
 	B67_BE_PM(1),
@@ -46915,14 +45935,14 @@ static const u16 b67_be_p461[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p462[] = {
+static const u16 b67_be_p458[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xe19b,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p463[] = {
+static const u16 b67_be_p459[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -46946,14 +45966,14 @@ static const u16 b67_be_p463[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p464[] = {
+static const u16 b67_be_p460[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xe29b,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p465[] = {
+static const u16 b67_be_p461[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -46977,14 +45997,14 @@ static const u16 b67_be_p465[] = {
 };
 
 /* The chanspec's words of shared memory */
-static const u16 b67_be_p466[] = {
+static const u16 b67_be_p462[] = {
 	B67_BE_SHM(1),
 	0x00a0, 0xe39b,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p467[] = {
+static const u16 b67_be_p463[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -47008,7 +46028,7 @@ static const u16 b67_be_p467[] = {
 };
 
 /* The chanspec's set-up */
-static const u16 b67_be_p468[] = {
+static const u16 b67_be_p464[] = {
 	B67_BE_PM(26),
 	0x0725, 0x0001, 0x0000, 0x0725, 0x0200, 0x0000, 0x0725, 0x0040, 0x0000,
 	0x0925, 0x0001, 0x0000, 0x0925, 0x0200, 0x0000, 0x0925, 0x0040, 0x0000,
@@ -47048,7 +46068,7 @@ static const u16 b67_be_p468[] = {
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p469[] = {
+static const u16 b67_be_p465[] = {
 	B67_BE_RM(89),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -47158,7 +46178,7 @@ static const u16 b67_be_p469[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p470[] = {
+static const u16 b67_be_p466[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -47170,7 +46190,7 @@ static const u16 b67_be_p470[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p471[] = {
+static const u16 b67_be_p467[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -47195,7 +46215,7 @@ static const u16 b67_be_p471[] = {
 };
 
 /* The receiver's gains and carrier sense for the chanspec */
-static const u16 b67_be_p472[] = {
+static const u16 b67_be_p468[] = {
 	B67_BE_PM(8),
 	0x1140, 0x0001, 0x0000, 0x1140, 0x0002, 0x0000, 0x167d, 0x0010, 0x0000,
 	0x167c, 0x0010, 0x0000, 0x187d, 0x0010, 0x0000, 0x187c, 0x0010, 0x0000,
@@ -47206,7 +46226,7 @@ static const u16 b67_be_p472[] = {
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p473[] = {
+static const u16 b67_be_p469[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(26),
@@ -47223,7 +46243,7 @@ static const u16 b67_be_p473[] = {
 };
 
 /* The receiver's gain tables */
-static const u16 b67_be_p474[] = {
+static const u16 b67_be_p470[] = {
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x016c, 0x0040, 0x0040,
 	B67_BE_TAB(6),
@@ -47284,14 +46304,14 @@ static const u16 b67_be_p474[] = {
 };
 
 /* The receiver's gains and carrier sense for the chanspec */
-static const u16 b67_be_p475[] = {
+static const u16 b67_be_p471[] = {
 	B67_BE_PM(3),
 	0x029e, 0x0010, 0x0010, 0x029e, 0x0008, 0x0008, 0x029e, 0x0020, 0x0020,
 	B67_BE_END
 };
 
 /* The DC offset's calibration */
-static const u16 b67_be_p476[] = {
+static const u16 b67_be_p472[] = {
 	B67_BE_PM(4),
 	0x019e, 0x0001, 0x0000, 0x059c, 0x0001, 0x0001, 0x07c7, 0x8000, 0x0000,
 	0x07cd, 0x7ff8, 0x0000,
@@ -47509,35 +46529,17 @@ static const u16 b67_be_p476[] = {
 	B67_BE_PM(6),
 	0x0722, 0x0004, 0x0004, 0x0734, 0x0007, 0x0000, 0x0922, 0x0004, 0x0004,
 	0x0934, 0x0007, 0x0000, 0x0745, 0x0004, 0x0004, 0x0745, 0x0001, 0x0001,
-	B67_BE_RM(35),
+	B67_BE_RM(9),
 	0x0086, 0x0200, 0x0200, 0x0086, 0x0400, 0x0400, 0x0081, 0x1c00, 0x1800,
 	0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100,
-	0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x1c00, 0x0080, 0x03ff, 0x0300,
-	0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100,
-	0x0081, 0x1c00, 0x0000, 0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300,
-	0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0400,
-	0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100,
-	0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0800, 0x0080, 0x03ff, 0x0300,
-	0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100,
-	0x0081, 0x1c00, 0x0000, 0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300,
-	0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0000,
-	0x0086, 0x0200, 0x0000, 0x0086, 0x0400, 0x0000,
+	0x0081, 0x03ff, 0x0100, 0x0086, 0x0200, 0x0000, 0x0086, 0x0400, 0x0000,
 	B67_BE_PM(4),
 	0x0745, 0x0001, 0x0000, 0x0745, 0x0004, 0x0000, 0x0945, 0x0004, 0x0004,
 	0x0945, 0x0001, 0x0001,
-	B67_BE_RM(35),
+	B67_BE_RM(9),
 	0x0286, 0x0200, 0x0200, 0x0286, 0x0400, 0x0400, 0x0281, 0x1c00, 0x1800,
 	0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100,
-	0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x1c00, 0x0280, 0x03ff, 0x0300,
-	0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100,
-	0x0281, 0x1c00, 0x0000, 0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300,
-	0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0400,
-	0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100,
-	0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0800, 0x0280, 0x03ff, 0x0300,
-	0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100,
-	0x0281, 0x1c00, 0x0000, 0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300,
-	0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0000,
-	0x0286, 0x0200, 0x0000, 0x0286, 0x0400, 0x0000,
+	0x0281, 0x03ff, 0x0100, 0x0286, 0x0200, 0x0000, 0x0286, 0x0400, 0x0000,
 	B67_BE_PM(20),
 	0x0945, 0x0001, 0x0000, 0x0945, 0x0004, 0x0000, 0x0754, 0x0010, 0x0010,
 	0x07ce, 0x0001, 0x0000, 0x0954, 0x0010, 0x0010, 0x09ce, 0x0001, 0x0000,
@@ -47559,7 +46561,7 @@ static const u16 b67_be_p476[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p477[] = {
+static const u16 b67_be_p473[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -47719,7 +46721,7 @@ static const u16 b67_be_p477[] = {
 };
 
 /* The multiplier of the TX gain */
-static const u16 b67_be_p478[] = {
+static const u16 b67_be_p474[] = {
 	B67_BE_PM(1),
 	0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -47738,18 +46740,16 @@ static const u16 b67_be_p478[] = {
 };
 
 /* What another chanspec's calibration may have left */
-static const u16 b67_be_p479[] = {
+static const u16 b67_be_p475[] = {
 	B67_BE_PW(10),
 	0x0321, 0x2031, 0x0324, 0x2031, 0x032d, 0x2031, 0x0330, 0x2031,
 	0x0710, 0x0000, 0x0711, 0x0000, 0x0712, 0x0000, 0x0713, 0x0000,
 	0x1101, 0x0000, 0x110f, 0x0000,
-	B67_BE_TABZ(1),
-	0x103f, 0x00e0,
 	B67_BE_END
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p480[] = {
+static const u16 b67_be_p476[] = {
 	B67_BE_RM(89),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -47859,7 +46859,7 @@ static const u16 b67_be_p480[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p481[] = {
+static const u16 b67_be_p477[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -47871,7 +46871,7 @@ static const u16 b67_be_p481[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p482[] = {
+static const u16 b67_be_p478[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -47896,7 +46896,7 @@ static const u16 b67_be_p482[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p483[] = {
+static const u16 b67_be_p479[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -48056,7 +47056,7 @@ static const u16 b67_be_p483[] = {
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p484[] = {
+static const u16 b67_be_p480[] = {
 	B67_BE_RM(89),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -48166,7 +47166,7 @@ static const u16 b67_be_p484[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p485[] = {
+static const u16 b67_be_p481[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -48178,7 +47178,7 @@ static const u16 b67_be_p485[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p486[] = {
+static const u16 b67_be_p482[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -48203,7 +47203,7 @@ static const u16 b67_be_p486[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p487[] = {
+static const u16 b67_be_p483[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -48363,7 +47363,7 @@ static const u16 b67_be_p487[] = {
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p488[] = {
+static const u16 b67_be_p484[] = {
 	B67_BE_RM(89),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -48473,7 +47473,7 @@ static const u16 b67_be_p488[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p489[] = {
+static const u16 b67_be_p485[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -48485,7 +47485,7 @@ static const u16 b67_be_p489[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p490[] = {
+static const u16 b67_be_p486[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -48510,7 +47510,7 @@ static const u16 b67_be_p490[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p491[] = {
+static const u16 b67_be_p487[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -48670,7 +47670,7 @@ static const u16 b67_be_p491[] = {
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p492[] = {
+static const u16 b67_be_p488[] = {
 	B67_BE_RM(89),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -48780,7 +47780,7 @@ static const u16 b67_be_p492[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p493[] = {
+static const u16 b67_be_p489[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -48792,7 +47792,7 @@ static const u16 b67_be_p493[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p494[] = {
+static const u16 b67_be_p490[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -48817,7 +47817,7 @@ static const u16 b67_be_p494[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p495[] = {
+static const u16 b67_be_p491[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -48977,7 +47977,7 @@ static const u16 b67_be_p495[] = {
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p496[] = {
+static const u16 b67_be_p492[] = {
 	B67_BE_RM(89),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -49087,7 +48087,7 @@ static const u16 b67_be_p496[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p497[] = {
+static const u16 b67_be_p493[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -49099,7 +48099,7 @@ static const u16 b67_be_p497[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p498[] = {
+static const u16 b67_be_p494[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -49124,7 +48124,7 @@ static const u16 b67_be_p498[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p499[] = {
+static const u16 b67_be_p495[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -49283,21 +48283,8 @@ static const u16 b67_be_p499[] = {
 	B67_BE_END
 };
 
-/* What another chanspec's calibration may have left */
-static const u16 b67_be_p500[] = {
-	B67_BE_PW(10),
-	0x0321, 0x2031, 0x0324, 0x2031, 0x032d, 0x2031, 0x0330, 0x2031,
-	0x0710, 0x0000, 0x0711, 0x0000, 0x0712, 0x0000, 0x0713, 0x0000,
-	0x1101, 0x0000, 0x110f, 0x0000,
-	B67_BE_RW(2),
-	0x0081, 0x7900, 0x0281, 0x7900,
-	B67_BE_TAB(1),
-	0x103f, 0x00e0, 0xfffe, 0xffff,
-	B67_BE_END
-};
-
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p501[] = {
+static const u16 b67_be_p496[] = {
 	B67_BE_RM(89),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -49407,7 +48394,7 @@ static const u16 b67_be_p501[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p502[] = {
+static const u16 b67_be_p497[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -49419,7 +48406,7 @@ static const u16 b67_be_p502[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p503[] = {
+static const u16 b67_be_p498[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -49444,7 +48431,7 @@ static const u16 b67_be_p503[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p504[] = {
+static const u16 b67_be_p499[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -49604,7 +48591,7 @@ static const u16 b67_be_p504[] = {
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p505[] = {
+static const u16 b67_be_p500[] = {
 	B67_BE_RM(89),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -49714,7 +48701,7 @@ static const u16 b67_be_p505[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p506[] = {
+static const u16 b67_be_p501[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -49726,7 +48713,7 @@ static const u16 b67_be_p506[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p507[] = {
+static const u16 b67_be_p502[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -49751,7 +48738,7 @@ static const u16 b67_be_p507[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p508[] = {
+static const u16 b67_be_p503[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -49911,7 +48898,7 @@ static const u16 b67_be_p508[] = {
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p509[] = {
+static const u16 b67_be_p504[] = {
 	B67_BE_RM(89),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -50021,7 +49008,7 @@ static const u16 b67_be_p509[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p510[] = {
+static const u16 b67_be_p505[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -50033,7 +49020,7 @@ static const u16 b67_be_p510[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p511[] = {
+static const u16 b67_be_p506[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -50058,7 +49045,7 @@ static const u16 b67_be_p511[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p512[] = {
+static const u16 b67_be_p507[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -50218,7 +49205,7 @@ static const u16 b67_be_p512[] = {
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p513[] = {
+static const u16 b67_be_p508[] = {
 	B67_BE_RM(89),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -50328,7 +49315,7 @@ static const u16 b67_be_p513[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p514[] = {
+static const u16 b67_be_p509[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -50340,7 +49327,7 @@ static const u16 b67_be_p514[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p515[] = {
+static const u16 b67_be_p510[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -50365,7 +49352,7 @@ static const u16 b67_be_p515[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p516[] = {
+static const u16 b67_be_p511[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -50525,7 +49512,7 @@ static const u16 b67_be_p516[] = {
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p517[] = {
+static const u16 b67_be_p512[] = {
 	B67_BE_RM(89),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -50635,7 +49622,7 @@ static const u16 b67_be_p517[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p518[] = {
+static const u16 b67_be_p513[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -50647,7 +49634,7 @@ static const u16 b67_be_p518[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p519[] = {
+static const u16 b67_be_p514[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -50672,7 +49659,7 @@ static const u16 b67_be_p519[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p520[] = {
+static const u16 b67_be_p515[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -50832,7 +49819,7 @@ static const u16 b67_be_p520[] = {
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p521[] = {
+static const u16 b67_be_p516[] = {
 	B67_BE_RM(89),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -50942,7 +49929,7 @@ static const u16 b67_be_p521[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p522[] = {
+static const u16 b67_be_p517[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -50954,7 +49941,7 @@ static const u16 b67_be_p522[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p523[] = {
+static const u16 b67_be_p518[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -50979,7 +49966,7 @@ static const u16 b67_be_p523[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p524[] = {
+static const u16 b67_be_p519[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -51139,7 +50126,7 @@ static const u16 b67_be_p524[] = {
 };
 
 /* The 2.4 GHz radio's channel */
-static const u16 b67_be_p525[] = {
+static const u16 b67_be_p520[] = {
 	B67_BE_RM(89),
 	0x01f2, 0xf800, 0xf800, 0x03f2, 0xf800, 0xf800, 0x002d, 0x000f, 0x0007,
 	0x022d, 0x000f, 0x0007, 0x01c6, 0x0078, 0x0030, 0x03c6, 0x0078, 0x0030,
@@ -51249,7 +50236,7 @@ static const u16 b67_be_p525[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p526[] = {
+static const u16 b67_be_p521[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -51261,7 +50248,7 @@ static const u16 b67_be_p526[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p527[] = {
+static const u16 b67_be_p522[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -51286,7 +50273,7 @@ static const u16 b67_be_p527[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p528[] = {
+static const u16 b67_be_p523[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -51446,7 +50433,7 @@ static const u16 b67_be_p528[] = {
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p529[] = {
+static const u16 b67_be_p524[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(26),
@@ -51463,7 +50450,7 @@ static const u16 b67_be_p529[] = {
 };
 
 /* The receiver's gain tables */
-static const u16 b67_be_p530[] = {
+static const u16 b67_be_p525[] = {
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x016c, 0x0040, 0x0040,
 	B67_BE_TAB(6),
@@ -51524,7 +50511,7 @@ static const u16 b67_be_p530[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p531[] = {
+static const u16 b67_be_p526[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -51684,7 +50671,7 @@ static const u16 b67_be_p531[] = {
 };
 
 /* What another chanspec's calibration may have left */
-static const u16 b67_be_p532[] = {
+static const u16 b67_be_p527[] = {
 	B67_BE_PW(8),
 	0x0321, 0x2031, 0x0324, 0x2031, 0x032d, 0x2031, 0x0330, 0x2031,
 	0x0710, 0x0000, 0x0711, 0x0000, 0x0712, 0x0000, 0x0713, 0x0000,
@@ -51692,7 +50679,7 @@ static const u16 b67_be_p532[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p533[] = {
+static const u16 b67_be_p528[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -51717,7 +50704,7 @@ static const u16 b67_be_p533[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p534[] = {
+static const u16 b67_be_p529[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -51877,7 +50864,7 @@ static const u16 b67_be_p534[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p535[] = {
+static const u16 b67_be_p530[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -51902,7 +50889,7 @@ static const u16 b67_be_p535[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p536[] = {
+static const u16 b67_be_p531[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -52062,7 +51049,7 @@ static const u16 b67_be_p536[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p537[] = {
+static const u16 b67_be_p532[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -52087,7 +51074,7 @@ static const u16 b67_be_p537[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p538[] = {
+static const u16 b67_be_p533[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -52247,7 +51234,7 @@ static const u16 b67_be_p538[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p539[] = {
+static const u16 b67_be_p534[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -52272,7 +51259,7 @@ static const u16 b67_be_p539[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p540[] = {
+static const u16 b67_be_p535[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -52432,7 +51419,7 @@ static const u16 b67_be_p540[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p541[] = {
+static const u16 b67_be_p536[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -52457,7 +51444,7 @@ static const u16 b67_be_p541[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p542[] = {
+static const u16 b67_be_p537[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -52617,7 +51604,7 @@ static const u16 b67_be_p542[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p543[] = {
+static const u16 b67_be_p538[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -52642,7 +51629,7 @@ static const u16 b67_be_p543[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p544[] = {
+static const u16 b67_be_p539[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -52802,7 +51789,7 @@ static const u16 b67_be_p544[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p545[] = {
+static const u16 b67_be_p540[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -52827,7 +51814,7 @@ static const u16 b67_be_p545[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p546[] = {
+static const u16 b67_be_p541[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -52987,7 +51974,7 @@ static const u16 b67_be_p546[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p547[] = {
+static const u16 b67_be_p542[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -53012,7 +51999,7 @@ static const u16 b67_be_p547[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p548[] = {
+static const u16 b67_be_p543[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -53172,7 +52159,7 @@ static const u16 b67_be_p548[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p549[] = {
+static const u16 b67_be_p544[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -53197,7 +52184,7 @@ static const u16 b67_be_p549[] = {
 };
 
 /* The chanspec's set-up */
-static const u16 b67_be_p550[] = {
+static const u16 b67_be_p545[] = {
 	B67_BE_PM(26),
 	0x0725, 0x0001, 0x0000, 0x0725, 0x0200, 0x0000, 0x0725, 0x0040, 0x0000,
 	0x0925, 0x0001, 0x0000, 0x0925, 0x0200, 0x0000, 0x0925, 0x0040, 0x0000,
@@ -53237,7 +52224,7 @@ static const u16 b67_be_p550[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p551[] = {
+static const u16 b67_be_p546[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0xb800, 0x03f2, 0xf800, 0xb800, 0x002d, 0x000f, 0x0003,
 	0x022d, 0x000f, 0x0003, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -53343,7 +52330,7 @@ static const u16 b67_be_p551[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p552[] = {
+static const u16 b67_be_p547[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -53355,7 +52342,7 @@ static const u16 b67_be_p552[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p553[] = {
+static const u16 b67_be_p548[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -53380,7 +52367,7 @@ static const u16 b67_be_p553[] = {
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p554[] = {
+static const u16 b67_be_p549[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(64),
@@ -53410,7 +52397,7 @@ static const u16 b67_be_p554[] = {
 };
 
 /* The receiver's gain tables */
-static const u16 b67_be_p555[] = {
+static const u16 b67_be_p550[] = {
 	B67_BE_PM(2),
 	0x019e, 0x0002, 0x0002, 0x016c, 0x0040, 0x0040,
 	B67_BE_TAB(6),
@@ -53555,7 +52542,7 @@ static const u16 b67_be_p555[] = {
 };
 
 /* The receiver's gain control */
-static const u16 b67_be_p556[] = {
+static const u16 b67_be_p551[] = {
 	B67_BE_PM(1),
 	0x019e, 0x0002, 0x0002,
 	B67_BE_PW(2),
@@ -53633,7 +52620,7 @@ static const u16 b67_be_p556[] = {
 };
 
 /* The DC offset's calibration */
-static const u16 b67_be_p557[] = {
+static const u16 b67_be_p552[] = {
 	B67_BE_PM(4),
 	0x019e, 0x0001, 0x0000, 0x059c, 0x0001, 0x0001, 0x07c7, 0x8000, 0x0000,
 	0x07cd, 0x7ff8, 0x0000,
@@ -53909,35 +52896,17 @@ static const u16 b67_be_p557[] = {
 	B67_BE_PM(6),
 	0x0722, 0x0004, 0x0004, 0x0734, 0x0007, 0x0000, 0x0922, 0x0004, 0x0004,
 	0x0934, 0x0007, 0x0000, 0x0745, 0x0004, 0x0004, 0x0745, 0x0001, 0x0001,
-	B67_BE_RM(35),
+	B67_BE_RM(9),
 	0x0086, 0x0200, 0x0200, 0x0086, 0x0400, 0x0400, 0x0081, 0x1c00, 0x1800,
 	0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100,
-	0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x1c00, 0x0080, 0x03ff, 0x0300,
-	0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100,
-	0x0081, 0x1c00, 0x0000, 0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300,
-	0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0400,
-	0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100,
-	0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0800, 0x0080, 0x03ff, 0x0300,
-	0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100,
-	0x0081, 0x1c00, 0x0000, 0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300,
-	0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0000,
-	0x0086, 0x0200, 0x0000, 0x0086, 0x0400, 0x0000,
+	0x0081, 0x03ff, 0x0100, 0x0086, 0x0200, 0x0000, 0x0086, 0x0400, 0x0000,
 	B67_BE_PM(4),
 	0x0745, 0x0001, 0x0000, 0x0745, 0x0004, 0x0000, 0x0945, 0x0004, 0x0004,
 	0x0945, 0x0001, 0x0001,
-	B67_BE_RM(35),
+	B67_BE_RM(9),
 	0x0286, 0x0200, 0x0200, 0x0286, 0x0400, 0x0400, 0x0281, 0x1c00, 0x1800,
 	0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100,
-	0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x1c00, 0x0280, 0x03ff, 0x0300,
-	0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100,
-	0x0281, 0x1c00, 0x0000, 0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300,
-	0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0400,
-	0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100,
-	0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0800, 0x0280, 0x03ff, 0x0300,
-	0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100,
-	0x0281, 0x1c00, 0x0000, 0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300,
-	0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0000,
-	0x0286, 0x0200, 0x0000, 0x0286, 0x0400, 0x0000,
+	0x0281, 0x03ff, 0x0100, 0x0286, 0x0200, 0x0000, 0x0286, 0x0400, 0x0000,
 	B67_BE_PM(20),
 	0x0945, 0x0001, 0x0000, 0x0945, 0x0004, 0x0000, 0x0754, 0x0010, 0x0010,
 	0x07ce, 0x0001, 0x0000, 0x0954, 0x0010, 0x0010, 0x09ce, 0x0001, 0x0000,
@@ -53959,7 +52928,7 @@ static const u16 b67_be_p557[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p558[] = {
+static const u16 b67_be_p553[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -54119,7 +53088,7 @@ static const u16 b67_be_p558[] = {
 };
 
 /* The multiplier of the TX gain */
-static const u16 b67_be_p559[] = {
+static const u16 b67_be_p554[] = {
 	B67_BE_PM(1),
 	0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -54138,14 +53107,14 @@ static const u16 b67_be_p559[] = {
 };
 
 /* What another chanspec's calibration may have left */
-static const u16 b67_be_p560[] = {
+static const u16 b67_be_p555[] = {
 	B67_BE_PW(4),
 	0x0264, 0x0141, 0x035a, 0x0064, 0x1101, 0x0000, 0x110f, 0x0000,
 	B67_BE_END
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p561[] = {
+static const u16 b67_be_p556[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0xb800, 0x03f2, 0xf800, 0xb800, 0x002d, 0x000f, 0x0003,
 	0x022d, 0x000f, 0x0003, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -54251,7 +53220,7 @@ static const u16 b67_be_p561[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p562[] = {
+static const u16 b67_be_p557[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -54263,7 +53232,7 @@ static const u16 b67_be_p562[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p563[] = {
+static const u16 b67_be_p558[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -54288,7 +53257,7 @@ static const u16 b67_be_p563[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p564[] = {
+static const u16 b67_be_p559[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -54448,7 +53417,7 @@ static const u16 b67_be_p564[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p565[] = {
+static const u16 b67_be_p560[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0xb800, 0x03f2, 0xf800, 0xb800, 0x002d, 0x000f, 0x0003,
 	0x022d, 0x000f, 0x0003, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -54554,7 +53523,7 @@ static const u16 b67_be_p565[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p566[] = {
+static const u16 b67_be_p561[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -54566,7 +53535,7 @@ static const u16 b67_be_p566[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p567[] = {
+static const u16 b67_be_p562[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -54591,7 +53560,7 @@ static const u16 b67_be_p567[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p568[] = {
+static const u16 b67_be_p563[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -54751,7 +53720,7 @@ static const u16 b67_be_p568[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p569[] = {
+static const u16 b67_be_p564[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0xb800, 0x03f2, 0xf800, 0xb800, 0x002d, 0x000f, 0x0003,
 	0x022d, 0x000f, 0x0003, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -54857,7 +53826,7 @@ static const u16 b67_be_p569[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p570[] = {
+static const u16 b67_be_p565[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -54869,7 +53838,7 @@ static const u16 b67_be_p570[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p571[] = {
+static const u16 b67_be_p566[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -54894,7 +53863,7 @@ static const u16 b67_be_p571[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p572[] = {
+static const u16 b67_be_p567[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -55054,7 +54023,7 @@ static const u16 b67_be_p572[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p573[] = {
+static const u16 b67_be_p568[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -55160,7 +54129,7 @@ static const u16 b67_be_p573[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p574[] = {
+static const u16 b67_be_p569[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -55172,7 +54141,7 @@ static const u16 b67_be_p574[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p575[] = {
+static const u16 b67_be_p570[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -55197,7 +54166,7 @@ static const u16 b67_be_p575[] = {
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p576[] = {
+static const u16 b67_be_p571[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(64),
@@ -55227,7 +54196,7 @@ static const u16 b67_be_p576[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p577[] = {
+static const u16 b67_be_p572[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -55387,7 +54356,7 @@ static const u16 b67_be_p577[] = {
 };
 
 /* The multiplier of the TX gain */
-static const u16 b67_be_p578[] = {
+static const u16 b67_be_p573[] = {
 	B67_BE_PM(1),
 	0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -55406,7 +54375,7 @@ static const u16 b67_be_p578[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p579[] = {
+static const u16 b67_be_p574[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -55512,7 +54481,7 @@ static const u16 b67_be_p579[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p580[] = {
+static const u16 b67_be_p575[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -55524,7 +54493,7 @@ static const u16 b67_be_p580[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p581[] = {
+static const u16 b67_be_p576[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -55549,7 +54518,7 @@ static const u16 b67_be_p581[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p582[] = {
+static const u16 b67_be_p577[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -55709,7 +54678,7 @@ static const u16 b67_be_p582[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p583[] = {
+static const u16 b67_be_p578[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -55815,7 +54784,7 @@ static const u16 b67_be_p583[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p584[] = {
+static const u16 b67_be_p579[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -55827,7 +54796,7 @@ static const u16 b67_be_p584[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p585[] = {
+static const u16 b67_be_p580[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -55852,7 +54821,7 @@ static const u16 b67_be_p585[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p586[] = {
+static const u16 b67_be_p581[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -56012,7 +54981,7 @@ static const u16 b67_be_p586[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p587[] = {
+static const u16 b67_be_p582[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -56118,7 +55087,7 @@ static const u16 b67_be_p587[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p588[] = {
+static const u16 b67_be_p583[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -56130,7 +55099,7 @@ static const u16 b67_be_p588[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p589[] = {
+static const u16 b67_be_p584[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -56155,7 +55124,7 @@ static const u16 b67_be_p589[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p590[] = {
+static const u16 b67_be_p585[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -56315,7 +55284,7 @@ static const u16 b67_be_p590[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p591[] = {
+static const u16 b67_be_p586[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -56421,7 +55390,7 @@ static const u16 b67_be_p591[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p592[] = {
+static const u16 b67_be_p587[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -56433,7 +55402,7 @@ static const u16 b67_be_p592[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p593[] = {
+static const u16 b67_be_p588[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -56458,7 +55427,7 @@ static const u16 b67_be_p593[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p594[] = {
+static const u16 b67_be_p589[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -56618,7 +55587,7 @@ static const u16 b67_be_p594[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p595[] = {
+static const u16 b67_be_p590[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0xb800, 0x03f2, 0xf800, 0xb800, 0x002d, 0x000f, 0x0003,
 	0x022d, 0x000f, 0x0003, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -56724,7 +55693,7 @@ static const u16 b67_be_p595[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p596[] = {
+static const u16 b67_be_p591[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -56736,7 +55705,7 @@ static const u16 b67_be_p596[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p597[] = {
+static const u16 b67_be_p592[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -56761,7 +55730,7 @@ static const u16 b67_be_p597[] = {
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p598[] = {
+static const u16 b67_be_p593[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(64),
@@ -56791,7 +55760,7 @@ static const u16 b67_be_p598[] = {
 };
 
 /* The receiver's gain control */
-static const u16 b67_be_p599[] = {
+static const u16 b67_be_p594[] = {
 	B67_BE_PM(1),
 	0x019e, 0x0002, 0x0002,
 	B67_BE_PW(2),
@@ -56869,7 +55838,7 @@ static const u16 b67_be_p599[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p600[] = {
+static const u16 b67_be_p595[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -57029,14 +55998,14 @@ static const u16 b67_be_p600[] = {
 };
 
 /* What another chanspec's calibration may have left */
-static const u16 b67_be_p601[] = {
+static const u16 b67_be_p596[] = {
 	B67_BE_PW(1),
 	0x0264, 0x0341,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p602[] = {
+static const u16 b67_be_p597[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -57061,7 +56030,7 @@ static const u16 b67_be_p602[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p603[] = {
+static const u16 b67_be_p598[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0xb800, 0x03f2, 0xf800, 0xb800, 0x002d, 0x000f, 0x0003,
 	0x022d, 0x000f, 0x0003, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -57167,7 +56136,7 @@ static const u16 b67_be_p603[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p604[] = {
+static const u16 b67_be_p599[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -57179,7 +56148,7 @@ static const u16 b67_be_p604[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p605[] = {
+static const u16 b67_be_p600[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -57204,7 +56173,7 @@ static const u16 b67_be_p605[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p606[] = {
+static const u16 b67_be_p601[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -57364,7 +56333,7 @@ static const u16 b67_be_p606[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p607[] = {
+static const u16 b67_be_p602[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -57389,7 +56358,7 @@ static const u16 b67_be_p607[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p608[] = {
+static const u16 b67_be_p603[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -57495,7 +56464,7 @@ static const u16 b67_be_p608[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p609[] = {
+static const u16 b67_be_p604[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -57507,7 +56476,7 @@ static const u16 b67_be_p609[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p610[] = {
+static const u16 b67_be_p605[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -57532,7 +56501,7 @@ static const u16 b67_be_p610[] = {
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p611[] = {
+static const u16 b67_be_p606[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(64),
@@ -57562,7 +56531,7 @@ static const u16 b67_be_p611[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p612[] = {
+static const u16 b67_be_p607[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -57722,7 +56691,7 @@ static const u16 b67_be_p612[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p613[] = {
+static const u16 b67_be_p608[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -57747,7 +56716,7 @@ static const u16 b67_be_p613[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p614[] = {
+static const u16 b67_be_p609[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -57853,7 +56822,7 @@ static const u16 b67_be_p614[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p615[] = {
+static const u16 b67_be_p610[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -57865,7 +56834,7 @@ static const u16 b67_be_p615[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p616[] = {
+static const u16 b67_be_p611[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -57890,7 +56859,7 @@ static const u16 b67_be_p616[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p617[] = {
+static const u16 b67_be_p612[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -58050,7 +57019,7 @@ static const u16 b67_be_p617[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p618[] = {
+static const u16 b67_be_p613[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -58075,7 +57044,7 @@ static const u16 b67_be_p618[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p619[] = {
+static const u16 b67_be_p614[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0xb800, 0x03f2, 0xf800, 0xb800, 0x002d, 0x000f, 0x0003,
 	0x022d, 0x000f, 0x0003, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -58181,7 +57150,7 @@ static const u16 b67_be_p619[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p620[] = {
+static const u16 b67_be_p615[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -58193,7 +57162,7 @@ static const u16 b67_be_p620[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p621[] = {
+static const u16 b67_be_p616[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -58217,7 +57186,7 @@ static const u16 b67_be_p621[] = {
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p622[] = {
+static const u16 b67_be_p617[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(64),
@@ -58247,7 +57216,7 @@ static const u16 b67_be_p622[] = {
 };
 
 /* The receiver's gain control */
-static const u16 b67_be_p623[] = {
+static const u16 b67_be_p618[] = {
 	B67_BE_PM(1),
 	0x019e, 0x0002, 0x0002,
 	B67_BE_PW(2),
@@ -58325,7 +57294,7 @@ static const u16 b67_be_p623[] = {
 };
 
 /* The DC offset's calibration */
-static const u16 b67_be_p624[] = {
+static const u16 b67_be_p619[] = {
 	B67_BE_PM(4),
 	0x019e, 0x0001, 0x0000, 0x059c, 0x0001, 0x0001, 0x07c7, 0x8000, 0x0000,
 	0x07cd, 0x7ff8, 0x0000,
@@ -58601,35 +57570,17 @@ static const u16 b67_be_p624[] = {
 	B67_BE_PM(6),
 	0x0722, 0x0004, 0x0004, 0x0734, 0x0007, 0x0000, 0x0922, 0x0004, 0x0004,
 	0x0934, 0x0007, 0x0000, 0x0745, 0x0004, 0x0004, 0x0745, 0x0001, 0x0001,
-	B67_BE_RM(35),
+	B67_BE_RM(9),
 	0x0086, 0x0200, 0x0200, 0x0086, 0x0400, 0x0400, 0x0081, 0x1c00, 0x1800,
 	0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100,
-	0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x1c00, 0x0080, 0x03ff, 0x0300,
-	0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100,
-	0x0081, 0x1c00, 0x0000, 0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300,
-	0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0400,
-	0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100,
-	0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0800, 0x0080, 0x03ff, 0x0300,
-	0x0081, 0x03ff, 0x0300, 0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100,
-	0x0081, 0x1c00, 0x0000, 0x0080, 0x03ff, 0x0300, 0x0081, 0x03ff, 0x0300,
-	0x0080, 0x03ff, 0x0100, 0x0081, 0x03ff, 0x0100, 0x0081, 0x1c00, 0x0000,
-	0x0086, 0x0200, 0x0000, 0x0086, 0x0400, 0x0000,
+	0x0081, 0x03ff, 0x0100, 0x0086, 0x0200, 0x0000, 0x0086, 0x0400, 0x0000,
 	B67_BE_PM(4),
 	0x0745, 0x0001, 0x0000, 0x0745, 0x0004, 0x0000, 0x0945, 0x0004, 0x0004,
 	0x0945, 0x0001, 0x0001,
-	B67_BE_RM(35),
+	B67_BE_RM(9),
 	0x0286, 0x0200, 0x0200, 0x0286, 0x0400, 0x0400, 0x0281, 0x1c00, 0x1800,
 	0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100,
-	0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x1c00, 0x0280, 0x03ff, 0x0300,
-	0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100,
-	0x0281, 0x1c00, 0x0000, 0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300,
-	0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0400,
-	0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100,
-	0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0800, 0x0280, 0x03ff, 0x0300,
-	0x0281, 0x03ff, 0x0300, 0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100,
-	0x0281, 0x1c00, 0x0000, 0x0280, 0x03ff, 0x0300, 0x0281, 0x03ff, 0x0300,
-	0x0280, 0x03ff, 0x0100, 0x0281, 0x03ff, 0x0100, 0x0281, 0x1c00, 0x0000,
-	0x0286, 0x0200, 0x0000, 0x0286, 0x0400, 0x0000,
+	0x0281, 0x03ff, 0x0100, 0x0286, 0x0200, 0x0000, 0x0286, 0x0400, 0x0000,
 	B67_BE_PM(20),
 	0x0945, 0x0001, 0x0000, 0x0945, 0x0004, 0x0000, 0x0754, 0x0010, 0x0010,
 	0x07ce, 0x0001, 0x0000, 0x0954, 0x0010, 0x0010, 0x09ce, 0x0001, 0x0000,
@@ -58651,7 +57602,7 @@ static const u16 b67_be_p624[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p625[] = {
+static const u16 b67_be_p620[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -58811,7 +57762,7 @@ static const u16 b67_be_p625[] = {
 };
 
 /* What another chanspec's calibration may have left */
-static const u16 b67_be_p626[] = {
+static const u16 b67_be_p621[] = {
 	B67_BE_PW(25),
 	0x0264, 0x0521, 0x0321, 0x2034, 0x0324, 0x2034, 0x0327, 0x2034,
 	0x032a, 0x2034, 0x032d, 0x2034, 0x0330, 0x2034, 0x0333, 0x2034,
@@ -58820,15 +57771,11 @@ static const u16 b67_be_p626[] = {
 	0x1349, 0x2034, 0x134c, 0x2034, 0x134f, 0x2034, 0x1352, 0x2034,
 	0x1355, 0x2034, 0x1611, 0x0000, 0x1612, 0x0000, 0x1613, 0x0000,
 	0x1614, 0x0000,
-	B67_BE_RW(2),
-	0x0081, 0x7900, 0x0281, 0x7900,
-	B67_BE_TAB(1),
-	0x103f, 0x00e0, 0xfffe, 0xffff,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p627[] = {
+static const u16 b67_be_p622[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -58852,16 +57799,14 @@ static const u16 b67_be_p627[] = {
 };
 
 /* What another chanspec's calibration may have left */
-static const u16 b67_be_p628[] = {
+static const u16 b67_be_p623[] = {
 	B67_BE_PW(1),
 	0x0264, 0x0521,
-	B67_BE_TABZ(1),
-	0x103f, 0x00e0,
 	B67_BE_END
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p629[] = {
+static const u16 b67_be_p624[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -58885,7 +57830,7 @@ static const u16 b67_be_p629[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p630[] = {
+static const u16 b67_be_p625[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -58909,7 +57854,7 @@ static const u16 b67_be_p630[] = {
 };
 
 /* The 5 GHz radio's channel */
-static const u16 b67_be_p631[] = {
+static const u16 b67_be_p626[] = {
 	B67_BE_RM(77),
 	0x01f2, 0xf800, 0x9800, 0x03f2, 0xf800, 0x9800, 0x002d, 0x000f, 0x0002,
 	0x022d, 0x000f, 0x0002, 0x01c6, 0x0078, 0x0000, 0x03c6, 0x0078, 0x0000,
@@ -59015,7 +57960,7 @@ static const u16 b67_be_p631[] = {
 };
 
 /* The PHY's set-up of the chanspec */
-static const u16 b67_be_p632[] = {
+static const u16 b67_be_p627[] = {
 	B67_BE_PM(1),
 	0x0070, 0x1000, 0x1000,
 	B67_BE_DELAY(10),
@@ -59027,7 +57972,7 @@ static const u16 b67_be_p632[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p633[] = {
+static const u16 b67_be_p628[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -59051,7 +57996,7 @@ static const u16 b67_be_p633[] = {
 };
 
 /* The thresholds of the carrier sense */
-static const u16 b67_be_p634[] = {
+static const u16 b67_be_p629[] = {
 	B67_BE_SHM(4),
 	0x363c, 0x0000, 0x363e, 0x0000, 0x363c, 0x0000, 0x363e, 0x0000,
 	B67_BE_PM(64),
@@ -59081,7 +58026,7 @@ static const u16 b67_be_p634[] = {
 };
 
 /* The calibration of the radio's converters */
-static const u16 b67_be_p635[] = {
+static const u16 b67_be_p630[] = {
 	B67_BE_CALL(B67_BE_FN_RESET_CCA), 0x0000,
 	B67_BE_DELAY(1),
 	B67_BE_PM(4),
@@ -59241,7 +58186,7 @@ static const u16 b67_be_p635[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p636[] = {
+static const u16 b67_be_p631[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -59265,7 +58210,7 @@ static const u16 b67_be_p636[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p637[] = {
+static const u16 b67_be_p632[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -59289,7 +58234,7 @@ static const u16 b67_be_p637[] = {
 };
 
 /* The set-up of the chanspec that both bands have */
-static const u16 b67_be_p638[] = {
+static const u16 b67_be_p633[] = {
 	B67_BE_PM(3),
 	0x019e, 0x0002, 0x0002, 0x019e, 0x0001, 0x0001, 0x019e, 0x0002, 0x0002,
 	B67_BE_TAB(1),
@@ -59441,1161 +58386,1161 @@ static const u16 * const b67_be_init_1001[] = {
 	b67_be_p12, b67_be_p13, b67_be_p133, b67_be_p15, b67_be_p134,
 	b67_be_p17, b67_be_p18, b67_be_p19, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p135,
-	b67_be_p21, b67_be_p136, b67_be_p137, b67_be_p29, b67_be_p34,
-	b67_be_p138, b67_be_p36, b67_be_p139, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p31,
+	b67_be_p21, b67_be_p135, b67_be_p136, b67_be_p29, b67_be_p34,
+	b67_be_p137, b67_be_p36, b67_be_p138, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p11, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p46, b67_be_p47, b67_be_p48,
+	b67_be_p44, b67_be_p139, b67_be_p46, b67_be_p47, b67_be_p48,
 	b67_be_p49, b67_be_p50, b67_be_p51, b67_be_p52, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p141, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p140, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p143,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p141,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1002[] = {
-	b67_be_p144, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p142, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p11,
-	b67_be_p12, b67_be_p13, b67_be_p145, b67_be_p15, b67_be_p146,
+	b67_be_p12, b67_be_p13, b67_be_p143, b67_be_p15, b67_be_p144,
 	b67_be_p17, b67_be_p18, b67_be_p19, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p135,
-	b67_be_p21, b67_be_p147, b67_be_p148, b67_be_p29, b67_be_p34,
-	b67_be_p149, b67_be_p36, b67_be_p150, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p31,
+	b67_be_p21, b67_be_p145, b67_be_p146, b67_be_p29, b67_be_p34,
+	b67_be_p147, b67_be_p36, b67_be_p148, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p11, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p46, b67_be_p47, b67_be_p48,
+	b67_be_p44, b67_be_p139, b67_be_p46, b67_be_p47, b67_be_p48,
 	b67_be_p49, b67_be_p50, b67_be_p51, b67_be_p52, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p151, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p149, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p152,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p150,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1003[] = {
-	b67_be_p153, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p151, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p11,
-	b67_be_p12, b67_be_p13, b67_be_p154, b67_be_p15, b67_be_p155,
+	b67_be_p12, b67_be_p13, b67_be_p152, b67_be_p15, b67_be_p153,
 	b67_be_p17, b67_be_p18, b67_be_p19, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p135,
-	b67_be_p21, b67_be_p156, b67_be_p157, b67_be_p29, b67_be_p34,
-	b67_be_p158, b67_be_p36, b67_be_p159, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p31,
+	b67_be_p21, b67_be_p154, b67_be_p155, b67_be_p29, b67_be_p34,
+	b67_be_p156, b67_be_p36, b67_be_p157, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p11, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p46, b67_be_p47, b67_be_p48,
+	b67_be_p44, b67_be_p139, b67_be_p46, b67_be_p47, b67_be_p48,
 	b67_be_p49, b67_be_p50, b67_be_p51, b67_be_p52, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p160, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p158, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p161,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p159,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1004[] = {
-	b67_be_p162, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p160, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p11,
-	b67_be_p12, b67_be_p13, b67_be_p163, b67_be_p15, b67_be_p164,
+	b67_be_p12, b67_be_p13, b67_be_p161, b67_be_p15, b67_be_p162,
 	b67_be_p17, b67_be_p18, b67_be_p19, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p135,
-	b67_be_p21, b67_be_p165, b67_be_p166, b67_be_p29, b67_be_p34,
-	b67_be_p167, b67_be_p36, b67_be_p168, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p31,
+	b67_be_p21, b67_be_p163, b67_be_p164, b67_be_p29, b67_be_p34,
+	b67_be_p165, b67_be_p36, b67_be_p166, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p11, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p46, b67_be_p47, b67_be_p48,
+	b67_be_p44, b67_be_p139, b67_be_p46, b67_be_p47, b67_be_p48,
 	b67_be_p49, b67_be_p50, b67_be_p51, b67_be_p52, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p169, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p167, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p170,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p168,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1005[] = {
-	b67_be_p171, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p169, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p11,
-	b67_be_p12, b67_be_p13, b67_be_p172, b67_be_p15, b67_be_p173,
+	b67_be_p12, b67_be_p13, b67_be_p170, b67_be_p15, b67_be_p171,
 	b67_be_p17, b67_be_p18, b67_be_p19, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p135,
-	b67_be_p21, b67_be_p174, b67_be_p175, b67_be_p29, b67_be_p34,
-	b67_be_p176, b67_be_p36, b67_be_p177, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p31,
+	b67_be_p21, b67_be_p172, b67_be_p173, b67_be_p29, b67_be_p34,
+	b67_be_p174, b67_be_p36, b67_be_p175, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p11, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p46, b67_be_p47, b67_be_p48,
+	b67_be_p44, b67_be_p139, b67_be_p46, b67_be_p47, b67_be_p48,
 	b67_be_p49, b67_be_p50, b67_be_p51, b67_be_p52, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p178, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p176, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p179,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p177,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1007[] = {
-	b67_be_p180, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p178, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p11,
-	b67_be_p12, b67_be_p13, b67_be_p181, b67_be_p15, b67_be_p182,
+	b67_be_p12, b67_be_p13, b67_be_p179, b67_be_p15, b67_be_p180,
 	b67_be_p17, b67_be_p18, b67_be_p19, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p135,
-	b67_be_p21, b67_be_p183, b67_be_p184, b67_be_p29, b67_be_p34,
-	b67_be_p185, b67_be_p36, b67_be_p186, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p31,
+	b67_be_p21, b67_be_p181, b67_be_p182, b67_be_p29, b67_be_p34,
+	b67_be_p183, b67_be_p36, b67_be_p184, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p11, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p46, b67_be_p47, b67_be_p48,
+	b67_be_p44, b67_be_p139, b67_be_p46, b67_be_p47, b67_be_p48,
 	b67_be_p49, b67_be_p50, b67_be_p51, b67_be_p52, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p187, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p185, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p188,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p186,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1008[] = {
-	b67_be_p189, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p187, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p11,
-	b67_be_p12, b67_be_p13, b67_be_p190, b67_be_p15, b67_be_p191,
+	b67_be_p12, b67_be_p13, b67_be_p188, b67_be_p15, b67_be_p189,
 	b67_be_p17, b67_be_p18, b67_be_p19, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p135,
-	b67_be_p21, b67_be_p192, b67_be_p193, b67_be_p29, b67_be_p34,
-	b67_be_p194, b67_be_p36, b67_be_p195, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p31,
+	b67_be_p21, b67_be_p190, b67_be_p191, b67_be_p29, b67_be_p34,
+	b67_be_p192, b67_be_p36, b67_be_p193, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p11, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p46, b67_be_p47, b67_be_p48,
+	b67_be_p44, b67_be_p139, b67_be_p46, b67_be_p47, b67_be_p48,
 	b67_be_p49, b67_be_p50, b67_be_p51, b67_be_p52, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p196, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p194, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p197,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p195,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1009[] = {
-	b67_be_p198, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p196, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p11,
-	b67_be_p12, b67_be_p13, b67_be_p199, b67_be_p15, b67_be_p200,
+	b67_be_p12, b67_be_p13, b67_be_p197, b67_be_p15, b67_be_p198,
 	b67_be_p17, b67_be_p18, b67_be_p19, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p135,
-	b67_be_p21, b67_be_p201, b67_be_p202, b67_be_p29, b67_be_p34,
-	b67_be_p203, b67_be_p36, b67_be_p204, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p31,
+	b67_be_p21, b67_be_p199, b67_be_p200, b67_be_p29, b67_be_p34,
+	b67_be_p201, b67_be_p36, b67_be_p202, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p11, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p46, b67_be_p47, b67_be_p48,
+	b67_be_p44, b67_be_p139, b67_be_p46, b67_be_p47, b67_be_p48,
 	b67_be_p49, b67_be_p50, b67_be_p51, b67_be_p52, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p205, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p203, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p206,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p204,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_100a[] = {
-	b67_be_p207, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p205, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p11,
-	b67_be_p12, b67_be_p13, b67_be_p208, b67_be_p15, b67_be_p209,
+	b67_be_p12, b67_be_p13, b67_be_p206, b67_be_p15, b67_be_p207,
 	b67_be_p17, b67_be_p18, b67_be_p19, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p135,
-	b67_be_p21, b67_be_p210, b67_be_p211, b67_be_p29, b67_be_p34,
-	b67_be_p212, b67_be_p36, b67_be_p213, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p31,
+	b67_be_p21, b67_be_p208, b67_be_p209, b67_be_p29, b67_be_p34,
+	b67_be_p210, b67_be_p36, b67_be_p211, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p11, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p46, b67_be_p47, b67_be_p48,
+	b67_be_p44, b67_be_p139, b67_be_p46, b67_be_p47, b67_be_p48,
 	b67_be_p49, b67_be_p50, b67_be_p51, b67_be_p52, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p214, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p212, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p215,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p213,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_100b[] = {
-	b67_be_p216, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p214, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p11,
-	b67_be_p12, b67_be_p13, b67_be_p217, b67_be_p15, b67_be_p218,
+	b67_be_p12, b67_be_p13, b67_be_p215, b67_be_p15, b67_be_p216,
 	b67_be_p17, b67_be_p18, b67_be_p19, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p135,
-	b67_be_p21, b67_be_p219, b67_be_p220, b67_be_p29, b67_be_p34,
-	b67_be_p221, b67_be_p36, b67_be_p222, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p31,
+	b67_be_p21, b67_be_p217, b67_be_p218, b67_be_p29, b67_be_p34,
+	b67_be_p219, b67_be_p36, b67_be_p220, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p11, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p46, b67_be_p47, b67_be_p48,
+	b67_be_p44, b67_be_p139, b67_be_p46, b67_be_p47, b67_be_p48,
 	b67_be_p49, b67_be_p50, b67_be_p51, b67_be_p52, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p223, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p221, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p224,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p222,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_100c[] = {
-	b67_be_p225, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p223, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p11,
-	b67_be_p12, b67_be_p13, b67_be_p226, b67_be_p15, b67_be_p227,
+	b67_be_p12, b67_be_p13, b67_be_p224, b67_be_p15, b67_be_p225,
 	b67_be_p17, b67_be_p18, b67_be_p19, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p135,
-	b67_be_p21, b67_be_p228, b67_be_p229, b67_be_p29, b67_be_p34,
-	b67_be_p230, b67_be_p36, b67_be_p231, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p31,
+	b67_be_p21, b67_be_p226, b67_be_p227, b67_be_p29, b67_be_p34,
+	b67_be_p228, b67_be_p36, b67_be_p229, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p11, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p46, b67_be_p47, b67_be_p48,
+	b67_be_p44, b67_be_p139, b67_be_p46, b67_be_p47, b67_be_p48,
 	b67_be_p49, b67_be_p50, b67_be_p51, b67_be_p52, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p232, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p230, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p233,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p231,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_100d[] = {
-	b67_be_p234, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p232, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p11,
-	b67_be_p12, b67_be_p13, b67_be_p235, b67_be_p15, b67_be_p236,
+	b67_be_p12, b67_be_p13, b67_be_p233, b67_be_p15, b67_be_p234,
 	b67_be_p17, b67_be_p18, b67_be_p19, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p135,
-	b67_be_p21, b67_be_p237, b67_be_p238, b67_be_p29, b67_be_p34,
-	b67_be_p239, b67_be_p36, b67_be_p240, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p31,
+	b67_be_p21, b67_be_p235, b67_be_p236, b67_be_p29, b67_be_p34,
+	b67_be_p237, b67_be_p36, b67_be_p238, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p11, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p46, b67_be_p47, b67_be_p48,
+	b67_be_p44, b67_be_p139, b67_be_p46, b67_be_p47, b67_be_p48,
 	b67_be_p49, b67_be_p50, b67_be_p51, b67_be_p52, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p241, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p239, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p242,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p240,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1803[] = {
-	b67_be_p243, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p241, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p154, b67_be_p244, b67_be_p155,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p152, b67_be_p242, b67_be_p153,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p156, b67_be_p157, b67_be_p29, b67_be_p34,
-	b67_be_p158, b67_be_p36, b67_be_p159, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p154, b67_be_p155, b67_be_p29, b67_be_p34,
+	b67_be_p156, b67_be_p36, b67_be_p157, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p251, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p249, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p252,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p250,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1903[] = {
-	b67_be_p253, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p251, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p154, b67_be_p244, b67_be_p155,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p152, b67_be_p242, b67_be_p153,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p156, b67_be_p157, b67_be_p29, b67_be_p34,
-	b67_be_p254, b67_be_p36, b67_be_p159, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p154, b67_be_p155, b67_be_p29, b67_be_p34,
+	b67_be_p252, b67_be_p36, b67_be_p157, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p251, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p249, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p252,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p250,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1804[] = {
-	b67_be_p255, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p253, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p163, b67_be_p244, b67_be_p164,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p161, b67_be_p242, b67_be_p162,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p165, b67_be_p166, b67_be_p29, b67_be_p34,
-	b67_be_p167, b67_be_p36, b67_be_p168, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p163, b67_be_p164, b67_be_p29, b67_be_p34,
+	b67_be_p165, b67_be_p36, b67_be_p166, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p256, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p254, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p257,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p255,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1904[] = {
-	b67_be_p258, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p256, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p163, b67_be_p244, b67_be_p164,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p161, b67_be_p242, b67_be_p162,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p165, b67_be_p166, b67_be_p29, b67_be_p34,
-	b67_be_p259, b67_be_p36, b67_be_p168, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p163, b67_be_p164, b67_be_p29, b67_be_p34,
+	b67_be_p257, b67_be_p36, b67_be_p166, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p256, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p254, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p257,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p255,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1805[] = {
-	b67_be_p260, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p258, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p172, b67_be_p244, b67_be_p173,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p170, b67_be_p242, b67_be_p171,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p174, b67_be_p175, b67_be_p29, b67_be_p34,
-	b67_be_p176, b67_be_p36, b67_be_p177, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p172, b67_be_p173, b67_be_p29, b67_be_p34,
+	b67_be_p174, b67_be_p36, b67_be_p175, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p261, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p259, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p262,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p260,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1905[] = {
-	b67_be_p263, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p261, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p172, b67_be_p244, b67_be_p173,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p170, b67_be_p242, b67_be_p171,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p174, b67_be_p175, b67_be_p29, b67_be_p34,
-	b67_be_p264, b67_be_p36, b67_be_p177, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p172, b67_be_p173, b67_be_p29, b67_be_p34,
+	b67_be_p262, b67_be_p36, b67_be_p175, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p261, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p259, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p262,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p260,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1806[] = {
-	b67_be_p265, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p263, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p266, b67_be_p244, b67_be_p16,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p264, b67_be_p242, b67_be_p16,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
 	b67_be_p21, b67_be_p32, b67_be_p33, b67_be_p29, b67_be_p34,
 	b67_be_p35, b67_be_p36, b67_be_p37, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p267, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p265, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p268,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p266,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1906[] = {
-	b67_be_p269, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p267, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p266, b67_be_p244, b67_be_p16,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p264, b67_be_p242, b67_be_p16,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
 	b67_be_p21, b67_be_p32, b67_be_p33, b67_be_p29, b67_be_p34,
-	b67_be_p270, b67_be_p36, b67_be_p37, b67_be_p38, b67_be_p39,
+	b67_be_p268, b67_be_p36, b67_be_p37, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p267, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p265, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p268,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p266,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1807[] = {
-	b67_be_p271, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p269, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p181, b67_be_p244, b67_be_p182,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p179, b67_be_p242, b67_be_p180,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p183, b67_be_p184, b67_be_p29, b67_be_p34,
-	b67_be_p185, b67_be_p36, b67_be_p186, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p181, b67_be_p182, b67_be_p29, b67_be_p34,
+	b67_be_p183, b67_be_p36, b67_be_p184, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p272, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p270, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p273,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p271,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1907[] = {
-	b67_be_p274, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p272, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p181, b67_be_p244, b67_be_p182,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p179, b67_be_p242, b67_be_p180,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p183, b67_be_p184, b67_be_p29, b67_be_p34,
-	b67_be_p275, b67_be_p36, b67_be_p186, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p181, b67_be_p182, b67_be_p29, b67_be_p34,
+	b67_be_p273, b67_be_p36, b67_be_p184, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p272, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p270, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p273,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p271,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1808[] = {
-	b67_be_p276, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p274, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p190, b67_be_p244, b67_be_p191,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p188, b67_be_p242, b67_be_p189,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p192, b67_be_p193, b67_be_p29, b67_be_p34,
-	b67_be_p194, b67_be_p36, b67_be_p195, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p190, b67_be_p191, b67_be_p29, b67_be_p34,
+	b67_be_p192, b67_be_p36, b67_be_p193, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p277, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p275, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p278,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p276,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1908[] = {
-	b67_be_p279, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p277, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p190, b67_be_p244, b67_be_p191,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p188, b67_be_p242, b67_be_p189,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p192, b67_be_p193, b67_be_p29, b67_be_p34,
-	b67_be_p280, b67_be_p36, b67_be_p195, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p190, b67_be_p191, b67_be_p29, b67_be_p34,
+	b67_be_p278, b67_be_p36, b67_be_p193, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p277, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p275, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p278,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p276,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1809[] = {
-	b67_be_p281, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p279, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p199, b67_be_p244, b67_be_p200,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p197, b67_be_p242, b67_be_p198,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p201, b67_be_p202, b67_be_p29, b67_be_p34,
-	b67_be_p203, b67_be_p36, b67_be_p204, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p199, b67_be_p200, b67_be_p29, b67_be_p34,
+	b67_be_p201, b67_be_p36, b67_be_p202, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p282, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p280, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p283,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p281,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_1909[] = {
-	b67_be_p284, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p282, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p199, b67_be_p244, b67_be_p200,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p197, b67_be_p242, b67_be_p198,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p201, b67_be_p202, b67_be_p29, b67_be_p34,
-	b67_be_p285, b67_be_p36, b67_be_p204, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p199, b67_be_p200, b67_be_p29, b67_be_p34,
+	b67_be_p283, b67_be_p36, b67_be_p202, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p282, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p280, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p283,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p281,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_180a[] = {
-	b67_be_p286, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p284, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p208, b67_be_p244, b67_be_p209,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p206, b67_be_p242, b67_be_p207,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p210, b67_be_p211, b67_be_p29, b67_be_p34,
-	b67_be_p212, b67_be_p36, b67_be_p213, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p208, b67_be_p209, b67_be_p29, b67_be_p34,
+	b67_be_p210, b67_be_p36, b67_be_p211, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p287, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p285, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p288,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p286,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_190a[] = {
-	b67_be_p289, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p287, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p208, b67_be_p244, b67_be_p209,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p206, b67_be_p242, b67_be_p207,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p210, b67_be_p211, b67_be_p29, b67_be_p34,
-	b67_be_p290, b67_be_p36, b67_be_p213, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p208, b67_be_p209, b67_be_p29, b67_be_p34,
+	b67_be_p288, b67_be_p36, b67_be_p211, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p287, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p285, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p288,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p286,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_180b[] = {
-	b67_be_p291, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p289, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p217, b67_be_p244, b67_be_p218,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p215, b67_be_p242, b67_be_p216,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p219, b67_be_p220, b67_be_p29, b67_be_p34,
-	b67_be_p221, b67_be_p36, b67_be_p222, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p217, b67_be_p218, b67_be_p29, b67_be_p34,
+	b67_be_p219, b67_be_p36, b67_be_p220, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p292, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p290, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p293,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p291,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_190b[] = {
-	b67_be_p294, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
+	b67_be_p292, b67_be_p3, b67_be_p4, b67_be_p5, b67_be_p6,
 	b67_be_p7, b67_be_p8, b67_be_p9, b67_be_p10, b67_be_p91,
-	b67_be_p12, b67_be_p13, b67_be_p217, b67_be_p244, b67_be_p218,
-	b67_be_p17, b67_be_p18, b67_be_p245, b67_be_p20, b67_be_p21,
+	b67_be_p12, b67_be_p13, b67_be_p215, b67_be_p242, b67_be_p216,
+	b67_be_p17, b67_be_p18, b67_be_p243, b67_be_p20, b67_be_p21,
 	b67_be_p22, b67_be_p23, b67_be_p24, b67_be_p25, b67_be_p26,
-	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p246,
-	b67_be_p21, b67_be_p219, b67_be_p220, b67_be_p29, b67_be_p34,
-	b67_be_p295, b67_be_p36, b67_be_p222, b67_be_p38, b67_be_p39,
+	b67_be_p27, b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p244,
+	b67_be_p21, b67_be_p217, b67_be_p218, b67_be_p29, b67_be_p34,
+	b67_be_p293, b67_be_p36, b67_be_p220, b67_be_p38, b67_be_p39,
 	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p91, b67_be_p43,
-	b67_be_p44, b67_be_p140, b67_be_p247, b67_be_p47, b67_be_p48,
-	b67_be_p248, b67_be_p249, b67_be_p51, b67_be_p250, b67_be_p53,
+	b67_be_p44, b67_be_p139, b67_be_p245, b67_be_p47, b67_be_p48,
+	b67_be_p246, b67_be_p247, b67_be_p51, b67_be_p248, b67_be_p53,
 	b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57, b67_be_p58,
-	b67_be_p292, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
-	b67_be_p142, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p290, b67_be_p60, b67_be_p61, b67_be_p62, b67_be_p13,
+	b67_be_p63, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71, b67_be_p68,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p75, b67_be_p13,
-	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p293,
+	b67_be_p29, b67_be_p76, b67_be_p77, b67_be_p78, b67_be_p291,
 	b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d024[] = {
-	b67_be_p296, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p297,
-	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p298, b67_be_p299,
-	b67_be_p300, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
+	b67_be_p294, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p295,
+	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p296, b67_be_p297,
+	b67_be_p298, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p301, b67_be_p21,
-	b67_be_p302, b67_be_p303, b67_be_p29, b67_be_p34, b67_be_p304,
-	b67_be_p106, b67_be_p305, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p306,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p307, b67_be_p308,
-	b67_be_p114, b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p311, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p299, b67_be_p21,
+	b67_be_p300, b67_be_p301, b67_be_p29, b67_be_p34, b67_be_p302,
+	b67_be_p106, b67_be_p303, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p304,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p305, b67_be_p306,
+	b67_be_p114, b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p309, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p313, b67_be_p80,
+	b67_be_p78, b67_be_p311, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d028[] = {
-	b67_be_p314, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p297,
-	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p315, b67_be_p299,
-	b67_be_p316, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
+	b67_be_p312, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p295,
+	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p313, b67_be_p297,
+	b67_be_p314, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p301, b67_be_p21,
-	b67_be_p317, b67_be_p318, b67_be_p29, b67_be_p34, b67_be_p319,
-	b67_be_p106, b67_be_p320, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p306,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p307, b67_be_p308,
-	b67_be_p114, b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p321, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p299, b67_be_p21,
+	b67_be_p315, b67_be_p316, b67_be_p29, b67_be_p34, b67_be_p317,
+	b67_be_p106, b67_be_p318, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p304,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p305, b67_be_p306,
+	b67_be_p114, b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p319, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p322, b67_be_p80,
+	b67_be_p78, b67_be_p320, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d02c[] = {
-	b67_be_p323, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p297,
-	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p324, b67_be_p299,
-	b67_be_p325, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
+	b67_be_p321, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p295,
+	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p322, b67_be_p297,
+	b67_be_p323, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p301, b67_be_p21,
-	b67_be_p326, b67_be_p327, b67_be_p29, b67_be_p34, b67_be_p328,
-	b67_be_p106, b67_be_p329, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p306,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p307, b67_be_p308,
-	b67_be_p114, b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p330, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p299, b67_be_p21,
+	b67_be_p324, b67_be_p325, b67_be_p29, b67_be_p34, b67_be_p326,
+	b67_be_p106, b67_be_p327, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p304,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p305, b67_be_p306,
+	b67_be_p114, b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p328, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p331, b67_be_p80,
+	b67_be_p78, b67_be_p329, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d030[] = {
-	b67_be_p332, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p297,
-	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p333, b67_be_p299,
-	b67_be_p334, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
+	b67_be_p330, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p295,
+	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p331, b67_be_p297,
+	b67_be_p332, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p301, b67_be_p21,
-	b67_be_p335, b67_be_p336, b67_be_p29, b67_be_p34, b67_be_p337,
-	b67_be_p106, b67_be_p338, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p306,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p307, b67_be_p308,
-	b67_be_p114, b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p339, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p299, b67_be_p21,
+	b67_be_p333, b67_be_p334, b67_be_p29, b67_be_p34, b67_be_p335,
+	b67_be_p106, b67_be_p336, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p304,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p305, b67_be_p306,
+	b67_be_p114, b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p337, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p340, b67_be_p80,
+	b67_be_p78, b67_be_p338, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d095[] = {
-	b67_be_p341, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p297,
-	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p342, b67_be_p299,
-	b67_be_p343, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
+	b67_be_p339, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p295,
+	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p340, b67_be_p297,
+	b67_be_p341, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p301, b67_be_p21,
-	b67_be_p344, b67_be_p345, b67_be_p29, b67_be_p34, b67_be_p346,
-	b67_be_p106, b67_be_p347, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p348,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p307, b67_be_p308,
-	b67_be_p114, b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p349, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
-	b67_be_p66, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p299, b67_be_p21,
+	b67_be_p342, b67_be_p343, b67_be_p29, b67_be_p34, b67_be_p344,
+	b67_be_p106, b67_be_p345, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p346,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p305, b67_be_p306,
+	b67_be_p114, b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p347, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
+	b67_be_p66, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p351, b67_be_p80,
+	b67_be_p78, b67_be_p349, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d099[] = {
-	b67_be_p352, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p297,
-	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p353, b67_be_p299,
-	b67_be_p354, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
+	b67_be_p350, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p295,
+	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p351, b67_be_p297,
+	b67_be_p352, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p301, b67_be_p21,
-	b67_be_p355, b67_be_p356, b67_be_p29, b67_be_p34, b67_be_p357,
-	b67_be_p106, b67_be_p358, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p348,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p307, b67_be_p308,
-	b67_be_p114, b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p359, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
-	b67_be_p66, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p299, b67_be_p21,
+	b67_be_p353, b67_be_p354, b67_be_p29, b67_be_p34, b67_be_p355,
+	b67_be_p106, b67_be_p356, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p346,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p305, b67_be_p306,
+	b67_be_p114, b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p357, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
+	b67_be_p66, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p360, b67_be_p80,
+	b67_be_p78, b67_be_p358, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d09d[] = {
-	b67_be_p361, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p297,
-	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p362, b67_be_p299,
-	b67_be_p363, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
+	b67_be_p359, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p295,
+	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p360, b67_be_p297,
+	b67_be_p361, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p301, b67_be_p21,
-	b67_be_p364, b67_be_p365, b67_be_p29, b67_be_p34, b67_be_p366,
-	b67_be_p106, b67_be_p367, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p348,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p307, b67_be_p308,
-	b67_be_p114, b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p368, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
-	b67_be_p66, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p299, b67_be_p21,
+	b67_be_p362, b67_be_p363, b67_be_p29, b67_be_p34, b67_be_p364,
+	b67_be_p106, b67_be_p365, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p346,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p305, b67_be_p306,
+	b67_be_p114, b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p366, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
+	b67_be_p66, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p369, b67_be_p80,
+	b67_be_p78, b67_be_p367, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d0a1[] = {
-	b67_be_p370, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p297,
-	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p371, b67_be_p299,
-	b67_be_p372, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
+	b67_be_p368, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p295,
+	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p369, b67_be_p297,
+	b67_be_p370, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p301, b67_be_p21,
-	b67_be_p373, b67_be_p374, b67_be_p29, b67_be_p34, b67_be_p375,
-	b67_be_p106, b67_be_p376, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p348,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p307, b67_be_p308,
-	b67_be_p114, b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p377, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
-	b67_be_p66, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p299, b67_be_p21,
+	b67_be_p371, b67_be_p372, b67_be_p29, b67_be_p34, b67_be_p373,
+	b67_be_p106, b67_be_p374, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p346,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p305, b67_be_p306,
+	b67_be_p114, b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p375, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
+	b67_be_p66, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p378, b67_be_p80,
+	b67_be_p78, b67_be_p376, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d0a5[] = {
-	b67_be_p379, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p297,
-	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p380, b67_be_p299,
-	b67_be_p381, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
+	b67_be_p377, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p295,
+	b67_be_p11, b67_be_p92, b67_be_p13, b67_be_p378, b67_be_p297,
+	b67_be_p379, b67_be_p96, b67_be_p97, b67_be_p19, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p301, b67_be_p21,
-	b67_be_p382, b67_be_p383, b67_be_p29, b67_be_p34, b67_be_p384,
-	b67_be_p106, b67_be_p385, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p348,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p307, b67_be_p308,
-	b67_be_p114, b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p386, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
-	b67_be_p66, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p299, b67_be_p21,
+	b67_be_p380, b67_be_p381, b67_be_p29, b67_be_p34, b67_be_p382,
+	b67_be_p106, b67_be_p383, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p346,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p305, b67_be_p306,
+	b67_be_p114, b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p384, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
+	b67_be_p66, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p387, b67_be_p80,
+	b67_be_p78, b67_be_p385, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d826[] = {
-	b67_be_p388, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p389,
-	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p390, b67_be_p391,
-	b67_be_p392, b67_be_p96, b67_be_p97, b67_be_p245, b67_be_p99,
+	b67_be_p386, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p387,
+	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p388, b67_be_p389,
+	b67_be_p390, b67_be_p96, b67_be_p97, b67_be_p243, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p393, b67_be_p21,
-	b67_be_p394, b67_be_p395, b67_be_p29, b67_be_p34, b67_be_p396,
-	b67_be_p106, b67_be_p397, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p398,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p399, b67_be_p400,
-	b67_be_p114, b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p402, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p391, b67_be_p21,
+	b67_be_p392, b67_be_p393, b67_be_p29, b67_be_p34, b67_be_p394,
+	b67_be_p106, b67_be_p395, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p396,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p397, b67_be_p398,
+	b67_be_p114, b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p400, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p403, b67_be_p80,
+	b67_be_p78, b67_be_p401, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d926[] = {
-	b67_be_p404, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p389,
-	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p390, b67_be_p391,
-	b67_be_p392, b67_be_p96, b67_be_p97, b67_be_p245, b67_be_p99,
+	b67_be_p402, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p387,
+	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p388, b67_be_p389,
+	b67_be_p390, b67_be_p96, b67_be_p97, b67_be_p243, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p393, b67_be_p21,
-	b67_be_p394, b67_be_p395, b67_be_p29, b67_be_p34, b67_be_p405,
-	b67_be_p106, b67_be_p397, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p398,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p399, b67_be_p400,
-	b67_be_p114, b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p402, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p391, b67_be_p21,
+	b67_be_p392, b67_be_p393, b67_be_p29, b67_be_p34, b67_be_p403,
+	b67_be_p106, b67_be_p395, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p396,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p397, b67_be_p398,
+	b67_be_p114, b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p400, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p403, b67_be_p80,
+	b67_be_p78, b67_be_p401, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d82e[] = {
-	b67_be_p406, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p389,
-	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p407, b67_be_p391,
-	b67_be_p408, b67_be_p96, b67_be_p97, b67_be_p245, b67_be_p99,
+	b67_be_p404, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p387,
+	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p405, b67_be_p389,
+	b67_be_p406, b67_be_p96, b67_be_p97, b67_be_p243, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p393, b67_be_p21,
-	b67_be_p409, b67_be_p410, b67_be_p29, b67_be_p34, b67_be_p411,
-	b67_be_p106, b67_be_p412, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p398,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p399, b67_be_p400,
-	b67_be_p114, b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p413, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p391, b67_be_p21,
+	b67_be_p407, b67_be_p408, b67_be_p29, b67_be_p34, b67_be_p409,
+	b67_be_p106, b67_be_p410, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p396,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p397, b67_be_p398,
+	b67_be_p114, b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p411, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p414, b67_be_p80,
+	b67_be_p78, b67_be_p412, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d92e[] = {
-	b67_be_p415, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p389,
-	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p407, b67_be_p391,
-	b67_be_p408, b67_be_p96, b67_be_p97, b67_be_p245, b67_be_p99,
+	b67_be_p413, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p387,
+	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p405, b67_be_p389,
+	b67_be_p406, b67_be_p96, b67_be_p97, b67_be_p243, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p393, b67_be_p21,
-	b67_be_p409, b67_be_p410, b67_be_p29, b67_be_p34, b67_be_p416,
-	b67_be_p106, b67_be_p412, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p398,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p399, b67_be_p400,
-	b67_be_p114, b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p413, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p391, b67_be_p21,
+	b67_be_p407, b67_be_p408, b67_be_p29, b67_be_p34, b67_be_p414,
+	b67_be_p106, b67_be_p410, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p396,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p397, b67_be_p398,
+	b67_be_p114, b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p411, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p414, b67_be_p80,
+	b67_be_p78, b67_be_p412, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d897[] = {
-	b67_be_p417, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p389,
-	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p418, b67_be_p391,
-	b67_be_p419, b67_be_p96, b67_be_p97, b67_be_p245, b67_be_p99,
-	b67_be_p420, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p393, b67_be_p420,
-	b67_be_p421, b67_be_p422, b67_be_p29, b67_be_p34, b67_be_p423,
-	b67_be_p106, b67_be_p424, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p425,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p399, b67_be_p400,
-	b67_be_p114, b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p426, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
-	b67_be_p66, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p415, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p387,
+	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p416, b67_be_p389,
+	b67_be_p417, b67_be_p96, b67_be_p97, b67_be_p243, b67_be_p99,
+	b67_be_p418, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p391, b67_be_p418,
+	b67_be_p419, b67_be_p420, b67_be_p29, b67_be_p34, b67_be_p421,
+	b67_be_p106, b67_be_p422, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p423,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p397, b67_be_p398,
+	b67_be_p114, b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p424, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
+	b67_be_p66, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p427, b67_be_p80,
+	b67_be_p78, b67_be_p425, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d997[] = {
-	b67_be_p428, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p389,
-	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p418, b67_be_p391,
-	b67_be_p419, b67_be_p96, b67_be_p97, b67_be_p245, b67_be_p99,
-	b67_be_p420, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p393, b67_be_p420,
-	b67_be_p421, b67_be_p422, b67_be_p29, b67_be_p34, b67_be_p429,
-	b67_be_p106, b67_be_p424, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p425,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p399, b67_be_p400,
-	b67_be_p114, b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p426, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
-	b67_be_p66, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p426, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p387,
+	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p416, b67_be_p389,
+	b67_be_p417, b67_be_p96, b67_be_p97, b67_be_p243, b67_be_p99,
+	b67_be_p418, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p391, b67_be_p418,
+	b67_be_p419, b67_be_p420, b67_be_p29, b67_be_p34, b67_be_p427,
+	b67_be_p106, b67_be_p422, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p423,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p397, b67_be_p398,
+	b67_be_p114, b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p424, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
+	b67_be_p66, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p427, b67_be_p80,
+	b67_be_p78, b67_be_p425, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d89f[] = {
-	b67_be_p430, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p389,
-	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p431, b67_be_p391,
-	b67_be_p432, b67_be_p96, b67_be_p97, b67_be_p245, b67_be_p99,
+	b67_be_p428, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p387,
+	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p429, b67_be_p389,
+	b67_be_p430, b67_be_p96, b67_be_p97, b67_be_p243, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p393, b67_be_p21,
-	b67_be_p433, b67_be_p434, b67_be_p29, b67_be_p34, b67_be_p435,
-	b67_be_p106, b67_be_p436, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p425,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p399, b67_be_p400,
-	b67_be_p114, b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p437, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
-	b67_be_p66, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p391, b67_be_p21,
+	b67_be_p431, b67_be_p432, b67_be_p29, b67_be_p34, b67_be_p433,
+	b67_be_p106, b67_be_p434, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p423,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p397, b67_be_p398,
+	b67_be_p114, b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p435, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
+	b67_be_p66, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p438, b67_be_p80,
+	b67_be_p78, b67_be_p436, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_d99f[] = {
-	b67_be_p439, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
-	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p389,
-	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p431, b67_be_p391,
-	b67_be_p432, b67_be_p96, b67_be_p97, b67_be_p245, b67_be_p99,
+	b67_be_p437, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p387,
+	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p429, b67_be_p389,
+	b67_be_p430, b67_be_p96, b67_be_p97, b67_be_p243, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p393, b67_be_p21,
-	b67_be_p433, b67_be_p434, b67_be_p29, b67_be_p34, b67_be_p440,
-	b67_be_p106, b67_be_p436, b67_be_p38, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p425,
-	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p399, b67_be_p400,
-	b67_be_p114, b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p437, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p312, b67_be_p64, b67_be_p65,
-	b67_be_p66, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p391, b67_be_p21,
+	b67_be_p431, b67_be_p432, b67_be_p29, b67_be_p34, b67_be_p438,
+	b67_be_p106, b67_be_p434, b67_be_p38, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p423,
+	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p397, b67_be_p398,
+	b67_be_p114, b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p435, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p310, b67_be_p64, b67_be_p65,
+	b67_be_p66, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p438, b67_be_p80,
+	b67_be_p78, b67_be_p436, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_e12a[] = {
-	b67_be_p441, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p439, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
 	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p90,
 	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p93, b67_be_p94,
 	b67_be_p95, b67_be_p96, b67_be_p97, b67_be_p98, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p442, b67_be_p21,
-	b67_be_p103, b67_be_p104, b67_be_p29, b67_be_p34, b67_be_p443,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p102, b67_be_p21,
+	b67_be_p103, b67_be_p104, b67_be_p29, b67_be_p34, b67_be_p440,
 	b67_be_p106, b67_be_p107, b67_be_p108, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p444,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p441,
 	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p112, b67_be_p113,
 	b67_be_p114, b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55,
 	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p118, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p445, b67_be_p64, b67_be_p65,
+	b67_be_p119, b67_be_p13, b67_be_p120, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p446, b67_be_p80,
+	b67_be_p78, b67_be_p442, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_e22a[] = {
-	b67_be_p447, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p443, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
 	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p90,
 	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p93, b67_be_p94,
 	b67_be_p95, b67_be_p96, b67_be_p97, b67_be_p98, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p442, b67_be_p21,
-	b67_be_p103, b67_be_p104, b67_be_p29, b67_be_p34, b67_be_p448,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p102, b67_be_p21,
+	b67_be_p103, b67_be_p104, b67_be_p29, b67_be_p34, b67_be_p444,
 	b67_be_p106, b67_be_p107, b67_be_p108, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p444,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p441,
 	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p112, b67_be_p113,
 	b67_be_p114, b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55,
 	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p118, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p445, b67_be_p64, b67_be_p65,
+	b67_be_p119, b67_be_p13, b67_be_p120, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p446, b67_be_p80,
+	b67_be_p78, b67_be_p442, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_e32a[] = {
-	b67_be_p449, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p445, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
 	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p90,
 	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p93, b67_be_p94,
 	b67_be_p95, b67_be_p96, b67_be_p97, b67_be_p98, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p442, b67_be_p21,
-	b67_be_p103, b67_be_p104, b67_be_p29, b67_be_p34, b67_be_p450,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p102, b67_be_p21,
+	b67_be_p103, b67_be_p104, b67_be_p29, b67_be_p34, b67_be_p446,
 	b67_be_p106, b67_be_p107, b67_be_p108, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p444,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p441,
 	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p112, b67_be_p113,
 	b67_be_p114, b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55,
 	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p118, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p445, b67_be_p64, b67_be_p65,
+	b67_be_p119, b67_be_p13, b67_be_p120, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p446, b67_be_p80,
+	b67_be_p78, b67_be_p442, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_e09b[] = {
-	b67_be_p451, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p447, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
 	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p90,
-	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p452, b67_be_p94,
-	b67_be_p453, b67_be_p96, b67_be_p97, b67_be_p98, b67_be_p99,
+	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p448, b67_be_p94,
+	b67_be_p449, b67_be_p96, b67_be_p97, b67_be_p98, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p442, b67_be_p21,
-	b67_be_p454, b67_be_p455, b67_be_p29, b67_be_p34, b67_be_p456,
-	b67_be_p106, b67_be_p457, b67_be_p458, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p459,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p102, b67_be_p21,
+	b67_be_p450, b67_be_p451, b67_be_p29, b67_be_p34, b67_be_p452,
+	b67_be_p106, b67_be_p453, b67_be_p454, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p455,
 	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p112, b67_be_p113,
 	b67_be_p114, b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p460, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p445, b67_be_p64, b67_be_p65,
-	b67_be_p66, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p456, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p120, b67_be_p64, b67_be_p65,
+	b67_be_p66, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p461, b67_be_p80,
+	b67_be_p78, b67_be_p457, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_e19b[] = {
-	b67_be_p462, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p458, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
 	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p90,
-	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p452, b67_be_p94,
-	b67_be_p453, b67_be_p96, b67_be_p97, b67_be_p98, b67_be_p99,
+	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p448, b67_be_p94,
+	b67_be_p449, b67_be_p96, b67_be_p97, b67_be_p98, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p442, b67_be_p21,
-	b67_be_p454, b67_be_p455, b67_be_p29, b67_be_p34, b67_be_p463,
-	b67_be_p106, b67_be_p457, b67_be_p458, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p459,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p102, b67_be_p21,
+	b67_be_p450, b67_be_p451, b67_be_p29, b67_be_p34, b67_be_p459,
+	b67_be_p106, b67_be_p453, b67_be_p454, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p455,
 	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p112, b67_be_p113,
 	b67_be_p114, b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p460, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p445, b67_be_p64, b67_be_p65,
-	b67_be_p66, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p456, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p120, b67_be_p64, b67_be_p65,
+	b67_be_p66, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p461, b67_be_p80,
+	b67_be_p78, b67_be_p457, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_e29b[] = {
-	b67_be_p464, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p460, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
 	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p90,
-	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p452, b67_be_p94,
-	b67_be_p453, b67_be_p96, b67_be_p97, b67_be_p98, b67_be_p99,
+	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p448, b67_be_p94,
+	b67_be_p449, b67_be_p96, b67_be_p97, b67_be_p98, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p442, b67_be_p21,
-	b67_be_p454, b67_be_p455, b67_be_p29, b67_be_p34, b67_be_p465,
-	b67_be_p106, b67_be_p457, b67_be_p458, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p459,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p102, b67_be_p21,
+	b67_be_p450, b67_be_p451, b67_be_p29, b67_be_p34, b67_be_p461,
+	b67_be_p106, b67_be_p453, b67_be_p454, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p455,
 	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p112, b67_be_p113,
 	b67_be_p114, b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p460, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p445, b67_be_p64, b67_be_p65,
-	b67_be_p66, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p456, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p120, b67_be_p64, b67_be_p65,
+	b67_be_p66, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p461, b67_be_p80,
+	b67_be_p78, b67_be_p457, b67_be_p80,
 	NULL
 };
 
 static const u16 * const b67_be_init_e39b[] = {
-	b67_be_p466, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
+	b67_be_p462, b67_be_p3, b67_be_p85, b67_be_p5, b67_be_p86,
 	b67_be_p87, b67_be_p88, b67_be_p9, b67_be_p89, b67_be_p90,
-	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p452, b67_be_p94,
-	b67_be_p453, b67_be_p96, b67_be_p97, b67_be_p98, b67_be_p99,
+	b67_be_p91, b67_be_p92, b67_be_p13, b67_be_p448, b67_be_p94,
+	b67_be_p449, b67_be_p96, b67_be_p97, b67_be_p98, b67_be_p99,
 	b67_be_p21, b67_be_p22, b67_be_p100, b67_be_p101, b67_be_p27,
-	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p442, b67_be_p21,
-	b67_be_p454, b67_be_p455, b67_be_p29, b67_be_p34, b67_be_p467,
-	b67_be_p106, b67_be_p457, b67_be_p458, b67_be_p39, b67_be_p40,
-	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p459,
+	b67_be_p28, b67_be_p29, b67_be_p30, b67_be_p102, b67_be_p21,
+	b67_be_p450, b67_be_p451, b67_be_p29, b67_be_p34, b67_be_p463,
+	b67_be_p106, b67_be_p453, b67_be_p454, b67_be_p39, b67_be_p40,
+	b67_be_p41, b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p455,
 	b67_be_p111, b67_be_p47, b67_be_p48, b67_be_p112, b67_be_p113,
 	b67_be_p114, b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55,
-	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p460, b67_be_p60,
-	b67_be_p119, b67_be_p13, b67_be_p445, b67_be_p64, b67_be_p65,
-	b67_be_p66, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p56, b67_be_p57, b67_be_p58, b67_be_p456, b67_be_p60,
+	b67_be_p119, b67_be_p13, b67_be_p120, b67_be_p64, b67_be_p65,
+	b67_be_p66, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p75, b67_be_p13, b67_be_p29, b67_be_p76, b67_be_p77,
-	b67_be_p78, b67_be_p461, b67_be_p80,
+	b67_be_p78, b67_be_p457, b67_be_p80,
 	NULL
 };
 
@@ -60605,188 +59550,188 @@ const u16 * const b67_be_afe[] = {
 };
 
 static const u16 * const b67_be_channel_1001[] = {
-	b67_be_p132, b67_be_p468, b67_be_p13, b67_be_p469, b67_be_p470,
-	b67_be_p21, b67_be_p136, b67_be_p137, b67_be_p29, b67_be_p34,
-	b67_be_p471, b67_be_p36, b67_be_p139, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p473, b67_be_p474, b67_be_p475, b67_be_p51, b67_be_p52,
+	b67_be_p132, b67_be_p464, b67_be_p13, b67_be_p465, b67_be_p466,
+	b67_be_p21, b67_be_p135, b67_be_p136, b67_be_p29, b67_be_p34,
+	b67_be_p467, b67_be_p36, b67_be_p138, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p469, b67_be_p470, b67_be_p471, b67_be_p51, b67_be_p52,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p143,
+	b67_be_p141,
 	NULL
 };
 
 static const u16 * const b67_be_width_1001[] = {
 	b67_be_p132, b67_be_p12, b67_be_p13, b67_be_p133, b67_be_p15,
-	b67_be_p134, b67_be_p19, b67_be_p135, b67_be_p21, b67_be_p136,
-	b67_be_p137, b67_be_p29, b67_be_p34, b67_be_p471, b67_be_p36,
-	b67_be_p139, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p472, b67_be_p473,
-	b67_be_p474, b67_be_p475, b67_be_p49, b67_be_p50, b67_be_p51,
+	b67_be_p134, b67_be_p19, b67_be_p31, b67_be_p21, b67_be_p135,
+	b67_be_p136, b67_be_p29, b67_be_p34, b67_be_p467, b67_be_p36,
+	b67_be_p138, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p468, b67_be_p469,
+	b67_be_p470, b67_be_p471, b67_be_p49, b67_be_p50, b67_be_p51,
 	b67_be_p52, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p477, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p57, b67_be_p58, b67_be_p473, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p143,
+	b67_be_p78, b67_be_p141,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1001[] = {
-	b67_be_p479,
+	b67_be_p475,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1002[] = {
-	b67_be_p144, b67_be_p468, b67_be_p13, b67_be_p480, b67_be_p481,
-	b67_be_p21, b67_be_p147, b67_be_p148, b67_be_p29, b67_be_p34,
-	b67_be_p482, b67_be_p36, b67_be_p150, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p473, b67_be_p474, b67_be_p475, b67_be_p51, b67_be_p52,
+	b67_be_p142, b67_be_p464, b67_be_p13, b67_be_p476, b67_be_p477,
+	b67_be_p21, b67_be_p145, b67_be_p146, b67_be_p29, b67_be_p34,
+	b67_be_p478, b67_be_p36, b67_be_p148, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p469, b67_be_p470, b67_be_p471, b67_be_p51, b67_be_p52,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p152,
+	b67_be_p150,
 	NULL
 };
 
 static const u16 * const b67_be_width_1002[] = {
-	b67_be_p144, b67_be_p12, b67_be_p13, b67_be_p145, b67_be_p15,
-	b67_be_p146, b67_be_p19, b67_be_p135, b67_be_p21, b67_be_p147,
-	b67_be_p148, b67_be_p29, b67_be_p34, b67_be_p482, b67_be_p36,
-	b67_be_p150, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p472, b67_be_p473,
-	b67_be_p474, b67_be_p475, b67_be_p49, b67_be_p50, b67_be_p51,
+	b67_be_p142, b67_be_p12, b67_be_p13, b67_be_p143, b67_be_p15,
+	b67_be_p144, b67_be_p19, b67_be_p31, b67_be_p21, b67_be_p145,
+	b67_be_p146, b67_be_p29, b67_be_p34, b67_be_p478, b67_be_p36,
+	b67_be_p148, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p468, b67_be_p469,
+	b67_be_p470, b67_be_p471, b67_be_p49, b67_be_p50, b67_be_p51,
 	b67_be_p52, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p483, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p57, b67_be_p58, b67_be_p479, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p152,
+	b67_be_p78, b67_be_p150,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1002[] = {
-	b67_be_p479,
+	b67_be_p475,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1003[] = {
-	b67_be_p153, b67_be_p468, b67_be_p13, b67_be_p484, b67_be_p485,
-	b67_be_p21, b67_be_p156, b67_be_p157, b67_be_p29, b67_be_p34,
-	b67_be_p486, b67_be_p36, b67_be_p159, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p473, b67_be_p474, b67_be_p475, b67_be_p51, b67_be_p52,
+	b67_be_p151, b67_be_p464, b67_be_p13, b67_be_p480, b67_be_p481,
+	b67_be_p21, b67_be_p154, b67_be_p155, b67_be_p29, b67_be_p34,
+	b67_be_p482, b67_be_p36, b67_be_p157, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p469, b67_be_p470, b67_be_p471, b67_be_p51, b67_be_p52,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p161,
+	b67_be_p159,
 	NULL
 };
 
 static const u16 * const b67_be_width_1003[] = {
-	b67_be_p153, b67_be_p12, b67_be_p13, b67_be_p154, b67_be_p15,
-	b67_be_p155, b67_be_p19, b67_be_p135, b67_be_p21, b67_be_p156,
-	b67_be_p157, b67_be_p29, b67_be_p34, b67_be_p486, b67_be_p36,
-	b67_be_p159, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p472, b67_be_p473,
-	b67_be_p474, b67_be_p475, b67_be_p49, b67_be_p50, b67_be_p51,
+	b67_be_p151, b67_be_p12, b67_be_p13, b67_be_p152, b67_be_p15,
+	b67_be_p153, b67_be_p19, b67_be_p31, b67_be_p21, b67_be_p154,
+	b67_be_p155, b67_be_p29, b67_be_p34, b67_be_p482, b67_be_p36,
+	b67_be_p157, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p468, b67_be_p469,
+	b67_be_p470, b67_be_p471, b67_be_p49, b67_be_p50, b67_be_p51,
 	b67_be_p52, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p487, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p57, b67_be_p58, b67_be_p483, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p161,
+	b67_be_p78, b67_be_p159,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1003[] = {
-	b67_be_p479,
+	b67_be_p475,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1004[] = {
-	b67_be_p162, b67_be_p468, b67_be_p13, b67_be_p488, b67_be_p489,
-	b67_be_p21, b67_be_p165, b67_be_p166, b67_be_p29, b67_be_p34,
-	b67_be_p490, b67_be_p36, b67_be_p168, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p473, b67_be_p474, b67_be_p475, b67_be_p51, b67_be_p52,
+	b67_be_p160, b67_be_p464, b67_be_p13, b67_be_p484, b67_be_p485,
+	b67_be_p21, b67_be_p163, b67_be_p164, b67_be_p29, b67_be_p34,
+	b67_be_p486, b67_be_p36, b67_be_p166, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p469, b67_be_p470, b67_be_p471, b67_be_p51, b67_be_p52,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p170,
+	b67_be_p168,
 	NULL
 };
 
 static const u16 * const b67_be_width_1004[] = {
-	b67_be_p162, b67_be_p12, b67_be_p13, b67_be_p163, b67_be_p15,
-	b67_be_p164, b67_be_p19, b67_be_p135, b67_be_p21, b67_be_p165,
-	b67_be_p166, b67_be_p29, b67_be_p34, b67_be_p490, b67_be_p36,
-	b67_be_p168, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p472, b67_be_p473,
-	b67_be_p474, b67_be_p475, b67_be_p49, b67_be_p50, b67_be_p51,
+	b67_be_p160, b67_be_p12, b67_be_p13, b67_be_p161, b67_be_p15,
+	b67_be_p162, b67_be_p19, b67_be_p31, b67_be_p21, b67_be_p163,
+	b67_be_p164, b67_be_p29, b67_be_p34, b67_be_p486, b67_be_p36,
+	b67_be_p166, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p468, b67_be_p469,
+	b67_be_p470, b67_be_p471, b67_be_p49, b67_be_p50, b67_be_p51,
 	b67_be_p52, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p491, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p57, b67_be_p58, b67_be_p487, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p170,
+	b67_be_p78, b67_be_p168,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1004[] = {
-	b67_be_p479,
+	b67_be_p475,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1005[] = {
-	b67_be_p171, b67_be_p468, b67_be_p13, b67_be_p492, b67_be_p493,
-	b67_be_p21, b67_be_p174, b67_be_p175, b67_be_p29, b67_be_p34,
-	b67_be_p494, b67_be_p36, b67_be_p177, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p473, b67_be_p474, b67_be_p475, b67_be_p51, b67_be_p52,
+	b67_be_p169, b67_be_p464, b67_be_p13, b67_be_p488, b67_be_p489,
+	b67_be_p21, b67_be_p172, b67_be_p173, b67_be_p29, b67_be_p34,
+	b67_be_p490, b67_be_p36, b67_be_p175, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p469, b67_be_p470, b67_be_p471, b67_be_p51, b67_be_p52,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p179,
+	b67_be_p177,
 	NULL
 };
 
 static const u16 * const b67_be_width_1005[] = {
-	b67_be_p171, b67_be_p12, b67_be_p13, b67_be_p172, b67_be_p15,
-	b67_be_p173, b67_be_p19, b67_be_p135, b67_be_p21, b67_be_p174,
-	b67_be_p175, b67_be_p29, b67_be_p34, b67_be_p494, b67_be_p36,
-	b67_be_p177, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p472, b67_be_p473,
-	b67_be_p474, b67_be_p475, b67_be_p49, b67_be_p50, b67_be_p51,
+	b67_be_p169, b67_be_p12, b67_be_p13, b67_be_p170, b67_be_p15,
+	b67_be_p171, b67_be_p19, b67_be_p31, b67_be_p21, b67_be_p172,
+	b67_be_p173, b67_be_p29, b67_be_p34, b67_be_p490, b67_be_p36,
+	b67_be_p175, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p468, b67_be_p469,
+	b67_be_p470, b67_be_p471, b67_be_p49, b67_be_p50, b67_be_p51,
 	b67_be_p52, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p495, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p57, b67_be_p58, b67_be_p491, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p179,
+	b67_be_p78, b67_be_p177,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1005[] = {
-	b67_be_p479,
+	b67_be_p475,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1006[] = {
-	b67_be_p2, b67_be_p468, b67_be_p13, b67_be_p496, b67_be_p497,
+	b67_be_p2, b67_be_p464, b67_be_p13, b67_be_p492, b67_be_p493,
 	b67_be_p21, b67_be_p32, b67_be_p33, b67_be_p29, b67_be_p34,
-	b67_be_p498, b67_be_p36, b67_be_p37, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p473, b67_be_p474, b67_be_p475, b67_be_p51, b67_be_p52,
+	b67_be_p494, b67_be_p36, b67_be_p37, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p469, b67_be_p470, b67_be_p471, b67_be_p51, b67_be_p52,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
 	b67_be_p79,
@@ -60794,15 +59739,15 @@ static const u16 * const b67_be_channel_1006[] = {
 };
 
 static const u16 * const b67_be_width_1006[] = {
-	b67_be_p2, b67_be_p12, b67_be_p13, b67_be_p266, b67_be_p15,
-	b67_be_p16, b67_be_p19, b67_be_p135, b67_be_p21, b67_be_p32,
-	b67_be_p33, b67_be_p29, b67_be_p34, b67_be_p498, b67_be_p36,
+	b67_be_p2, b67_be_p12, b67_be_p13, b67_be_p264, b67_be_p15,
+	b67_be_p16, b67_be_p19, b67_be_p31, b67_be_p21, b67_be_p32,
+	b67_be_p33, b67_be_p29, b67_be_p34, b67_be_p494, b67_be_p36,
 	b67_be_p37, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p472, b67_be_p473,
-	b67_be_p474, b67_be_p475, b67_be_p49, b67_be_p50, b67_be_p51,
+	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p468, b67_be_p469,
+	b67_be_p470, b67_be_p471, b67_be_p49, b67_be_p50, b67_be_p51,
 	b67_be_p52, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p499, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p57, b67_be_p58, b67_be_p495, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p78, b67_be_p79,
@@ -60810,1471 +59755,1471 @@ static const u16 * const b67_be_width_1006[] = {
 };
 
 static const u16 * const b67_be_rest_1006[] = {
-	b67_be_p500,
+	b67_be_p475,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1007[] = {
-	b67_be_p180, b67_be_p468, b67_be_p13, b67_be_p501, b67_be_p502,
-	b67_be_p21, b67_be_p183, b67_be_p184, b67_be_p29, b67_be_p34,
-	b67_be_p503, b67_be_p36, b67_be_p186, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p473, b67_be_p474, b67_be_p475, b67_be_p51, b67_be_p52,
+	b67_be_p178, b67_be_p464, b67_be_p13, b67_be_p496, b67_be_p497,
+	b67_be_p21, b67_be_p181, b67_be_p182, b67_be_p29, b67_be_p34,
+	b67_be_p498, b67_be_p36, b67_be_p184, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p469, b67_be_p470, b67_be_p471, b67_be_p51, b67_be_p52,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p188,
+	b67_be_p186,
 	NULL
 };
 
 static const u16 * const b67_be_width_1007[] = {
-	b67_be_p180, b67_be_p12, b67_be_p13, b67_be_p181, b67_be_p15,
-	b67_be_p182, b67_be_p19, b67_be_p135, b67_be_p21, b67_be_p183,
-	b67_be_p184, b67_be_p29, b67_be_p34, b67_be_p503, b67_be_p36,
-	b67_be_p186, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p472, b67_be_p473,
-	b67_be_p474, b67_be_p475, b67_be_p49, b67_be_p50, b67_be_p51,
+	b67_be_p178, b67_be_p12, b67_be_p13, b67_be_p179, b67_be_p15,
+	b67_be_p180, b67_be_p19, b67_be_p31, b67_be_p21, b67_be_p181,
+	b67_be_p182, b67_be_p29, b67_be_p34, b67_be_p498, b67_be_p36,
+	b67_be_p184, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p468, b67_be_p469,
+	b67_be_p470, b67_be_p471, b67_be_p49, b67_be_p50, b67_be_p51,
 	b67_be_p52, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p504, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p57, b67_be_p58, b67_be_p499, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p188,
+	b67_be_p78, b67_be_p186,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1007[] = {
-	b67_be_p479,
+	b67_be_p475,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1008[] = {
-	b67_be_p189, b67_be_p468, b67_be_p13, b67_be_p505, b67_be_p506,
-	b67_be_p21, b67_be_p192, b67_be_p193, b67_be_p29, b67_be_p34,
-	b67_be_p507, b67_be_p36, b67_be_p195, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p473, b67_be_p474, b67_be_p475, b67_be_p51, b67_be_p52,
+	b67_be_p187, b67_be_p464, b67_be_p13, b67_be_p500, b67_be_p501,
+	b67_be_p21, b67_be_p190, b67_be_p191, b67_be_p29, b67_be_p34,
+	b67_be_p502, b67_be_p36, b67_be_p193, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p469, b67_be_p470, b67_be_p471, b67_be_p51, b67_be_p52,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p197,
+	b67_be_p195,
 	NULL
 };
 
 static const u16 * const b67_be_width_1008[] = {
-	b67_be_p189, b67_be_p12, b67_be_p13, b67_be_p190, b67_be_p15,
-	b67_be_p191, b67_be_p19, b67_be_p135, b67_be_p21, b67_be_p192,
-	b67_be_p193, b67_be_p29, b67_be_p34, b67_be_p507, b67_be_p36,
-	b67_be_p195, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p472, b67_be_p473,
-	b67_be_p474, b67_be_p475, b67_be_p49, b67_be_p50, b67_be_p51,
+	b67_be_p187, b67_be_p12, b67_be_p13, b67_be_p188, b67_be_p15,
+	b67_be_p189, b67_be_p19, b67_be_p31, b67_be_p21, b67_be_p190,
+	b67_be_p191, b67_be_p29, b67_be_p34, b67_be_p502, b67_be_p36,
+	b67_be_p193, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p468, b67_be_p469,
+	b67_be_p470, b67_be_p471, b67_be_p49, b67_be_p50, b67_be_p51,
 	b67_be_p52, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p508, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p57, b67_be_p58, b67_be_p503, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p197,
+	b67_be_p78, b67_be_p195,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1008[] = {
-	b67_be_p479,
+	b67_be_p475,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1009[] = {
-	b67_be_p198, b67_be_p468, b67_be_p13, b67_be_p509, b67_be_p510,
-	b67_be_p21, b67_be_p201, b67_be_p202, b67_be_p29, b67_be_p34,
-	b67_be_p511, b67_be_p36, b67_be_p204, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p473, b67_be_p474, b67_be_p475, b67_be_p51, b67_be_p52,
+	b67_be_p196, b67_be_p464, b67_be_p13, b67_be_p504, b67_be_p505,
+	b67_be_p21, b67_be_p199, b67_be_p200, b67_be_p29, b67_be_p34,
+	b67_be_p506, b67_be_p36, b67_be_p202, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p469, b67_be_p470, b67_be_p471, b67_be_p51, b67_be_p52,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p206,
+	b67_be_p204,
 	NULL
 };
 
 static const u16 * const b67_be_width_1009[] = {
-	b67_be_p198, b67_be_p12, b67_be_p13, b67_be_p199, b67_be_p15,
-	b67_be_p200, b67_be_p19, b67_be_p135, b67_be_p21, b67_be_p201,
-	b67_be_p202, b67_be_p29, b67_be_p34, b67_be_p511, b67_be_p36,
-	b67_be_p204, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p472, b67_be_p473,
-	b67_be_p474, b67_be_p475, b67_be_p49, b67_be_p50, b67_be_p51,
+	b67_be_p196, b67_be_p12, b67_be_p13, b67_be_p197, b67_be_p15,
+	b67_be_p198, b67_be_p19, b67_be_p31, b67_be_p21, b67_be_p199,
+	b67_be_p200, b67_be_p29, b67_be_p34, b67_be_p506, b67_be_p36,
+	b67_be_p202, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p468, b67_be_p469,
+	b67_be_p470, b67_be_p471, b67_be_p49, b67_be_p50, b67_be_p51,
 	b67_be_p52, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p512, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p57, b67_be_p58, b67_be_p507, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p206,
+	b67_be_p78, b67_be_p204,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1009[] = {
-	b67_be_p479,
+	b67_be_p475,
 	NULL
 };
 
 static const u16 * const b67_be_channel_100a[] = {
-	b67_be_p207, b67_be_p468, b67_be_p13, b67_be_p513, b67_be_p514,
-	b67_be_p21, b67_be_p210, b67_be_p211, b67_be_p29, b67_be_p34,
-	b67_be_p515, b67_be_p36, b67_be_p213, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p473, b67_be_p474, b67_be_p475, b67_be_p51, b67_be_p52,
+	b67_be_p205, b67_be_p464, b67_be_p13, b67_be_p508, b67_be_p509,
+	b67_be_p21, b67_be_p208, b67_be_p209, b67_be_p29, b67_be_p34,
+	b67_be_p510, b67_be_p36, b67_be_p211, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p469, b67_be_p470, b67_be_p471, b67_be_p51, b67_be_p52,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p215,
+	b67_be_p213,
 	NULL
 };
 
 static const u16 * const b67_be_width_100a[] = {
-	b67_be_p207, b67_be_p12, b67_be_p13, b67_be_p208, b67_be_p15,
-	b67_be_p209, b67_be_p19, b67_be_p135, b67_be_p21, b67_be_p210,
-	b67_be_p211, b67_be_p29, b67_be_p34, b67_be_p515, b67_be_p36,
-	b67_be_p213, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p472, b67_be_p473,
-	b67_be_p474, b67_be_p475, b67_be_p49, b67_be_p50, b67_be_p51,
+	b67_be_p205, b67_be_p12, b67_be_p13, b67_be_p206, b67_be_p15,
+	b67_be_p207, b67_be_p19, b67_be_p31, b67_be_p21, b67_be_p208,
+	b67_be_p209, b67_be_p29, b67_be_p34, b67_be_p510, b67_be_p36,
+	b67_be_p211, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p468, b67_be_p469,
+	b67_be_p470, b67_be_p471, b67_be_p49, b67_be_p50, b67_be_p51,
 	b67_be_p52, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p516, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p57, b67_be_p58, b67_be_p511, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p215,
+	b67_be_p78, b67_be_p213,
 	NULL
 };
 
 static const u16 * const b67_be_rest_100a[] = {
-	b67_be_p479,
+	b67_be_p475,
 	NULL
 };
 
 static const u16 * const b67_be_channel_100b[] = {
-	b67_be_p216, b67_be_p468, b67_be_p13, b67_be_p517, b67_be_p518,
-	b67_be_p21, b67_be_p219, b67_be_p220, b67_be_p29, b67_be_p34,
-	b67_be_p519, b67_be_p36, b67_be_p222, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p473, b67_be_p474, b67_be_p475, b67_be_p51, b67_be_p52,
+	b67_be_p214, b67_be_p464, b67_be_p13, b67_be_p512, b67_be_p513,
+	b67_be_p21, b67_be_p217, b67_be_p218, b67_be_p29, b67_be_p34,
+	b67_be_p514, b67_be_p36, b67_be_p220, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p469, b67_be_p470, b67_be_p471, b67_be_p51, b67_be_p52,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p224,
+	b67_be_p222,
 	NULL
 };
 
 static const u16 * const b67_be_width_100b[] = {
-	b67_be_p216, b67_be_p12, b67_be_p13, b67_be_p217, b67_be_p15,
-	b67_be_p218, b67_be_p19, b67_be_p135, b67_be_p21, b67_be_p219,
-	b67_be_p220, b67_be_p29, b67_be_p34, b67_be_p519, b67_be_p36,
-	b67_be_p222, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p472, b67_be_p473,
-	b67_be_p474, b67_be_p475, b67_be_p49, b67_be_p50, b67_be_p51,
+	b67_be_p214, b67_be_p12, b67_be_p13, b67_be_p215, b67_be_p15,
+	b67_be_p216, b67_be_p19, b67_be_p31, b67_be_p21, b67_be_p217,
+	b67_be_p218, b67_be_p29, b67_be_p34, b67_be_p514, b67_be_p36,
+	b67_be_p220, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p468, b67_be_p469,
+	b67_be_p470, b67_be_p471, b67_be_p49, b67_be_p50, b67_be_p51,
 	b67_be_p52, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p520, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p57, b67_be_p58, b67_be_p515, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p224,
+	b67_be_p78, b67_be_p222,
 	NULL
 };
 
 static const u16 * const b67_be_rest_100b[] = {
-	b67_be_p479,
+	b67_be_p475,
 	NULL
 };
 
 static const u16 * const b67_be_channel_100c[] = {
-	b67_be_p225, b67_be_p468, b67_be_p13, b67_be_p521, b67_be_p522,
-	b67_be_p21, b67_be_p228, b67_be_p229, b67_be_p29, b67_be_p34,
-	b67_be_p523, b67_be_p36, b67_be_p231, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p473, b67_be_p474, b67_be_p475, b67_be_p51, b67_be_p52,
+	b67_be_p223, b67_be_p464, b67_be_p13, b67_be_p516, b67_be_p517,
+	b67_be_p21, b67_be_p226, b67_be_p227, b67_be_p29, b67_be_p34,
+	b67_be_p518, b67_be_p36, b67_be_p229, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p469, b67_be_p470, b67_be_p471, b67_be_p51, b67_be_p52,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p233,
+	b67_be_p231,
 	NULL
 };
 
 static const u16 * const b67_be_width_100c[] = {
-	b67_be_p225, b67_be_p12, b67_be_p13, b67_be_p226, b67_be_p15,
-	b67_be_p227, b67_be_p19, b67_be_p135, b67_be_p21, b67_be_p228,
-	b67_be_p229, b67_be_p29, b67_be_p34, b67_be_p523, b67_be_p36,
-	b67_be_p231, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p472, b67_be_p473,
-	b67_be_p474, b67_be_p475, b67_be_p49, b67_be_p50, b67_be_p51,
+	b67_be_p223, b67_be_p12, b67_be_p13, b67_be_p224, b67_be_p15,
+	b67_be_p225, b67_be_p19, b67_be_p31, b67_be_p21, b67_be_p226,
+	b67_be_p227, b67_be_p29, b67_be_p34, b67_be_p518, b67_be_p36,
+	b67_be_p229, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p468, b67_be_p469,
+	b67_be_p470, b67_be_p471, b67_be_p49, b67_be_p50, b67_be_p51,
 	b67_be_p52, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p524, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p57, b67_be_p58, b67_be_p519, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p233,
+	b67_be_p78, b67_be_p231,
 	NULL
 };
 
 static const u16 * const b67_be_rest_100c[] = {
-	b67_be_p479,
+	b67_be_p475,
 	NULL
 };
 
 static const u16 * const b67_be_channel_100d[] = {
-	b67_be_p234, b67_be_p468, b67_be_p13, b67_be_p525, b67_be_p526,
-	b67_be_p21, b67_be_p237, b67_be_p238, b67_be_p29, b67_be_p34,
-	b67_be_p527, b67_be_p36, b67_be_p240, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p473, b67_be_p474, b67_be_p475, b67_be_p51, b67_be_p52,
+	b67_be_p232, b67_be_p464, b67_be_p13, b67_be_p520, b67_be_p521,
+	b67_be_p21, b67_be_p235, b67_be_p236, b67_be_p29, b67_be_p34,
+	b67_be_p522, b67_be_p36, b67_be_p238, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p469, b67_be_p470, b67_be_p471, b67_be_p51, b67_be_p52,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p242,
+	b67_be_p240,
 	NULL
 };
 
 static const u16 * const b67_be_width_100d[] = {
-	b67_be_p234, b67_be_p12, b67_be_p13, b67_be_p235, b67_be_p15,
-	b67_be_p236, b67_be_p19, b67_be_p135, b67_be_p21, b67_be_p237,
-	b67_be_p238, b67_be_p29, b67_be_p34, b67_be_p527, b67_be_p36,
-	b67_be_p240, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p472, b67_be_p473,
-	b67_be_p474, b67_be_p475, b67_be_p49, b67_be_p50, b67_be_p51,
+	b67_be_p232, b67_be_p12, b67_be_p13, b67_be_p233, b67_be_p15,
+	b67_be_p234, b67_be_p19, b67_be_p31, b67_be_p21, b67_be_p235,
+	b67_be_p236, b67_be_p29, b67_be_p34, b67_be_p522, b67_be_p36,
+	b67_be_p238, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p11, b67_be_p43, b67_be_p468, b67_be_p469,
+	b67_be_p470, b67_be_p471, b67_be_p49, b67_be_p50, b67_be_p51,
 	b67_be_p52, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p528, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p57, b67_be_p58, b67_be_p523, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p242,
+	b67_be_p78, b67_be_p240,
 	NULL
 };
 
 static const u16 * const b67_be_rest_100d[] = {
-	b67_be_p479,
+	b67_be_p475,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1803[] = {
-	b67_be_p243, b67_be_p468, b67_be_p13, b67_be_p484, b67_be_p485,
-	b67_be_p21, b67_be_p156, b67_be_p157, b67_be_p29, b67_be_p34,
-	b67_be_p486, b67_be_p36, b67_be_p159, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p241, b67_be_p464, b67_be_p13, b67_be_p480, b67_be_p481,
+	b67_be_p21, b67_be_p154, b67_be_p155, b67_be_p29, b67_be_p34,
+	b67_be_p482, b67_be_p36, b67_be_p157, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p252,
+	b67_be_p250,
 	NULL
 };
 
 static const u16 * const b67_be_width_1803[] = {
-	b67_be_p243, b67_be_p12, b67_be_p13, b67_be_p154, b67_be_p244,
-	b67_be_p155, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p156,
-	b67_be_p157, b67_be_p29, b67_be_p34, b67_be_p486, b67_be_p36,
-	b67_be_p159, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p531, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p241, b67_be_p12, b67_be_p13, b67_be_p152, b67_be_p242,
+	b67_be_p153, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p154,
+	b67_be_p155, b67_be_p29, b67_be_p34, b67_be_p482, b67_be_p36,
+	b67_be_p157, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p526, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p252,
+	b67_be_p78, b67_be_p250,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1803[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1903[] = {
-	b67_be_p253, b67_be_p468, b67_be_p13, b67_be_p484, b67_be_p485,
-	b67_be_p21, b67_be_p156, b67_be_p157, b67_be_p29, b67_be_p34,
-	b67_be_p533, b67_be_p36, b67_be_p159, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p251, b67_be_p464, b67_be_p13, b67_be_p480, b67_be_p481,
+	b67_be_p21, b67_be_p154, b67_be_p155, b67_be_p29, b67_be_p34,
+	b67_be_p528, b67_be_p36, b67_be_p157, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p252,
+	b67_be_p250,
 	NULL
 };
 
 static const u16 * const b67_be_width_1903[] = {
-	b67_be_p253, b67_be_p12, b67_be_p13, b67_be_p154, b67_be_p244,
-	b67_be_p155, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p156,
-	b67_be_p157, b67_be_p29, b67_be_p34, b67_be_p533, b67_be_p36,
-	b67_be_p159, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p531, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p251, b67_be_p12, b67_be_p13, b67_be_p152, b67_be_p242,
+	b67_be_p153, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p154,
+	b67_be_p155, b67_be_p29, b67_be_p34, b67_be_p528, b67_be_p36,
+	b67_be_p157, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p526, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p252,
+	b67_be_p78, b67_be_p250,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1903[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1804[] = {
-	b67_be_p255, b67_be_p468, b67_be_p13, b67_be_p488, b67_be_p489,
-	b67_be_p21, b67_be_p165, b67_be_p166, b67_be_p29, b67_be_p34,
-	b67_be_p490, b67_be_p36, b67_be_p168, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p253, b67_be_p464, b67_be_p13, b67_be_p484, b67_be_p485,
+	b67_be_p21, b67_be_p163, b67_be_p164, b67_be_p29, b67_be_p34,
+	b67_be_p486, b67_be_p36, b67_be_p166, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p257,
+	b67_be_p255,
 	NULL
 };
 
 static const u16 * const b67_be_width_1804[] = {
-	b67_be_p255, b67_be_p12, b67_be_p13, b67_be_p163, b67_be_p244,
-	b67_be_p164, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p165,
-	b67_be_p166, b67_be_p29, b67_be_p34, b67_be_p490, b67_be_p36,
-	b67_be_p168, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p534, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p253, b67_be_p12, b67_be_p13, b67_be_p161, b67_be_p242,
+	b67_be_p162, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p163,
+	b67_be_p164, b67_be_p29, b67_be_p34, b67_be_p486, b67_be_p36,
+	b67_be_p166, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p529, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p257,
+	b67_be_p78, b67_be_p255,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1804[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1904[] = {
-	b67_be_p258, b67_be_p468, b67_be_p13, b67_be_p488, b67_be_p489,
-	b67_be_p21, b67_be_p165, b67_be_p166, b67_be_p29, b67_be_p34,
-	b67_be_p535, b67_be_p36, b67_be_p168, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p256, b67_be_p464, b67_be_p13, b67_be_p484, b67_be_p485,
+	b67_be_p21, b67_be_p163, b67_be_p164, b67_be_p29, b67_be_p34,
+	b67_be_p530, b67_be_p36, b67_be_p166, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p257,
+	b67_be_p255,
 	NULL
 };
 
 static const u16 * const b67_be_width_1904[] = {
-	b67_be_p258, b67_be_p12, b67_be_p13, b67_be_p163, b67_be_p244,
-	b67_be_p164, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p165,
-	b67_be_p166, b67_be_p29, b67_be_p34, b67_be_p535, b67_be_p36,
-	b67_be_p168, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p534, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p256, b67_be_p12, b67_be_p13, b67_be_p161, b67_be_p242,
+	b67_be_p162, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p163,
+	b67_be_p164, b67_be_p29, b67_be_p34, b67_be_p530, b67_be_p36,
+	b67_be_p166, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p529, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p257,
+	b67_be_p78, b67_be_p255,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1904[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1805[] = {
-	b67_be_p260, b67_be_p468, b67_be_p13, b67_be_p492, b67_be_p493,
-	b67_be_p21, b67_be_p174, b67_be_p175, b67_be_p29, b67_be_p34,
-	b67_be_p494, b67_be_p36, b67_be_p177, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p258, b67_be_p464, b67_be_p13, b67_be_p488, b67_be_p489,
+	b67_be_p21, b67_be_p172, b67_be_p173, b67_be_p29, b67_be_p34,
+	b67_be_p490, b67_be_p36, b67_be_p175, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p262,
+	b67_be_p260,
 	NULL
 };
 
 static const u16 * const b67_be_width_1805[] = {
-	b67_be_p260, b67_be_p12, b67_be_p13, b67_be_p172, b67_be_p244,
-	b67_be_p173, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p174,
-	b67_be_p175, b67_be_p29, b67_be_p34, b67_be_p494, b67_be_p36,
-	b67_be_p177, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p536, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p258, b67_be_p12, b67_be_p13, b67_be_p170, b67_be_p242,
+	b67_be_p171, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p172,
+	b67_be_p173, b67_be_p29, b67_be_p34, b67_be_p490, b67_be_p36,
+	b67_be_p175, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p531, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p262,
+	b67_be_p78, b67_be_p260,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1805[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1905[] = {
-	b67_be_p263, b67_be_p468, b67_be_p13, b67_be_p492, b67_be_p493,
-	b67_be_p21, b67_be_p174, b67_be_p175, b67_be_p29, b67_be_p34,
-	b67_be_p537, b67_be_p36, b67_be_p177, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p261, b67_be_p464, b67_be_p13, b67_be_p488, b67_be_p489,
+	b67_be_p21, b67_be_p172, b67_be_p173, b67_be_p29, b67_be_p34,
+	b67_be_p532, b67_be_p36, b67_be_p175, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p262,
+	b67_be_p260,
 	NULL
 };
 
 static const u16 * const b67_be_width_1905[] = {
-	b67_be_p263, b67_be_p12, b67_be_p13, b67_be_p172, b67_be_p244,
-	b67_be_p173, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p174,
-	b67_be_p175, b67_be_p29, b67_be_p34, b67_be_p537, b67_be_p36,
-	b67_be_p177, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p536, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p261, b67_be_p12, b67_be_p13, b67_be_p170, b67_be_p242,
+	b67_be_p171, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p172,
+	b67_be_p173, b67_be_p29, b67_be_p34, b67_be_p532, b67_be_p36,
+	b67_be_p175, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p531, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p262,
+	b67_be_p78, b67_be_p260,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1905[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1806[] = {
-	b67_be_p265, b67_be_p468, b67_be_p13, b67_be_p496, b67_be_p497,
+	b67_be_p263, b67_be_p464, b67_be_p13, b67_be_p492, b67_be_p493,
 	b67_be_p21, b67_be_p32, b67_be_p33, b67_be_p29, b67_be_p34,
-	b67_be_p498, b67_be_p36, b67_be_p37, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p494, b67_be_p36, b67_be_p37, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p268,
+	b67_be_p266,
 	NULL
 };
 
 static const u16 * const b67_be_width_1806[] = {
-	b67_be_p265, b67_be_p12, b67_be_p13, b67_be_p266, b67_be_p244,
-	b67_be_p16, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p32,
-	b67_be_p33, b67_be_p29, b67_be_p34, b67_be_p498, b67_be_p36,
+	b67_be_p263, b67_be_p12, b67_be_p13, b67_be_p264, b67_be_p242,
+	b67_be_p16, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p32,
+	b67_be_p33, b67_be_p29, b67_be_p34, b67_be_p494, b67_be_p36,
 	b67_be_p37, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p538, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p533, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p268,
+	b67_be_p78, b67_be_p266,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1806[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1906[] = {
-	b67_be_p269, b67_be_p468, b67_be_p13, b67_be_p496, b67_be_p497,
+	b67_be_p267, b67_be_p464, b67_be_p13, b67_be_p492, b67_be_p493,
 	b67_be_p21, b67_be_p32, b67_be_p33, b67_be_p29, b67_be_p34,
-	b67_be_p539, b67_be_p36, b67_be_p37, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p534, b67_be_p36, b67_be_p37, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p268,
+	b67_be_p266,
 	NULL
 };
 
 static const u16 * const b67_be_width_1906[] = {
-	b67_be_p269, b67_be_p12, b67_be_p13, b67_be_p266, b67_be_p244,
-	b67_be_p16, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p32,
-	b67_be_p33, b67_be_p29, b67_be_p34, b67_be_p539, b67_be_p36,
+	b67_be_p267, b67_be_p12, b67_be_p13, b67_be_p264, b67_be_p242,
+	b67_be_p16, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p32,
+	b67_be_p33, b67_be_p29, b67_be_p34, b67_be_p534, b67_be_p36,
 	b67_be_p37, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p538, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p533, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p268,
+	b67_be_p78, b67_be_p266,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1906[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1807[] = {
-	b67_be_p271, b67_be_p468, b67_be_p13, b67_be_p501, b67_be_p502,
-	b67_be_p21, b67_be_p183, b67_be_p184, b67_be_p29, b67_be_p34,
-	b67_be_p503, b67_be_p36, b67_be_p186, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p269, b67_be_p464, b67_be_p13, b67_be_p496, b67_be_p497,
+	b67_be_p21, b67_be_p181, b67_be_p182, b67_be_p29, b67_be_p34,
+	b67_be_p498, b67_be_p36, b67_be_p184, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p273,
+	b67_be_p271,
 	NULL
 };
 
 static const u16 * const b67_be_width_1807[] = {
-	b67_be_p271, b67_be_p12, b67_be_p13, b67_be_p181, b67_be_p244,
-	b67_be_p182, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p183,
-	b67_be_p184, b67_be_p29, b67_be_p34, b67_be_p503, b67_be_p36,
-	b67_be_p186, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p540, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p269, b67_be_p12, b67_be_p13, b67_be_p179, b67_be_p242,
+	b67_be_p180, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p181,
+	b67_be_p182, b67_be_p29, b67_be_p34, b67_be_p498, b67_be_p36,
+	b67_be_p184, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p535, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p273,
+	b67_be_p78, b67_be_p271,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1807[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1907[] = {
-	b67_be_p274, b67_be_p468, b67_be_p13, b67_be_p501, b67_be_p502,
-	b67_be_p21, b67_be_p183, b67_be_p184, b67_be_p29, b67_be_p34,
-	b67_be_p541, b67_be_p36, b67_be_p186, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p272, b67_be_p464, b67_be_p13, b67_be_p496, b67_be_p497,
+	b67_be_p21, b67_be_p181, b67_be_p182, b67_be_p29, b67_be_p34,
+	b67_be_p536, b67_be_p36, b67_be_p184, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p273,
+	b67_be_p271,
 	NULL
 };
 
 static const u16 * const b67_be_width_1907[] = {
-	b67_be_p274, b67_be_p12, b67_be_p13, b67_be_p181, b67_be_p244,
-	b67_be_p182, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p183,
-	b67_be_p184, b67_be_p29, b67_be_p34, b67_be_p541, b67_be_p36,
-	b67_be_p186, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p540, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p272, b67_be_p12, b67_be_p13, b67_be_p179, b67_be_p242,
+	b67_be_p180, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p181,
+	b67_be_p182, b67_be_p29, b67_be_p34, b67_be_p536, b67_be_p36,
+	b67_be_p184, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p535, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p273,
+	b67_be_p78, b67_be_p271,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1907[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1808[] = {
-	b67_be_p276, b67_be_p468, b67_be_p13, b67_be_p505, b67_be_p506,
-	b67_be_p21, b67_be_p192, b67_be_p193, b67_be_p29, b67_be_p34,
-	b67_be_p507, b67_be_p36, b67_be_p195, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p274, b67_be_p464, b67_be_p13, b67_be_p500, b67_be_p501,
+	b67_be_p21, b67_be_p190, b67_be_p191, b67_be_p29, b67_be_p34,
+	b67_be_p502, b67_be_p36, b67_be_p193, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p278,
+	b67_be_p276,
 	NULL
 };
 
 static const u16 * const b67_be_width_1808[] = {
-	b67_be_p276, b67_be_p12, b67_be_p13, b67_be_p190, b67_be_p244,
-	b67_be_p191, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p192,
-	b67_be_p193, b67_be_p29, b67_be_p34, b67_be_p507, b67_be_p36,
-	b67_be_p195, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p542, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p274, b67_be_p12, b67_be_p13, b67_be_p188, b67_be_p242,
+	b67_be_p189, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p190,
+	b67_be_p191, b67_be_p29, b67_be_p34, b67_be_p502, b67_be_p36,
+	b67_be_p193, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p537, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p278,
+	b67_be_p78, b67_be_p276,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1808[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1908[] = {
-	b67_be_p279, b67_be_p468, b67_be_p13, b67_be_p505, b67_be_p506,
-	b67_be_p21, b67_be_p192, b67_be_p193, b67_be_p29, b67_be_p34,
-	b67_be_p543, b67_be_p36, b67_be_p195, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p277, b67_be_p464, b67_be_p13, b67_be_p500, b67_be_p501,
+	b67_be_p21, b67_be_p190, b67_be_p191, b67_be_p29, b67_be_p34,
+	b67_be_p538, b67_be_p36, b67_be_p193, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p278,
+	b67_be_p276,
 	NULL
 };
 
 static const u16 * const b67_be_width_1908[] = {
-	b67_be_p279, b67_be_p12, b67_be_p13, b67_be_p190, b67_be_p244,
-	b67_be_p191, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p192,
-	b67_be_p193, b67_be_p29, b67_be_p34, b67_be_p543, b67_be_p36,
-	b67_be_p195, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p542, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p277, b67_be_p12, b67_be_p13, b67_be_p188, b67_be_p242,
+	b67_be_p189, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p190,
+	b67_be_p191, b67_be_p29, b67_be_p34, b67_be_p538, b67_be_p36,
+	b67_be_p193, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p537, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p278,
+	b67_be_p78, b67_be_p276,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1908[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1809[] = {
-	b67_be_p281, b67_be_p468, b67_be_p13, b67_be_p509, b67_be_p510,
-	b67_be_p21, b67_be_p201, b67_be_p202, b67_be_p29, b67_be_p34,
-	b67_be_p511, b67_be_p36, b67_be_p204, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p279, b67_be_p464, b67_be_p13, b67_be_p504, b67_be_p505,
+	b67_be_p21, b67_be_p199, b67_be_p200, b67_be_p29, b67_be_p34,
+	b67_be_p506, b67_be_p36, b67_be_p202, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p283,
+	b67_be_p281,
 	NULL
 };
 
 static const u16 * const b67_be_width_1809[] = {
-	b67_be_p281, b67_be_p12, b67_be_p13, b67_be_p199, b67_be_p244,
-	b67_be_p200, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p201,
-	b67_be_p202, b67_be_p29, b67_be_p34, b67_be_p511, b67_be_p36,
-	b67_be_p204, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p544, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p279, b67_be_p12, b67_be_p13, b67_be_p197, b67_be_p242,
+	b67_be_p198, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p199,
+	b67_be_p200, b67_be_p29, b67_be_p34, b67_be_p506, b67_be_p36,
+	b67_be_p202, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p539, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p283,
+	b67_be_p78, b67_be_p281,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1809[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_1909[] = {
-	b67_be_p284, b67_be_p468, b67_be_p13, b67_be_p509, b67_be_p510,
-	b67_be_p21, b67_be_p201, b67_be_p202, b67_be_p29, b67_be_p34,
-	b67_be_p545, b67_be_p36, b67_be_p204, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p282, b67_be_p464, b67_be_p13, b67_be_p504, b67_be_p505,
+	b67_be_p21, b67_be_p199, b67_be_p200, b67_be_p29, b67_be_p34,
+	b67_be_p540, b67_be_p36, b67_be_p202, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p283,
+	b67_be_p281,
 	NULL
 };
 
 static const u16 * const b67_be_width_1909[] = {
-	b67_be_p284, b67_be_p12, b67_be_p13, b67_be_p199, b67_be_p244,
-	b67_be_p200, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p201,
-	b67_be_p202, b67_be_p29, b67_be_p34, b67_be_p545, b67_be_p36,
-	b67_be_p204, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p544, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p282, b67_be_p12, b67_be_p13, b67_be_p197, b67_be_p242,
+	b67_be_p198, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p199,
+	b67_be_p200, b67_be_p29, b67_be_p34, b67_be_p540, b67_be_p36,
+	b67_be_p202, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p539, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p283,
+	b67_be_p78, b67_be_p281,
 	NULL
 };
 
 static const u16 * const b67_be_rest_1909[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_180a[] = {
-	b67_be_p286, b67_be_p468, b67_be_p13, b67_be_p513, b67_be_p514,
-	b67_be_p21, b67_be_p210, b67_be_p211, b67_be_p29, b67_be_p34,
-	b67_be_p515, b67_be_p36, b67_be_p213, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p284, b67_be_p464, b67_be_p13, b67_be_p508, b67_be_p509,
+	b67_be_p21, b67_be_p208, b67_be_p209, b67_be_p29, b67_be_p34,
+	b67_be_p510, b67_be_p36, b67_be_p211, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p288,
+	b67_be_p286,
 	NULL
 };
 
 static const u16 * const b67_be_width_180a[] = {
-	b67_be_p286, b67_be_p12, b67_be_p13, b67_be_p208, b67_be_p244,
-	b67_be_p209, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p210,
-	b67_be_p211, b67_be_p29, b67_be_p34, b67_be_p515, b67_be_p36,
-	b67_be_p213, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p546, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p284, b67_be_p12, b67_be_p13, b67_be_p206, b67_be_p242,
+	b67_be_p207, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p208,
+	b67_be_p209, b67_be_p29, b67_be_p34, b67_be_p510, b67_be_p36,
+	b67_be_p211, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p541, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p288,
+	b67_be_p78, b67_be_p286,
 	NULL
 };
 
 static const u16 * const b67_be_rest_180a[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_190a[] = {
-	b67_be_p289, b67_be_p468, b67_be_p13, b67_be_p513, b67_be_p514,
-	b67_be_p21, b67_be_p210, b67_be_p211, b67_be_p29, b67_be_p34,
-	b67_be_p547, b67_be_p36, b67_be_p213, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p287, b67_be_p464, b67_be_p13, b67_be_p508, b67_be_p509,
+	b67_be_p21, b67_be_p208, b67_be_p209, b67_be_p29, b67_be_p34,
+	b67_be_p542, b67_be_p36, b67_be_p211, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p288,
+	b67_be_p286,
 	NULL
 };
 
 static const u16 * const b67_be_width_190a[] = {
-	b67_be_p289, b67_be_p12, b67_be_p13, b67_be_p208, b67_be_p244,
-	b67_be_p209, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p210,
-	b67_be_p211, b67_be_p29, b67_be_p34, b67_be_p547, b67_be_p36,
-	b67_be_p213, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p546, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p287, b67_be_p12, b67_be_p13, b67_be_p206, b67_be_p242,
+	b67_be_p207, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p208,
+	b67_be_p209, b67_be_p29, b67_be_p34, b67_be_p542, b67_be_p36,
+	b67_be_p211, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p541, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p288,
+	b67_be_p78, b67_be_p286,
 	NULL
 };
 
 static const u16 * const b67_be_rest_190a[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_180b[] = {
-	b67_be_p291, b67_be_p468, b67_be_p13, b67_be_p517, b67_be_p518,
-	b67_be_p21, b67_be_p219, b67_be_p220, b67_be_p29, b67_be_p34,
-	b67_be_p519, b67_be_p36, b67_be_p222, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p289, b67_be_p464, b67_be_p13, b67_be_p512, b67_be_p513,
+	b67_be_p21, b67_be_p217, b67_be_p218, b67_be_p29, b67_be_p34,
+	b67_be_p514, b67_be_p36, b67_be_p220, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p293,
+	b67_be_p291,
 	NULL
 };
 
 static const u16 * const b67_be_width_180b[] = {
-	b67_be_p291, b67_be_p12, b67_be_p13, b67_be_p217, b67_be_p244,
-	b67_be_p218, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p219,
-	b67_be_p220, b67_be_p29, b67_be_p34, b67_be_p519, b67_be_p36,
-	b67_be_p222, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p548, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p289, b67_be_p12, b67_be_p13, b67_be_p215, b67_be_p242,
+	b67_be_p216, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p217,
+	b67_be_p218, b67_be_p29, b67_be_p34, b67_be_p514, b67_be_p36,
+	b67_be_p220, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p543, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p293,
+	b67_be_p78, b67_be_p291,
 	NULL
 };
 
 static const u16 * const b67_be_rest_180b[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_190b[] = {
-	b67_be_p294, b67_be_p468, b67_be_p13, b67_be_p517, b67_be_p518,
-	b67_be_p21, b67_be_p219, b67_be_p220, b67_be_p29, b67_be_p34,
-	b67_be_p549, b67_be_p36, b67_be_p222, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p472,
-	b67_be_p529, b67_be_p530, b67_be_p475, b67_be_p51, b67_be_p250,
+	b67_be_p292, b67_be_p464, b67_be_p13, b67_be_p512, b67_be_p513,
+	b67_be_p21, b67_be_p217, b67_be_p218, b67_be_p29, b67_be_p34,
+	b67_be_p544, b67_be_p36, b67_be_p220, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p42, b67_be_p43, b67_be_p468,
+	b67_be_p524, b67_be_p525, b67_be_p471, b67_be_p51, b67_be_p248,
 	b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p61, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p61, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70, b67_be_p71,
 	b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78,
-	b67_be_p293,
+	b67_be_p291,
 	NULL
 };
 
 static const u16 * const b67_be_width_190b[] = {
-	b67_be_p294, b67_be_p12, b67_be_p13, b67_be_p217, b67_be_p244,
-	b67_be_p218, b67_be_p245, b67_be_p246, b67_be_p21, b67_be_p219,
-	b67_be_p220, b67_be_p29, b67_be_p34, b67_be_p549, b67_be_p36,
-	b67_be_p222, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p472, b67_be_p529,
-	b67_be_p530, b67_be_p475, b67_be_p248, b67_be_p249, b67_be_p51,
-	b67_be_p250, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p58, b67_be_p548, b67_be_p478, b67_be_p61,
-	b67_be_p62, b67_be_p13, b67_be_p476, b67_be_p64, b67_be_p65,
+	b67_be_p292, b67_be_p12, b67_be_p13, b67_be_p215, b67_be_p242,
+	b67_be_p216, b67_be_p243, b67_be_p244, b67_be_p21, b67_be_p217,
+	b67_be_p218, b67_be_p29, b67_be_p34, b67_be_p544, b67_be_p36,
+	b67_be_p220, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p42, b67_be_p91, b67_be_p43, b67_be_p468, b67_be_p524,
+	b67_be_p525, b67_be_p471, b67_be_p246, b67_be_p247, b67_be_p51,
+	b67_be_p248, b67_be_p53, b67_be_p54, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p58, b67_be_p543, b67_be_p474, b67_be_p61,
+	b67_be_p62, b67_be_p13, b67_be_p472, b67_be_p64, b67_be_p65,
 	b67_be_p66, b67_be_p67, b67_be_p68, b67_be_p69, b67_be_p70,
 	b67_be_p71, b67_be_p68, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p293,
+	b67_be_p78, b67_be_p291,
 	NULL
 };
 
 static const u16 * const b67_be_rest_190b[] = {
-	b67_be_p532,
+	b67_be_p527,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d024[] = {
-	b67_be_p296, b67_be_p550, b67_be_p13, b67_be_p551, b67_be_p552,
-	b67_be_p21, b67_be_p302, b67_be_p303, b67_be_p29, b67_be_p34,
-	b67_be_p553, b67_be_p106, b67_be_p305, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p554,
-	b67_be_p555, b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114,
-	b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
+	b67_be_p294, b67_be_p545, b67_be_p13, b67_be_p546, b67_be_p547,
+	b67_be_p21, b67_be_p300, b67_be_p301, b67_be_p29, b67_be_p34,
+	b67_be_p548, b67_be_p106, b67_be_p303, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p549,
+	b67_be_p550, b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114,
+	b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
 	b67_be_p65, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p313,
+	b67_be_p78, b67_be_p311,
 	NULL
 };
 
 static const u16 * const b67_be_width_d024[] = {
-	b67_be_p296, b67_be_p92, b67_be_p13, b67_be_p298, b67_be_p299,
-	b67_be_p300, b67_be_p19, b67_be_p301, b67_be_p21, b67_be_p302,
-	b67_be_p303, b67_be_p29, b67_be_p34, b67_be_p553, b67_be_p106,
-	b67_be_p305, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p554, b67_be_p555,
-	b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114, b67_be_p309,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p558, b67_be_p559, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p294, b67_be_p92, b67_be_p13, b67_be_p296, b67_be_p297,
+	b67_be_p298, b67_be_p19, b67_be_p299, b67_be_p21, b67_be_p300,
+	b67_be_p301, b67_be_p29, b67_be_p34, b67_be_p548, b67_be_p106,
+	b67_be_p303, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p549, b67_be_p550,
+	b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114, b67_be_p307,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p553, b67_be_p554, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p121, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p121,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p313,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p311,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d024[] = {
-	b67_be_p560,
+	b67_be_p555,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d028[] = {
-	b67_be_p314, b67_be_p550, b67_be_p13, b67_be_p561, b67_be_p562,
-	b67_be_p21, b67_be_p317, b67_be_p318, b67_be_p29, b67_be_p34,
-	b67_be_p563, b67_be_p106, b67_be_p320, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p554,
-	b67_be_p555, b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114,
-	b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
+	b67_be_p312, b67_be_p545, b67_be_p13, b67_be_p556, b67_be_p557,
+	b67_be_p21, b67_be_p315, b67_be_p316, b67_be_p29, b67_be_p34,
+	b67_be_p558, b67_be_p106, b67_be_p318, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p549,
+	b67_be_p550, b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114,
+	b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
 	b67_be_p65, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p322,
+	b67_be_p78, b67_be_p320,
 	NULL
 };
 
 static const u16 * const b67_be_width_d028[] = {
-	b67_be_p314, b67_be_p92, b67_be_p13, b67_be_p315, b67_be_p299,
-	b67_be_p316, b67_be_p19, b67_be_p301, b67_be_p21, b67_be_p317,
-	b67_be_p318, b67_be_p29, b67_be_p34, b67_be_p563, b67_be_p106,
-	b67_be_p320, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p554, b67_be_p555,
-	b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114, b67_be_p309,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p564, b67_be_p559, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p312, b67_be_p92, b67_be_p13, b67_be_p313, b67_be_p297,
+	b67_be_p314, b67_be_p19, b67_be_p299, b67_be_p21, b67_be_p315,
+	b67_be_p316, b67_be_p29, b67_be_p34, b67_be_p558, b67_be_p106,
+	b67_be_p318, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p549, b67_be_p550,
+	b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114, b67_be_p307,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p559, b67_be_p554, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p121, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p121,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p322,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p320,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d028[] = {
-	b67_be_p560,
+	b67_be_p555,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d02c[] = {
-	b67_be_p323, b67_be_p550, b67_be_p13, b67_be_p565, b67_be_p566,
-	b67_be_p21, b67_be_p326, b67_be_p327, b67_be_p29, b67_be_p34,
-	b67_be_p567, b67_be_p106, b67_be_p329, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p554,
-	b67_be_p555, b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114,
-	b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
+	b67_be_p321, b67_be_p545, b67_be_p13, b67_be_p560, b67_be_p561,
+	b67_be_p21, b67_be_p324, b67_be_p325, b67_be_p29, b67_be_p34,
+	b67_be_p562, b67_be_p106, b67_be_p327, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p549,
+	b67_be_p550, b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114,
+	b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
 	b67_be_p65, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p331,
+	b67_be_p78, b67_be_p329,
 	NULL
 };
 
 static const u16 * const b67_be_width_d02c[] = {
-	b67_be_p323, b67_be_p92, b67_be_p13, b67_be_p324, b67_be_p299,
-	b67_be_p325, b67_be_p19, b67_be_p301, b67_be_p21, b67_be_p326,
-	b67_be_p327, b67_be_p29, b67_be_p34, b67_be_p567, b67_be_p106,
-	b67_be_p329, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p554, b67_be_p555,
-	b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114, b67_be_p309,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p568, b67_be_p559, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p321, b67_be_p92, b67_be_p13, b67_be_p322, b67_be_p297,
+	b67_be_p323, b67_be_p19, b67_be_p299, b67_be_p21, b67_be_p324,
+	b67_be_p325, b67_be_p29, b67_be_p34, b67_be_p562, b67_be_p106,
+	b67_be_p327, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p549, b67_be_p550,
+	b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114, b67_be_p307,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p563, b67_be_p554, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p121, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p121,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p331,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p329,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d02c[] = {
-	b67_be_p560,
+	b67_be_p555,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d030[] = {
-	b67_be_p332, b67_be_p550, b67_be_p13, b67_be_p569, b67_be_p570,
-	b67_be_p21, b67_be_p335, b67_be_p336, b67_be_p29, b67_be_p34,
-	b67_be_p571, b67_be_p106, b67_be_p338, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p554,
-	b67_be_p555, b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114,
-	b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
+	b67_be_p330, b67_be_p545, b67_be_p13, b67_be_p564, b67_be_p565,
+	b67_be_p21, b67_be_p333, b67_be_p334, b67_be_p29, b67_be_p34,
+	b67_be_p566, b67_be_p106, b67_be_p336, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p549,
+	b67_be_p550, b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114,
+	b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
 	b67_be_p65, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p340,
+	b67_be_p78, b67_be_p338,
 	NULL
 };
 
 static const u16 * const b67_be_width_d030[] = {
-	b67_be_p332, b67_be_p92, b67_be_p13, b67_be_p333, b67_be_p299,
-	b67_be_p334, b67_be_p19, b67_be_p301, b67_be_p21, b67_be_p335,
-	b67_be_p336, b67_be_p29, b67_be_p34, b67_be_p571, b67_be_p106,
-	b67_be_p338, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p554, b67_be_p555,
-	b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114, b67_be_p309,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p572, b67_be_p559, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p330, b67_be_p92, b67_be_p13, b67_be_p331, b67_be_p297,
+	b67_be_p332, b67_be_p19, b67_be_p299, b67_be_p21, b67_be_p333,
+	b67_be_p334, b67_be_p29, b67_be_p34, b67_be_p566, b67_be_p106,
+	b67_be_p336, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p549, b67_be_p550,
+	b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114, b67_be_p307,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p567, b67_be_p554, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p121, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p121,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p340,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p338,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d030[] = {
-	b67_be_p560,
+	b67_be_p555,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d095[] = {
-	b67_be_p341, b67_be_p550, b67_be_p13, b67_be_p573, b67_be_p574,
-	b67_be_p21, b67_be_p344, b67_be_p345, b67_be_p29, b67_be_p34,
-	b67_be_p575, b67_be_p106, b67_be_p347, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p576,
-	b67_be_p555, b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114,
-	b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
-	b67_be_p65, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p351,
+	b67_be_p339, b67_be_p545, b67_be_p13, b67_be_p568, b67_be_p569,
+	b67_be_p21, b67_be_p342, b67_be_p343, b67_be_p29, b67_be_p34,
+	b67_be_p570, b67_be_p106, b67_be_p345, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p571,
+	b67_be_p550, b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114,
+	b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
+	b67_be_p65, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p78, b67_be_p349,
 	NULL
 };
 
 static const u16 * const b67_be_width_d095[] = {
-	b67_be_p341, b67_be_p92, b67_be_p13, b67_be_p342, b67_be_p299,
-	b67_be_p343, b67_be_p19, b67_be_p301, b67_be_p21, b67_be_p344,
-	b67_be_p345, b67_be_p29, b67_be_p34, b67_be_p575, b67_be_p106,
-	b67_be_p347, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p576, b67_be_p555,
-	b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114, b67_be_p309,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p577, b67_be_p578, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
-	b67_be_p350, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p350,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p351,
+	b67_be_p339, b67_be_p92, b67_be_p13, b67_be_p340, b67_be_p297,
+	b67_be_p341, b67_be_p19, b67_be_p299, b67_be_p21, b67_be_p342,
+	b67_be_p343, b67_be_p29, b67_be_p34, b67_be_p570, b67_be_p106,
+	b67_be_p345, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p571, b67_be_p550,
+	b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114, b67_be_p307,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p572, b67_be_p573, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p348, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p348,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p349,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d095[] = {
-	b67_be_p560,
+	b67_be_p555,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d099[] = {
-	b67_be_p352, b67_be_p550, b67_be_p13, b67_be_p579, b67_be_p580,
-	b67_be_p21, b67_be_p355, b67_be_p356, b67_be_p29, b67_be_p34,
-	b67_be_p581, b67_be_p106, b67_be_p358, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p576,
-	b67_be_p555, b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114,
-	b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
-	b67_be_p65, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p360,
+	b67_be_p350, b67_be_p545, b67_be_p13, b67_be_p574, b67_be_p575,
+	b67_be_p21, b67_be_p353, b67_be_p354, b67_be_p29, b67_be_p34,
+	b67_be_p576, b67_be_p106, b67_be_p356, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p571,
+	b67_be_p550, b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114,
+	b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
+	b67_be_p65, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p78, b67_be_p358,
 	NULL
 };
 
 static const u16 * const b67_be_width_d099[] = {
-	b67_be_p352, b67_be_p92, b67_be_p13, b67_be_p353, b67_be_p299,
-	b67_be_p354, b67_be_p19, b67_be_p301, b67_be_p21, b67_be_p355,
-	b67_be_p356, b67_be_p29, b67_be_p34, b67_be_p581, b67_be_p106,
-	b67_be_p358, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p576, b67_be_p555,
-	b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114, b67_be_p309,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p582, b67_be_p578, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
-	b67_be_p350, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p350,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p360,
+	b67_be_p350, b67_be_p92, b67_be_p13, b67_be_p351, b67_be_p297,
+	b67_be_p352, b67_be_p19, b67_be_p299, b67_be_p21, b67_be_p353,
+	b67_be_p354, b67_be_p29, b67_be_p34, b67_be_p576, b67_be_p106,
+	b67_be_p356, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p571, b67_be_p550,
+	b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114, b67_be_p307,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p577, b67_be_p573, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p348, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p348,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p358,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d099[] = {
-	b67_be_p560,
+	b67_be_p555,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d09d[] = {
-	b67_be_p361, b67_be_p550, b67_be_p13, b67_be_p583, b67_be_p584,
-	b67_be_p21, b67_be_p364, b67_be_p365, b67_be_p29, b67_be_p34,
-	b67_be_p585, b67_be_p106, b67_be_p367, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p576,
-	b67_be_p555, b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114,
-	b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
-	b67_be_p65, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p369,
+	b67_be_p359, b67_be_p545, b67_be_p13, b67_be_p578, b67_be_p579,
+	b67_be_p21, b67_be_p362, b67_be_p363, b67_be_p29, b67_be_p34,
+	b67_be_p580, b67_be_p106, b67_be_p365, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p571,
+	b67_be_p550, b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114,
+	b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
+	b67_be_p65, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p78, b67_be_p367,
 	NULL
 };
 
 static const u16 * const b67_be_width_d09d[] = {
-	b67_be_p361, b67_be_p92, b67_be_p13, b67_be_p362, b67_be_p299,
-	b67_be_p363, b67_be_p19, b67_be_p301, b67_be_p21, b67_be_p364,
-	b67_be_p365, b67_be_p29, b67_be_p34, b67_be_p585, b67_be_p106,
-	b67_be_p367, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p576, b67_be_p555,
-	b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114, b67_be_p309,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p586, b67_be_p578, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
-	b67_be_p350, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p350,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p369,
+	b67_be_p359, b67_be_p92, b67_be_p13, b67_be_p360, b67_be_p297,
+	b67_be_p361, b67_be_p19, b67_be_p299, b67_be_p21, b67_be_p362,
+	b67_be_p363, b67_be_p29, b67_be_p34, b67_be_p580, b67_be_p106,
+	b67_be_p365, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p571, b67_be_p550,
+	b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114, b67_be_p307,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p581, b67_be_p573, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p348, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p348,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p367,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d09d[] = {
-	b67_be_p560,
+	b67_be_p555,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d0a1[] = {
-	b67_be_p370, b67_be_p550, b67_be_p13, b67_be_p587, b67_be_p588,
-	b67_be_p21, b67_be_p373, b67_be_p374, b67_be_p29, b67_be_p34,
-	b67_be_p589, b67_be_p106, b67_be_p376, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p576,
-	b67_be_p555, b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114,
-	b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
-	b67_be_p65, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p378,
+	b67_be_p368, b67_be_p545, b67_be_p13, b67_be_p582, b67_be_p583,
+	b67_be_p21, b67_be_p371, b67_be_p372, b67_be_p29, b67_be_p34,
+	b67_be_p584, b67_be_p106, b67_be_p374, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p571,
+	b67_be_p550, b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114,
+	b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
+	b67_be_p65, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p78, b67_be_p376,
 	NULL
 };
 
 static const u16 * const b67_be_width_d0a1[] = {
-	b67_be_p370, b67_be_p92, b67_be_p13, b67_be_p371, b67_be_p299,
-	b67_be_p372, b67_be_p19, b67_be_p301, b67_be_p21, b67_be_p373,
-	b67_be_p374, b67_be_p29, b67_be_p34, b67_be_p589, b67_be_p106,
-	b67_be_p376, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p576, b67_be_p555,
-	b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114, b67_be_p309,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p590, b67_be_p578, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
-	b67_be_p350, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p350,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p378,
+	b67_be_p368, b67_be_p92, b67_be_p13, b67_be_p369, b67_be_p297,
+	b67_be_p370, b67_be_p19, b67_be_p299, b67_be_p21, b67_be_p371,
+	b67_be_p372, b67_be_p29, b67_be_p34, b67_be_p584, b67_be_p106,
+	b67_be_p374, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p571, b67_be_p550,
+	b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114, b67_be_p307,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p585, b67_be_p573, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p348, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p348,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p376,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d0a1[] = {
-	b67_be_p560,
+	b67_be_p555,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d0a5[] = {
-	b67_be_p379, b67_be_p550, b67_be_p13, b67_be_p591, b67_be_p592,
-	b67_be_p21, b67_be_p382, b67_be_p383, b67_be_p29, b67_be_p34,
-	b67_be_p593, b67_be_p106, b67_be_p385, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p576,
-	b67_be_p555, b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114,
-	b67_be_p309, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
-	b67_be_p65, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p387,
+	b67_be_p377, b67_be_p545, b67_be_p13, b67_be_p586, b67_be_p587,
+	b67_be_p21, b67_be_p380, b67_be_p381, b67_be_p29, b67_be_p34,
+	b67_be_p588, b67_be_p106, b67_be_p383, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p571,
+	b67_be_p550, b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114,
+	b67_be_p307, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
+	b67_be_p65, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p78, b67_be_p385,
 	NULL
 };
 
 static const u16 * const b67_be_width_d0a5[] = {
-	b67_be_p379, b67_be_p92, b67_be_p13, b67_be_p380, b67_be_p299,
-	b67_be_p381, b67_be_p19, b67_be_p301, b67_be_p21, b67_be_p382,
-	b67_be_p383, b67_be_p29, b67_be_p34, b67_be_p593, b67_be_p106,
-	b67_be_p385, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p576, b67_be_p555,
-	b67_be_p475, b67_be_p556, b67_be_p308, b67_be_p114, b67_be_p309,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p594, b67_be_p578, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
-	b67_be_p350, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p350,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p387,
+	b67_be_p377, b67_be_p92, b67_be_p13, b67_be_p378, b67_be_p297,
+	b67_be_p379, b67_be_p19, b67_be_p299, b67_be_p21, b67_be_p380,
+	b67_be_p381, b67_be_p29, b67_be_p34, b67_be_p588, b67_be_p106,
+	b67_be_p383, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p11, b67_be_p43, b67_be_p109, b67_be_p571, b67_be_p550,
+	b67_be_p471, b67_be_p551, b67_be_p306, b67_be_p114, b67_be_p307,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p589, b67_be_p573, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p348, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p348,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p385,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d0a5[] = {
-	b67_be_p560,
+	b67_be_p555,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d826[] = {
-	b67_be_p388, b67_be_p550, b67_be_p13, b67_be_p595, b67_be_p596,
-	b67_be_p21, b67_be_p394, b67_be_p395, b67_be_p29, b67_be_p34,
-	b67_be_p597, b67_be_p106, b67_be_p397, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p598,
-	b67_be_p555, b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114,
-	b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
+	b67_be_p386, b67_be_p545, b67_be_p13, b67_be_p590, b67_be_p591,
+	b67_be_p21, b67_be_p392, b67_be_p393, b67_be_p29, b67_be_p34,
+	b67_be_p592, b67_be_p106, b67_be_p395, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p593,
+	b67_be_p550, b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114,
+	b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
 	b67_be_p65, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p403,
+	b67_be_p78, b67_be_p401,
 	NULL
 };
 
 static const u16 * const b67_be_width_d826[] = {
-	b67_be_p388, b67_be_p92, b67_be_p13, b67_be_p390, b67_be_p391,
-	b67_be_p392, b67_be_p245, b67_be_p393, b67_be_p21, b67_be_p394,
-	b67_be_p395, b67_be_p29, b67_be_p34, b67_be_p597, b67_be_p106,
-	b67_be_p397, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p598, b67_be_p555,
-	b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114, b67_be_p401,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p600, b67_be_p559, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p386, b67_be_p92, b67_be_p13, b67_be_p388, b67_be_p389,
+	b67_be_p390, b67_be_p243, b67_be_p391, b67_be_p21, b67_be_p392,
+	b67_be_p393, b67_be_p29, b67_be_p34, b67_be_p592, b67_be_p106,
+	b67_be_p395, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p593, b67_be_p550,
+	b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114, b67_be_p399,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p595, b67_be_p554, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p121, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p121,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p403,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p401,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d826[] = {
-	b67_be_p601,
+	b67_be_p596,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d926[] = {
-	b67_be_p404, b67_be_p550, b67_be_p13, b67_be_p595, b67_be_p596,
-	b67_be_p21, b67_be_p394, b67_be_p395, b67_be_p29, b67_be_p34,
-	b67_be_p602, b67_be_p106, b67_be_p397, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p598,
-	b67_be_p555, b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114,
-	b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
+	b67_be_p402, b67_be_p545, b67_be_p13, b67_be_p590, b67_be_p591,
+	b67_be_p21, b67_be_p392, b67_be_p393, b67_be_p29, b67_be_p34,
+	b67_be_p597, b67_be_p106, b67_be_p395, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p593,
+	b67_be_p550, b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114,
+	b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
 	b67_be_p65, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p403,
+	b67_be_p78, b67_be_p401,
 	NULL
 };
 
 static const u16 * const b67_be_width_d926[] = {
-	b67_be_p404, b67_be_p92, b67_be_p13, b67_be_p390, b67_be_p391,
-	b67_be_p392, b67_be_p245, b67_be_p393, b67_be_p21, b67_be_p394,
-	b67_be_p395, b67_be_p29, b67_be_p34, b67_be_p602, b67_be_p106,
-	b67_be_p397, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p598, b67_be_p555,
-	b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114, b67_be_p401,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p600, b67_be_p559, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p402, b67_be_p92, b67_be_p13, b67_be_p388, b67_be_p389,
+	b67_be_p390, b67_be_p243, b67_be_p391, b67_be_p21, b67_be_p392,
+	b67_be_p393, b67_be_p29, b67_be_p34, b67_be_p597, b67_be_p106,
+	b67_be_p395, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p593, b67_be_p550,
+	b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114, b67_be_p399,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p595, b67_be_p554, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p121, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p121,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p403,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p401,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d926[] = {
-	b67_be_p601,
+	b67_be_p596,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d82e[] = {
-	b67_be_p406, b67_be_p550, b67_be_p13, b67_be_p603, b67_be_p604,
-	b67_be_p21, b67_be_p409, b67_be_p410, b67_be_p29, b67_be_p34,
-	b67_be_p605, b67_be_p106, b67_be_p412, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p598,
-	b67_be_p555, b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114,
-	b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
+	b67_be_p404, b67_be_p545, b67_be_p13, b67_be_p598, b67_be_p599,
+	b67_be_p21, b67_be_p407, b67_be_p408, b67_be_p29, b67_be_p34,
+	b67_be_p600, b67_be_p106, b67_be_p410, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p593,
+	b67_be_p550, b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114,
+	b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
 	b67_be_p65, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p414,
+	b67_be_p78, b67_be_p412,
 	NULL
 };
 
 static const u16 * const b67_be_width_d82e[] = {
-	b67_be_p406, b67_be_p92, b67_be_p13, b67_be_p407, b67_be_p391,
-	b67_be_p408, b67_be_p245, b67_be_p393, b67_be_p21, b67_be_p409,
-	b67_be_p410, b67_be_p29, b67_be_p34, b67_be_p605, b67_be_p106,
-	b67_be_p412, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p598, b67_be_p555,
-	b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114, b67_be_p401,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p606, b67_be_p559, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p404, b67_be_p92, b67_be_p13, b67_be_p405, b67_be_p389,
+	b67_be_p406, b67_be_p243, b67_be_p391, b67_be_p21, b67_be_p407,
+	b67_be_p408, b67_be_p29, b67_be_p34, b67_be_p600, b67_be_p106,
+	b67_be_p410, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p593, b67_be_p550,
+	b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114, b67_be_p399,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p601, b67_be_p554, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p121, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p121,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p414,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p412,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d82e[] = {
-	b67_be_p601,
+	b67_be_p596,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d92e[] = {
-	b67_be_p415, b67_be_p550, b67_be_p13, b67_be_p603, b67_be_p604,
-	b67_be_p21, b67_be_p409, b67_be_p410, b67_be_p29, b67_be_p34,
-	b67_be_p607, b67_be_p106, b67_be_p412, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p598,
-	b67_be_p555, b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114,
-	b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
+	b67_be_p413, b67_be_p545, b67_be_p13, b67_be_p598, b67_be_p599,
+	b67_be_p21, b67_be_p407, b67_be_p408, b67_be_p29, b67_be_p34,
+	b67_be_p602, b67_be_p106, b67_be_p410, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p593,
+	b67_be_p550, b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114,
+	b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
 	b67_be_p65, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p414,
+	b67_be_p78, b67_be_p412,
 	NULL
 };
 
 static const u16 * const b67_be_width_d92e[] = {
-	b67_be_p415, b67_be_p92, b67_be_p13, b67_be_p407, b67_be_p391,
-	b67_be_p408, b67_be_p245, b67_be_p393, b67_be_p21, b67_be_p409,
-	b67_be_p410, b67_be_p29, b67_be_p34, b67_be_p607, b67_be_p106,
-	b67_be_p412, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p598, b67_be_p555,
-	b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114, b67_be_p401,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p606, b67_be_p559, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p413, b67_be_p92, b67_be_p13, b67_be_p405, b67_be_p389,
+	b67_be_p406, b67_be_p243, b67_be_p391, b67_be_p21, b67_be_p407,
+	b67_be_p408, b67_be_p29, b67_be_p34, b67_be_p602, b67_be_p106,
+	b67_be_p410, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p593, b67_be_p550,
+	b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114, b67_be_p399,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p601, b67_be_p554, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p121, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p121,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p414,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p412,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d92e[] = {
-	b67_be_p601,
+	b67_be_p596,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d897[] = {
-	b67_be_p417, b67_be_p550, b67_be_p13, b67_be_p608, b67_be_p609,
-	b67_be_p420, b67_be_p421, b67_be_p422, b67_be_p29, b67_be_p34,
-	b67_be_p610, b67_be_p106, b67_be_p424, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p611,
-	b67_be_p555, b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114,
-	b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
-	b67_be_p65, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p427,
+	b67_be_p415, b67_be_p545, b67_be_p13, b67_be_p603, b67_be_p604,
+	b67_be_p418, b67_be_p419, b67_be_p420, b67_be_p29, b67_be_p34,
+	b67_be_p605, b67_be_p106, b67_be_p422, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p606,
+	b67_be_p550, b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114,
+	b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
+	b67_be_p65, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p78, b67_be_p425,
 	NULL
 };
 
 static const u16 * const b67_be_width_d897[] = {
-	b67_be_p417, b67_be_p92, b67_be_p13, b67_be_p418, b67_be_p391,
-	b67_be_p419, b67_be_p245, b67_be_p393, b67_be_p420, b67_be_p421,
-	b67_be_p422, b67_be_p29, b67_be_p34, b67_be_p610, b67_be_p106,
-	b67_be_p424, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p611, b67_be_p555,
-	b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114, b67_be_p401,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p612, b67_be_p578, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
-	b67_be_p350, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p350,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p427,
+	b67_be_p415, b67_be_p92, b67_be_p13, b67_be_p416, b67_be_p389,
+	b67_be_p417, b67_be_p243, b67_be_p391, b67_be_p418, b67_be_p419,
+	b67_be_p420, b67_be_p29, b67_be_p34, b67_be_p605, b67_be_p106,
+	b67_be_p422, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p606, b67_be_p550,
+	b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114, b67_be_p399,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p607, b67_be_p573, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p348, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p348,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p425,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d897[] = {
-	b67_be_p601,
+	b67_be_p596,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d997[] = {
-	b67_be_p428, b67_be_p550, b67_be_p13, b67_be_p608, b67_be_p609,
-	b67_be_p420, b67_be_p421, b67_be_p422, b67_be_p29, b67_be_p34,
-	b67_be_p613, b67_be_p106, b67_be_p424, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p611,
-	b67_be_p555, b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114,
-	b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
-	b67_be_p65, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p427,
+	b67_be_p426, b67_be_p545, b67_be_p13, b67_be_p603, b67_be_p604,
+	b67_be_p418, b67_be_p419, b67_be_p420, b67_be_p29, b67_be_p34,
+	b67_be_p608, b67_be_p106, b67_be_p422, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p606,
+	b67_be_p550, b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114,
+	b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
+	b67_be_p65, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p78, b67_be_p425,
 	NULL
 };
 
 static const u16 * const b67_be_width_d997[] = {
-	b67_be_p428, b67_be_p92, b67_be_p13, b67_be_p418, b67_be_p391,
-	b67_be_p419, b67_be_p245, b67_be_p393, b67_be_p420, b67_be_p421,
-	b67_be_p422, b67_be_p29, b67_be_p34, b67_be_p613, b67_be_p106,
-	b67_be_p424, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p611, b67_be_p555,
-	b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114, b67_be_p401,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p612, b67_be_p578, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
-	b67_be_p350, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p350,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p427,
+	b67_be_p426, b67_be_p92, b67_be_p13, b67_be_p416, b67_be_p389,
+	b67_be_p417, b67_be_p243, b67_be_p391, b67_be_p418, b67_be_p419,
+	b67_be_p420, b67_be_p29, b67_be_p34, b67_be_p608, b67_be_p106,
+	b67_be_p422, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p606, b67_be_p550,
+	b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114, b67_be_p399,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p607, b67_be_p573, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p348, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p348,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p425,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d997[] = {
-	b67_be_p601,
+	b67_be_p596,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d89f[] = {
-	b67_be_p430, b67_be_p550, b67_be_p13, b67_be_p614, b67_be_p615,
-	b67_be_p21, b67_be_p433, b67_be_p434, b67_be_p29, b67_be_p34,
-	b67_be_p616, b67_be_p106, b67_be_p436, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p611,
-	b67_be_p555, b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114,
-	b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
-	b67_be_p65, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p438,
+	b67_be_p428, b67_be_p545, b67_be_p13, b67_be_p609, b67_be_p610,
+	b67_be_p21, b67_be_p431, b67_be_p432, b67_be_p29, b67_be_p34,
+	b67_be_p611, b67_be_p106, b67_be_p434, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p606,
+	b67_be_p550, b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114,
+	b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
+	b67_be_p65, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p78, b67_be_p436,
 	NULL
 };
 
 static const u16 * const b67_be_width_d89f[] = {
-	b67_be_p430, b67_be_p92, b67_be_p13, b67_be_p431, b67_be_p391,
-	b67_be_p432, b67_be_p245, b67_be_p393, b67_be_p21, b67_be_p433,
-	b67_be_p434, b67_be_p29, b67_be_p34, b67_be_p616, b67_be_p106,
-	b67_be_p436, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p611, b67_be_p555,
-	b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114, b67_be_p401,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p617, b67_be_p578, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
-	b67_be_p350, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p350,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p438,
+	b67_be_p428, b67_be_p92, b67_be_p13, b67_be_p429, b67_be_p389,
+	b67_be_p430, b67_be_p243, b67_be_p391, b67_be_p21, b67_be_p431,
+	b67_be_p432, b67_be_p29, b67_be_p34, b67_be_p611, b67_be_p106,
+	b67_be_p434, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p606, b67_be_p550,
+	b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114, b67_be_p399,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p612, b67_be_p573, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p348, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p348,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p436,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d89f[] = {
-	b67_be_p601,
+	b67_be_p596,
 	NULL
 };
 
 static const u16 * const b67_be_channel_d99f[] = {
-	b67_be_p439, b67_be_p550, b67_be_p13, b67_be_p614, b67_be_p615,
-	b67_be_p21, b67_be_p433, b67_be_p434, b67_be_p29, b67_be_p34,
-	b67_be_p618, b67_be_p106, b67_be_p436, b67_be_p38, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p611,
-	b67_be_p555, b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114,
-	b67_be_p401, b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p557, b67_be_p64,
-	b67_be_p65, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p438,
+	b67_be_p437, b67_be_p545, b67_be_p13, b67_be_p609, b67_be_p610,
+	b67_be_p21, b67_be_p431, b67_be_p432, b67_be_p29, b67_be_p34,
+	b67_be_p613, b67_be_p106, b67_be_p434, b67_be_p38, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p606,
+	b67_be_p550, b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114,
+	b67_be_p399, b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p552, b67_be_p64,
+	b67_be_p65, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p78, b67_be_p436,
 	NULL
 };
 
 static const u16 * const b67_be_width_d99f[] = {
-	b67_be_p439, b67_be_p92, b67_be_p13, b67_be_p431, b67_be_p391,
-	b67_be_p432, b67_be_p245, b67_be_p393, b67_be_p21, b67_be_p433,
-	b67_be_p434, b67_be_p29, b67_be_p34, b67_be_p618, b67_be_p106,
-	b67_be_p436, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p611, b67_be_p555,
-	b67_be_p475, b67_be_p599, b67_be_p400, b67_be_p114, b67_be_p401,
-	b67_be_p116, b67_be_p310, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p617, b67_be_p578, b67_be_p119, b67_be_p13,
-	b67_be_p557, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
-	b67_be_p350, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p350,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p438,
+	b67_be_p437, b67_be_p92, b67_be_p13, b67_be_p429, b67_be_p389,
+	b67_be_p430, b67_be_p243, b67_be_p391, b67_be_p21, b67_be_p431,
+	b67_be_p432, b67_be_p29, b67_be_p34, b67_be_p613, b67_be_p106,
+	b67_be_p434, b67_be_p38, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p606, b67_be_p550,
+	b67_be_p471, b67_be_p594, b67_be_p398, b67_be_p114, b67_be_p399,
+	b67_be_p116, b67_be_p308, b67_be_p55, b67_be_p56, b67_be_p57,
+	b67_be_p58, b67_be_p612, b67_be_p573, b67_be_p119, b67_be_p13,
+	b67_be_p552, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p348, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p348,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p436,
 	NULL
 };
 
 static const u16 * const b67_be_rest_d99f[] = {
-	b67_be_p601,
+	b67_be_p596,
 	NULL
 };
 
 static const u16 * const b67_be_channel_e02a[] = {
-	b67_be_p84, b67_be_p550, b67_be_p13, b67_be_p619, b67_be_p620,
+	b67_be_p84, b67_be_p545, b67_be_p13, b67_be_p614, b67_be_p615,
 	b67_be_p21, b67_be_p103, b67_be_p104, b67_be_p29, b67_be_p34,
-	b67_be_p621, b67_be_p106, b67_be_p107, b67_be_p108, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p622,
-	b67_be_p555, b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114,
+	b67_be_p616, b67_be_p106, b67_be_p107, b67_be_p108, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p617,
+	b67_be_p550, b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114,
 	b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p624, b67_be_p64,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p619, b67_be_p64,
 	b67_be_p65, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
 	b67_be_p78, b67_be_p123,
@@ -62283,259 +61228,259 @@ static const u16 * const b67_be_channel_e02a[] = {
 
 static const u16 * const b67_be_width_e02a[] = {
 	b67_be_p84, b67_be_p92, b67_be_p13, b67_be_p93, b67_be_p94,
-	b67_be_p95, b67_be_p98, b67_be_p442, b67_be_p21, b67_be_p103,
-	b67_be_p104, b67_be_p29, b67_be_p34, b67_be_p621, b67_be_p106,
+	b67_be_p95, b67_be_p98, b67_be_p102, b67_be_p21, b67_be_p103,
+	b67_be_p104, b67_be_p29, b67_be_p34, b67_be_p616, b67_be_p106,
 	b67_be_p107, b67_be_p108, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p622, b67_be_p555,
-	b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114, b67_be_p115,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p617, b67_be_p550,
+	b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114, b67_be_p115,
 	b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p625, b67_be_p559, b67_be_p119, b67_be_p13,
-	b67_be_p624, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p58, b67_be_p620, b67_be_p554, b67_be_p119, b67_be_p13,
+	b67_be_p619, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p121, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p121,
 	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p123,
 	NULL
 };
 
 static const u16 * const b67_be_rest_e02a[] = {
-	b67_be_p626,
+	b67_be_p621,
 	NULL
 };
 
 static const u16 * const b67_be_channel_e12a[] = {
-	b67_be_p441, b67_be_p550, b67_be_p13, b67_be_p619, b67_be_p620,
+	b67_be_p439, b67_be_p545, b67_be_p13, b67_be_p614, b67_be_p615,
 	b67_be_p21, b67_be_p103, b67_be_p104, b67_be_p29, b67_be_p34,
-	b67_be_p627, b67_be_p106, b67_be_p107, b67_be_p108, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p622,
-	b67_be_p555, b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114,
+	b67_be_p622, b67_be_p106, b67_be_p107, b67_be_p108, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p617,
+	b67_be_p550, b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114,
 	b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p624, b67_be_p64,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p619, b67_be_p64,
 	b67_be_p65, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p446,
+	b67_be_p78, b67_be_p442,
 	NULL
 };
 
 static const u16 * const b67_be_width_e12a[] = {
-	b67_be_p441, b67_be_p92, b67_be_p13, b67_be_p93, b67_be_p94,
-	b67_be_p95, b67_be_p98, b67_be_p442, b67_be_p21, b67_be_p103,
-	b67_be_p104, b67_be_p29, b67_be_p34, b67_be_p627, b67_be_p106,
+	b67_be_p439, b67_be_p92, b67_be_p13, b67_be_p93, b67_be_p94,
+	b67_be_p95, b67_be_p98, b67_be_p102, b67_be_p21, b67_be_p103,
+	b67_be_p104, b67_be_p29, b67_be_p34, b67_be_p622, b67_be_p106,
 	b67_be_p107, b67_be_p108, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p622, b67_be_p555,
-	b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114, b67_be_p115,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p617, b67_be_p550,
+	b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114, b67_be_p115,
 	b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p625, b67_be_p559, b67_be_p119, b67_be_p13,
-	b67_be_p624, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p58, b67_be_p620, b67_be_p554, b67_be_p119, b67_be_p13,
+	b67_be_p619, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p121, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p121,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p446,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p442,
 	NULL
 };
 
 static const u16 * const b67_be_rest_e12a[] = {
-	b67_be_p628,
+	b67_be_p623,
 	NULL
 };
 
 static const u16 * const b67_be_channel_e22a[] = {
-	b67_be_p447, b67_be_p550, b67_be_p13, b67_be_p619, b67_be_p620,
+	b67_be_p443, b67_be_p545, b67_be_p13, b67_be_p614, b67_be_p615,
 	b67_be_p21, b67_be_p103, b67_be_p104, b67_be_p29, b67_be_p34,
-	b67_be_p629, b67_be_p106, b67_be_p107, b67_be_p108, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p622,
-	b67_be_p555, b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114,
+	b67_be_p624, b67_be_p106, b67_be_p107, b67_be_p108, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p617,
+	b67_be_p550, b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114,
 	b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p624, b67_be_p64,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p619, b67_be_p64,
 	b67_be_p65, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p446,
+	b67_be_p78, b67_be_p442,
 	NULL
 };
 
 static const u16 * const b67_be_width_e22a[] = {
-	b67_be_p447, b67_be_p92, b67_be_p13, b67_be_p93, b67_be_p94,
-	b67_be_p95, b67_be_p98, b67_be_p442, b67_be_p21, b67_be_p103,
-	b67_be_p104, b67_be_p29, b67_be_p34, b67_be_p629, b67_be_p106,
+	b67_be_p443, b67_be_p92, b67_be_p13, b67_be_p93, b67_be_p94,
+	b67_be_p95, b67_be_p98, b67_be_p102, b67_be_p21, b67_be_p103,
+	b67_be_p104, b67_be_p29, b67_be_p34, b67_be_p624, b67_be_p106,
 	b67_be_p107, b67_be_p108, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p622, b67_be_p555,
-	b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114, b67_be_p115,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p617, b67_be_p550,
+	b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114, b67_be_p115,
 	b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p625, b67_be_p559, b67_be_p119, b67_be_p13,
-	b67_be_p624, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p58, b67_be_p620, b67_be_p554, b67_be_p119, b67_be_p13,
+	b67_be_p619, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p121, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p121,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p446,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p442,
 	NULL
 };
 
 static const u16 * const b67_be_rest_e22a[] = {
-	b67_be_p628,
+	b67_be_p623,
 	NULL
 };
 
 static const u16 * const b67_be_channel_e32a[] = {
-	b67_be_p449, b67_be_p550, b67_be_p13, b67_be_p619, b67_be_p620,
+	b67_be_p445, b67_be_p545, b67_be_p13, b67_be_p614, b67_be_p615,
 	b67_be_p21, b67_be_p103, b67_be_p104, b67_be_p29, b67_be_p34,
-	b67_be_p630, b67_be_p106, b67_be_p107, b67_be_p108, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p622,
-	b67_be_p555, b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114,
+	b67_be_p625, b67_be_p106, b67_be_p107, b67_be_p108, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p617,
+	b67_be_p550, b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114,
 	b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p624, b67_be_p64,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p619, b67_be_p64,
 	b67_be_p65, b67_be_p67, b67_be_p121, b67_be_p69, b67_be_p70,
 	b67_be_p122, b67_be_p121, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p446,
+	b67_be_p78, b67_be_p442,
 	NULL
 };
 
 static const u16 * const b67_be_width_e32a[] = {
-	b67_be_p449, b67_be_p92, b67_be_p13, b67_be_p93, b67_be_p94,
-	b67_be_p95, b67_be_p98, b67_be_p442, b67_be_p21, b67_be_p103,
-	b67_be_p104, b67_be_p29, b67_be_p34, b67_be_p630, b67_be_p106,
+	b67_be_p445, b67_be_p92, b67_be_p13, b67_be_p93, b67_be_p94,
+	b67_be_p95, b67_be_p98, b67_be_p102, b67_be_p21, b67_be_p103,
+	b67_be_p104, b67_be_p29, b67_be_p34, b67_be_p625, b67_be_p106,
 	b67_be_p107, b67_be_p108, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p622, b67_be_p555,
-	b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114, b67_be_p115,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p617, b67_be_p550,
+	b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114, b67_be_p115,
 	b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p625, b67_be_p559, b67_be_p119, b67_be_p13,
-	b67_be_p624, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p58, b67_be_p620, b67_be_p554, b67_be_p119, b67_be_p13,
+	b67_be_p619, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
 	b67_be_p121, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p121,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p446,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p442,
 	NULL
 };
 
 static const u16 * const b67_be_rest_e32a[] = {
-	b67_be_p628,
+	b67_be_p623,
 	NULL
 };
 
 static const u16 * const b67_be_channel_e09b[] = {
-	b67_be_p451, b67_be_p550, b67_be_p13, b67_be_p631, b67_be_p632,
-	b67_be_p21, b67_be_p454, b67_be_p455, b67_be_p29, b67_be_p34,
-	b67_be_p633, b67_be_p106, b67_be_p457, b67_be_p458, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p634,
-	b67_be_p555, b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114,
+	b67_be_p447, b67_be_p545, b67_be_p13, b67_be_p626, b67_be_p627,
+	b67_be_p21, b67_be_p450, b67_be_p451, b67_be_p29, b67_be_p34,
+	b67_be_p628, b67_be_p106, b67_be_p453, b67_be_p454, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p629,
+	b67_be_p550, b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114,
 	b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p624, b67_be_p64,
-	b67_be_p65, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p461,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p619, b67_be_p64,
+	b67_be_p65, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p78, b67_be_p457,
 	NULL
 };
 
 static const u16 * const b67_be_width_e09b[] = {
-	b67_be_p451, b67_be_p92, b67_be_p13, b67_be_p452, b67_be_p94,
-	b67_be_p453, b67_be_p98, b67_be_p442, b67_be_p21, b67_be_p454,
-	b67_be_p455, b67_be_p29, b67_be_p34, b67_be_p633, b67_be_p106,
-	b67_be_p457, b67_be_p458, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p634, b67_be_p555,
-	b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114, b67_be_p115,
+	b67_be_p447, b67_be_p92, b67_be_p13, b67_be_p448, b67_be_p94,
+	b67_be_p449, b67_be_p98, b67_be_p102, b67_be_p21, b67_be_p450,
+	b67_be_p451, b67_be_p29, b67_be_p34, b67_be_p628, b67_be_p106,
+	b67_be_p453, b67_be_p454, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p629, b67_be_p550,
+	b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114, b67_be_p115,
 	b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p635, b67_be_p578, b67_be_p119, b67_be_p13,
-	b67_be_p624, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
-	b67_be_p350, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p350,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p461,
+	b67_be_p58, b67_be_p630, b67_be_p573, b67_be_p119, b67_be_p13,
+	b67_be_p619, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p348, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p348,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p457,
 	NULL
 };
 
 static const u16 * const b67_be_rest_e09b[] = {
-	b67_be_p628,
+	b67_be_p623,
 	NULL
 };
 
 static const u16 * const b67_be_channel_e19b[] = {
-	b67_be_p462, b67_be_p550, b67_be_p13, b67_be_p631, b67_be_p632,
-	b67_be_p21, b67_be_p454, b67_be_p455, b67_be_p29, b67_be_p34,
-	b67_be_p636, b67_be_p106, b67_be_p457, b67_be_p458, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p634,
-	b67_be_p555, b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114,
+	b67_be_p458, b67_be_p545, b67_be_p13, b67_be_p626, b67_be_p627,
+	b67_be_p21, b67_be_p450, b67_be_p451, b67_be_p29, b67_be_p34,
+	b67_be_p631, b67_be_p106, b67_be_p453, b67_be_p454, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p629,
+	b67_be_p550, b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114,
 	b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p624, b67_be_p64,
-	b67_be_p65, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p461,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p619, b67_be_p64,
+	b67_be_p65, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p78, b67_be_p457,
 	NULL
 };
 
 static const u16 * const b67_be_width_e19b[] = {
-	b67_be_p462, b67_be_p92, b67_be_p13, b67_be_p452, b67_be_p94,
-	b67_be_p453, b67_be_p98, b67_be_p442, b67_be_p21, b67_be_p454,
-	b67_be_p455, b67_be_p29, b67_be_p34, b67_be_p636, b67_be_p106,
-	b67_be_p457, b67_be_p458, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p634, b67_be_p555,
-	b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114, b67_be_p115,
+	b67_be_p458, b67_be_p92, b67_be_p13, b67_be_p448, b67_be_p94,
+	b67_be_p449, b67_be_p98, b67_be_p102, b67_be_p21, b67_be_p450,
+	b67_be_p451, b67_be_p29, b67_be_p34, b67_be_p631, b67_be_p106,
+	b67_be_p453, b67_be_p454, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p629, b67_be_p550,
+	b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114, b67_be_p115,
 	b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p635, b67_be_p578, b67_be_p119, b67_be_p13,
-	b67_be_p624, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
-	b67_be_p350, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p350,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p461,
+	b67_be_p58, b67_be_p630, b67_be_p573, b67_be_p119, b67_be_p13,
+	b67_be_p619, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p348, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p348,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p457,
 	NULL
 };
 
 static const u16 * const b67_be_rest_e19b[] = {
-	b67_be_p628,
+	b67_be_p623,
 	NULL
 };
 
 static const u16 * const b67_be_channel_e29b[] = {
-	b67_be_p464, b67_be_p550, b67_be_p13, b67_be_p631, b67_be_p632,
-	b67_be_p21, b67_be_p454, b67_be_p455, b67_be_p29, b67_be_p34,
-	b67_be_p637, b67_be_p106, b67_be_p457, b67_be_p458, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p634,
-	b67_be_p555, b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114,
+	b67_be_p460, b67_be_p545, b67_be_p13, b67_be_p626, b67_be_p627,
+	b67_be_p21, b67_be_p450, b67_be_p451, b67_be_p29, b67_be_p34,
+	b67_be_p632, b67_be_p106, b67_be_p453, b67_be_p454, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p629,
+	b67_be_p550, b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114,
 	b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p624, b67_be_p64,
-	b67_be_p65, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p461,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p619, b67_be_p64,
+	b67_be_p65, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p78, b67_be_p457,
 	NULL
 };
 
 static const u16 * const b67_be_width_e29b[] = {
-	b67_be_p464, b67_be_p92, b67_be_p13, b67_be_p452, b67_be_p94,
-	b67_be_p453, b67_be_p98, b67_be_p442, b67_be_p21, b67_be_p454,
-	b67_be_p455, b67_be_p29, b67_be_p34, b67_be_p637, b67_be_p106,
-	b67_be_p457, b67_be_p458, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p634, b67_be_p555,
-	b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114, b67_be_p115,
+	b67_be_p460, b67_be_p92, b67_be_p13, b67_be_p448, b67_be_p94,
+	b67_be_p449, b67_be_p98, b67_be_p102, b67_be_p21, b67_be_p450,
+	b67_be_p451, b67_be_p29, b67_be_p34, b67_be_p632, b67_be_p106,
+	b67_be_p453, b67_be_p454, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p629, b67_be_p550,
+	b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114, b67_be_p115,
 	b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p635, b67_be_p578, b67_be_p119, b67_be_p13,
-	b67_be_p624, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
-	b67_be_p350, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p350,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p461,
+	b67_be_p58, b67_be_p630, b67_be_p573, b67_be_p119, b67_be_p13,
+	b67_be_p619, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p348, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p348,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p457,
 	NULL
 };
 
 static const u16 * const b67_be_rest_e29b[] = {
-	b67_be_p628,
+	b67_be_p623,
 	NULL
 };
 
 static const u16 * const b67_be_channel_e39b[] = {
-	b67_be_p466, b67_be_p550, b67_be_p13, b67_be_p631, b67_be_p632,
-	b67_be_p21, b67_be_p454, b67_be_p455, b67_be_p29, b67_be_p34,
-	b67_be_p638, b67_be_p106, b67_be_p457, b67_be_p458, b67_be_p39,
-	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p634,
-	b67_be_p555, b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114,
+	b67_be_p462, b67_be_p545, b67_be_p13, b67_be_p626, b67_be_p627,
+	b67_be_p21, b67_be_p450, b67_be_p451, b67_be_p29, b67_be_p34,
+	b67_be_p633, b67_be_p106, b67_be_p453, b67_be_p454, b67_be_p39,
+	b67_be_p40, b67_be_p41, b67_be_p43, b67_be_p109, b67_be_p629,
+	b67_be_p550, b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114,
 	b67_be_p115, b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56,
-	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p624, b67_be_p64,
-	b67_be_p65, b67_be_p67, b67_be_p350, b67_be_p69, b67_be_p70,
-	b67_be_p122, b67_be_p350, b67_be_p72, b67_be_p73, b67_be_p74,
-	b67_be_p78, b67_be_p461,
+	b67_be_p57, b67_be_p119, b67_be_p13, b67_be_p619, b67_be_p64,
+	b67_be_p65, b67_be_p67, b67_be_p348, b67_be_p69, b67_be_p70,
+	b67_be_p122, b67_be_p348, b67_be_p72, b67_be_p73, b67_be_p74,
+	b67_be_p78, b67_be_p457,
 	NULL
 };
 
 static const u16 * const b67_be_width_e39b[] = {
-	b67_be_p466, b67_be_p92, b67_be_p13, b67_be_p452, b67_be_p94,
-	b67_be_p453, b67_be_p98, b67_be_p442, b67_be_p21, b67_be_p454,
-	b67_be_p455, b67_be_p29, b67_be_p34, b67_be_p638, b67_be_p106,
-	b67_be_p457, b67_be_p458, b67_be_p39, b67_be_p40, b67_be_p41,
-	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p634, b67_be_p555,
-	b67_be_p475, b67_be_p623, b67_be_p113, b67_be_p114, b67_be_p115,
+	b67_be_p462, b67_be_p92, b67_be_p13, b67_be_p448, b67_be_p94,
+	b67_be_p449, b67_be_p98, b67_be_p102, b67_be_p21, b67_be_p450,
+	b67_be_p451, b67_be_p29, b67_be_p34, b67_be_p633, b67_be_p106,
+	b67_be_p453, b67_be_p454, b67_be_p39, b67_be_p40, b67_be_p41,
+	b67_be_p91, b67_be_p43, b67_be_p109, b67_be_p629, b67_be_p550,
+	b67_be_p471, b67_be_p618, b67_be_p113, b67_be_p114, b67_be_p115,
 	b67_be_p116, b67_be_p117, b67_be_p55, b67_be_p56, b67_be_p57,
-	b67_be_p58, b67_be_p635, b67_be_p578, b67_be_p119, b67_be_p13,
-	b67_be_p624, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
-	b67_be_p350, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p350,
-	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p461,
+	b67_be_p58, b67_be_p630, b67_be_p573, b67_be_p119, b67_be_p13,
+	b67_be_p619, b67_be_p64, b67_be_p65, b67_be_p66, b67_be_p67,
+	b67_be_p348, b67_be_p69, b67_be_p70, b67_be_p122, b67_be_p348,
+	b67_be_p72, b67_be_p73, b67_be_p74, b67_be_p78, b67_be_p457,
 	NULL
 };
 
 static const u16 * const b67_be_rest_e39b[] = {
-	b67_be_p628,
+	b67_be_p623,
 	NULL
 };
 

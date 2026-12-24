@@ -612,7 +612,7 @@ static void b67_be_txcal_set(struct b67_wl *wl, unsigned int core,
 	b67_be_txcal_taps(wl, core, res->delay[core]);
 }
 
-/* After the captured calibration is loaded: that beside our own, or ours */
+/* After the captured calibration is loaded: that beside b67's own, or b67's */
 void b67_phy_be_txcal_load(struct b67_wl *wl)
 {
 	struct b67_be_txcal *res = &wl->phy_be->txcal;
@@ -654,7 +654,7 @@ void b67_phy_be_txcal_dump(struct b67_wl *wl, struct seq_file *s)
 		return;
 	}
 	seq_printf(s, "TX calibration: %s, end %d, %u us\n",
-		   res->used ? "our own" : "the captured one", res->err,
+		   res->used ? "b67's own" : "the captured one", res->err,
 		   res->us);
 	for (core = 0; core < B67_PHY_AX_CORES; core++)
 		seq_printf(s, "  RF core %u: I/Q %d %d (captured %d %d), LO %04x (%04x), delay %d (%d)\n",

@@ -108,7 +108,7 @@ MODULE_PARM_DESC(ax_rx_delay_us,
 #define B67_BE_PMU_MACREQ_MASK		0x068C
 #define B67_BE_XTAL_KHZ			40000
 #define B67_BE_CHIPCTL3_UNK_20		0x00100000
-/* High on the 5 GHz chip: for the front end, by where stock's code sets it [I] */
+/* The 5 GHz radio's front end: with it low, nothing goes in or out on the air */
 #define B67_BE_GPIO_BAND_5G		BIT(5)
 
 /* The bits of the I/O control that hold the warm reset engine's CPU [I] */
@@ -219,6 +219,16 @@ void b67_be_gpio_up(struct b67_wl *wl)
 	bcmn_cc_maskset32(cc, BCMN_CC_GPIOOUTEN, ~0, GENMASK(2, 0) | band);
 }
 
+/* The front end of the 5 GHz radio, its LNA with it, off or on again */
+void b67_be_front_end(struct b67_wl *wl, bool on)
+{
+	if (b67_band_2g(wl))
+		return;
+	bcmn_cc_maskset32(&wl->core->bus->drv_cc, BCMN_CC_GPIOOUT,
+			  ~B67_BE_GPIO_BAND_5G, on ? B67_BE_GPIO_BAND_5G : 0);
+	usleep_range(100, 200);
+}
+
 /*
  * The two M2M DMA cores: out of reset, no interrupt on and none latched, those
  * of a driver before this one either [T wl1 #210002-210053]
@@ -265,6 +275,31 @@ void b67_be_m2m_off(struct b67_wl *wl)
 }
 
 /*
+ * The PHY's reset [T2 wl1 #183164-183175]. Stock's pauses are 2, 1 and 101 us
+ * [pmap]. The clock on meanwhile is that of 20 MHz at 2.4 GHz and that of 80
+ * at 5, whatever the channel's width (capture of 1223-1829, wl0 #574348). Only
+ * stock's first up after the load has 20 at 5 GHz, too.
+ */
+static void b67_be_phy_reset(struct b67_wl *wl)
+{
+	struct bcmn_device *core = wl->core;
+	u32 bw = B67_BCMA_IOCTL_PHY_BW_20MHZ;
+
+	if (!b67_band_2g(wl))
+		bw = B67_BCMA_IOCTL_PHY_BW_80MHZ;
+	b67_ioctl_maskset(core, ~B67_BCMA_IOCTL_PHY_BW,
+			  bw | B67_BCMA_IOCTL_PHY_RESET | BCMN_IOCTL_FGC);
+	udelay(2);
+	b67_ioctl_maskset(core, ~B67_BCMA_IOCTL_PHY_BW, bw);
+	b67_ioctl_maskset(core, ~(B67_BCMA_IOCTL_PHY_RESET |
+				  B67_BCMA_IOCTL_PHY_CLKEN |
+				  BCMN_IOCTL_FGC), 0);
+	udelay(2);
+	b67_ioctl_maskset(core, ~0, B67_BCMA_IOCTL_PHY_CLKEN);
+	fsleep(100);
+}
+
+/*
  * Out of reset to the PHY's registers [T wl1 #211080-211190]. Stock does the
  * core's reset a second time after a read of the TSF; the state is the same.
  */
@@ -277,8 +312,6 @@ int b67_be_core_up(struct b67_wl *wl)
 		B67_SHMX_ICC_UNK_8800 + 8, B67_SHMX_ICC_UNK_8800 + 12,
 		B67_SHMX_ICC_UNK_8828,
 	};
-	/* At every bandwidth */
-	const u32 bw = B67_BCMA_IOCTL_PHY_BW_20MHZ;
 	struct bcmn_device *core = wl->core;
 	unsigned int i;
 	u32 tmp;
@@ -319,20 +352,7 @@ int b67_be_core_up(struct b67_wl *wl)
 		return -ETIMEDOUT;
 	}
 
-	/*
-	 * The PHY's reset [T2 wl1 #183164-183175]. Stock's pauses are 2, 1 and
-	 * 101 us [pmap]
-	 */
-	b67_ioctl_maskset(core, ~B67_BCMA_IOCTL_PHY_BW,
-			  bw | B67_BCMA_IOCTL_PHY_RESET | BCMN_IOCTL_FGC);
-	udelay(2);
-	b67_ioctl_maskset(core, ~B67_BCMA_IOCTL_PHY_BW, bw);
-	b67_ioctl_maskset(core, ~(B67_BCMA_IOCTL_PHY_RESET |
-				  B67_BCMA_IOCTL_PHY_CLKEN |
-				  BCMN_IOCTL_FGC), 0);
-	udelay(2);
-	b67_ioctl_maskset(core, ~0, B67_BCMA_IOCTL_PHY_CLKEN);
-	fsleep(100);
+	b67_be_phy_reset(wl);
 	b67_write16(wl, B67_MMIO_PHY0, 0);
 
 	bcmn_core_pll_ctl(core, B67_CLKCTLST_PLL_REQ,

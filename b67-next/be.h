@@ -28,6 +28,7 @@ void b67_be_detach(struct b67_wl *wl);
 int b67_be_fw_check(struct b67_wl *wl);
 void b67_be_pmu_init(struct b67_wl *wl);
 void b67_be_gpio_up(struct b67_wl *wl);
+void b67_be_front_end(struct b67_wl *wl, bool on);
 int b67_be_core_up(struct b67_wl *wl);
 void b67_be_m2m_off(struct b67_wl *wl);
 int b67_be_identify(struct b67_wl *wl);

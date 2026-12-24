@@ -539,6 +539,13 @@ static void b67_be_dccal_dcoe(struct b67_wl *wl, u16 chanspec)
 	unsigned int core, i;
 	bool ok = false;
 
+	/*
+	 * Stock leaves the front end on, and its measurement fails at times.
+	 * At 80 MHz the noise of the LNA kept it from its end in 13 of 17 ups,
+	 * all tries of an up alike; with the front end off it was good in 32 of
+	 * 32 in the same boot.
+	 */
+	b67_be_front_end(wl, false);
 	for (core = 0; core < B67_PHY_AX_CORES; core++) {
 		u16 co = b67_be_co(core);
 
@@ -564,6 +571,7 @@ static void b67_be_dccal_dcoe(struct b67_wl *wl, u16 chanspec)
 	}
 	if (!ok)
 		b67_be_dccal_failed(wl, "gains");
+	b67_be_front_end(wl, true);
 	for (core = 0; core < B67_PHY_AX_CORES; core++)
 		b67_phy_set(wl, 0x0754 + b67_be_co(core), 0x0010);
 	for (core = 0; core < B67_PHY_AX_CORES; core++) {

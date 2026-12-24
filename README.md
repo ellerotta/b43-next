@@ -26,7 +26,7 @@ and 140), as 802.11ax ones: see [`docs/bcm6764.md`](docs/bcm6764.md).
 | LCN | yes | HT20, A-MPDUs both ways, RX A-MSDUs |
 | LCN40 | yes | 2.4 GHz, HT at 20 and 40 MHz (40 MHz TBT), A-MPDUs and A-MSDUs both ways |
 | AC | yes | VHT up to 80 MHz on both bands, A-MPDUs and A-MSDUs both ways; radar channels with `B43_NEXT_DFS=y` |
-| AX | BCM6764: 2.4 GHz | b67. BCM6764: an access point on 2.4 GHz, HE at 20 MHz, A-MPDUs both ways, TX A-MSDUs; 5 GHz TBT. Rev 130: see driver-status.md |
+| AX | BCM6764: 2.4 and 5 GHz | b67. BCM6764: an access point on each band, HE up to 80 MHz, A-MPDUs both ways, TX A-MSDUs. Rev 130: see driver-status.md |
 
 TBT: to be tested on hardware. The PHY and radio revisions each family
 takes are in [`docs/driver-status.md`](docs/driver-status.md).
