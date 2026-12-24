@@ -75,6 +75,36 @@
 #define B67_HE_SU_TAIL			GENMASK_ULL(51, 46)
 
 /*
+ * U-SIG and EHT-SIG of an EHT MU PPDU to or from one station [std], which is
+ * EHT's SU PPDU: U-SIG-1 from bit 0, U-SIG-2 from bit 26, and from bit 48 on,
+ * where the CRC of U-SIG has passed, EHT-SIG. So the stock driver writes the
+ * PLCP of its entries [pmap], and its code reads that of a received one, which
+ * has the MCS and the streams too. Those are of the user field, whose first
+ * field, the STA-ID, is not there.
+ */
+#define B67_USIG_VERSION		GENMASK_ULL(2, 0)
+#define B67_USIG_BW			GENMASK_ULL(5, 3)
+#define B67_USIG_UL			BIT_ULL(6)
+#define B67_USIG_BSS_COLOR		GENMASK_ULL(12, 7)
+#define B67_USIG_TXOP			GENMASK_ULL(19, 13)
+#define B67_USIG_RESERVED1		GENMASK_ULL(25, 20)
+#define B67_USIG_TYPE			GENMASK_ULL(27, 26)
+#define  B67_USIG_TYPE_SU		1
+#define B67_USIG_RESERVED2		BIT_ULL(28)
+#define B67_USIG_RESERVED3		BIT_ULL(34)
+#define B67_EHT_SIG_GI_LTF		GENMASK_ULL(53, 52)
+#define  B67_EHT_SIG_GI_0_8		0	/* us, with the 2x LTF */
+#define  B67_EHT_SIG_GI_1_6		1	/* us, with the 2x LTF */
+#define  B67_EHT_SIG_GI_0_8_4X		2	/* us, with the 4x LTF */
+#define  B67_EHT_SIG_GI_3_2		3	/* us, with the 4x LTF */
+#define B67_EHT_SIG_NLTF		GENMASK_ULL(56, 54)
+#define B67_EHT_SIG_RESERVED		GENMASK_ULL(63, 61)
+/* Of a received one, from byte 8 of the SIG fields on */
+#define B67_EHT_USER_MCS		GENMASK(7, 4)
+#define B67_EHT_USER_NSTS		GENMASK(12, 9)
+#define B67_EHT_USER_LDPC		BIT(14)
+
+/*
  * Of a trigger frame [std]: its Common Info, bits 39:0 of it, and its User
  * Info, bits 31:12 of it, as the microcode's per-user TX status of a trigger
  * has them (ofdma-ul.md 9.2.1, 9.3 [M]). The trigger's Doppler bit is not in
@@ -119,6 +149,7 @@ enum b67_ppdu {
 	B67_PPDU_HE_SU,
 	B67_PPDU_HE_TB,			/* Of the format alone */
 	B67_PPDU_HE_ER_SU,
+	B67_PPDU_EHT_SU,
 	B67_PPDUS
 };
 
@@ -133,7 +164,7 @@ struct b67_rtap {
 
 /*
  * Their length before the frame of a received skb with the status @st
- * (b67_rx_rtap()): where the frame starts. An HT, VHT or HE PPDU has the
+ * (b67_rx_rtap()): where the frame starts. An HT, VHT, HE or EHT PPDU has the
  * L-SIG field, an HE one the HE field too.
  */
 static inline unsigned int b67_rtap_len(const struct ieee80211_rx_status *st)

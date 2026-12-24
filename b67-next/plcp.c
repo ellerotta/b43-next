@@ -4,8 +4,8 @@
  * The 802.11ax cores of the BCA SoCs: the rate of a received PPDU
  *
  * The PHY area of an RX buffer holds the SIG fields of the PPDU as received.
- * CCK, legacy OFDM, HT, VHT SU, HE SU and HE ER SU PPDUs are decoded, and HE
- * TB PPDUs known by their kind; how the others are laid out is not known.
+ * CCK, legacy OFDM, HT, VHT SU, HE SU, HE ER SU and EHT SU PPDUs are decoded,
+ * and HE TB PPDUs known by their kind; how the others are laid out is not known.
  */
 
 #include <linux/bitfield.h>
@@ -31,6 +31,14 @@
 #define  B67_PHY_KIND_HE		4
 #define  B67_PHY_KIND_HE_ER_SU		0x0c	/* Of 242 and 106 tones [hw] */
 #define  B67_PHY_KIND_HE_TB		0x1c	/* monitor.md 4.1 */
+/*
+ * Of EHT: the format in bits 2:0 and a type above, which is 3 of a triggered
+ * PPDU. The stock driver reads the types 0 to 2 alike [its code]; which of them
+ * an SU PPDU has was not captured.
+ */
+#define  B67_PHY_KIND_EHT		5
+#define  B67_PHY_KIND_EHT_1		0x0d
+#define  B67_PHY_KIND_EHT_2		0x15
 #define B67_PHY_SIG			4
 
 /* A CCK PPDU has its PLCP header in place of SIG fields */
@@ -357,6 +365,41 @@ static void b67_plcp_he_tb(struct ieee80211_rx_status *status,
 }
 
 /*
+ * An EHT PPDU of one user: U-SIG at @sig, and EHT-SIG from its byte 6 on, as
+ * the stock driver's code reads them. The CRC of U-SIG is not checked: whether
+ * the hardware leaves it there is not known. mac80211 6.12 has no radiotap
+ * field of EHT that a driver fills outside the TLVs, so there is none.
+ */
+static bool b67_plcp_eht_su(const u8 *sig, struct ieee80211_rx_status *status)
+{
+	static const u8 gi[] = {
+		[B67_EHT_SIG_GI_0_8]	= NL80211_RATE_INFO_EHT_GI_0_8,
+		[B67_EHT_SIG_GI_1_6]	= NL80211_RATE_INFO_EHT_GI_1_6,
+		[B67_EHT_SIG_GI_0_8_4X]	= NL80211_RATE_INFO_EHT_GI_0_8,
+		[B67_EHT_SIG_GI_3_2]	= NL80211_RATE_INFO_EHT_GI_3_2,
+	};
+	u64 usig = get_unaligned_le64(sig);
+	u16 user = get_unaligned_le16(sig + 8);
+	unsigned int bw = FIELD_GET(B67_USIG_BW, usig);
+	unsigned int mcs = FIELD_GET(B67_EHT_USER_MCS, user);
+
+	if (FIELD_GET(B67_USIG_VERSION, usig) || bw >= ARRAY_SIZE(b67_bws) ||
+	    FIELD_GET(B67_USIG_TYPE, usig) != B67_USIG_TYPE_SU ||
+	    FIELD_GET(B67_EHT_USER_NSTS, user) > 7)
+		return false;
+
+	status->encoding = RX_ENC_EHT;
+	status->bw = b67_bws[bw];
+	status->rate_idx = mcs;
+	/* MCS 14 and 15 are of one stream [std] */
+	status->nss = mcs > 13 ? 1 : FIELD_GET(B67_EHT_USER_NSTS, user) + 1;
+	status->eht.gi = gi[FIELD_GET(B67_EHT_SIG_GI_LTF, usig)];
+	if (user & B67_EHT_USER_LDPC)
+		status->enc_flags |= RX_ENC_FLAG_LDPC;
+	return true;
+}
+
+/*
  * The RU of a trigger's User Info [std], as mt76 and iwlwifi take it: its
  * size, and its offset among those of that size
  */
@@ -463,7 +506,7 @@ bool b67_plcp_he_tb_trig(struct ieee80211_rx_status *status,
 }
 
 /*
- * The L-SIG LENGTH of an HT, VHT or HE PPDU, of which its time on the air
+ * The L-SIG LENGTH of an HT, VHT, HE or EHT PPDU, of which its time on the air
  * follows (monitor.md 4.5, dma.md 6.4). Its RATE is that of 6 Mbit/s in all
  * [std], and is left out, as radiotap does not say how it has it.
  */
@@ -481,11 +524,11 @@ static void b67_plcp_lsig(const u8 *phy, struct ieee80211_rx_status *status,
 /*
  * Set the rate of @status, whose band is set, from the PHY area of a frame
  * of @len bytes with its FCS; and @rtap: its HE field for an HE SU, ER SU or TB
- * PPDU, and its L-SIG, of bytes 0 to 2, for one of those, HT or VHT. That of a
- * legacy PPDU, at bytes 4 to 6, has only the rate and the frame's length, which
- * radiotap has already. An HE rate without RX_FLAG_RADIOTAP_HE says that the
- * rate is not known: mac80211 shows none for it, as it has no other way to say
- * so.
+ * PPDU, and its L-SIG, of bytes 0 to 2, for one of those, HT, VHT or EHT. That
+ * of a legacy PPDU, at bytes 4 to 6, has only the rate and the frame's length,
+ * which radiotap has already. An HE rate without RX_FLAG_RADIOTAP_HE says that
+ * the rate is not known: mac80211 shows none for it, as it has no other way to
+ * say so.
  */
 enum b67_ppdu b67_plcp_parse(const u8 *phy, unsigned int len,
 			     struct ieee80211_rx_status *status,
@@ -543,6 +586,15 @@ enum b67_ppdu b67_plcp_parse(const u8 *phy, unsigned int len,
 		/* Its LENGTH is the trigger's UL Length (ofdma-ul.md 10.3) */
 		b67_plcp_he_tb(status, he);
 		ppdu = B67_PPDU_HE_TB;
+		goto lsig;
+	case B67_PHY_KIND_EHT:
+	case B67_PHY_KIND_EHT_1:
+	case B67_PHY_KIND_EHT_2:
+		/* A length of 0 modulo 3 [std] */
+		if (!b67_lsig(&phy[B67_PHY_LSIG], &rate, &length) ||
+		    length % 3 || !b67_plcp_eht_su(&phy[B67_PHY_SIG], status))
+			break;
+		ppdu = B67_PPDU_EHT_SU;
 		goto lsig;
 	}
 

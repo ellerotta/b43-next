@@ -1741,8 +1741,8 @@ static void b67_rx_rtap(struct sk_buff *skb,
 }
 
 /*
- * A VHT, HE SU or HE ER SU PPDU is an A-MPDU [std], all of whose MPDUs have
- * the RX-status entry of the PPDU (monitor.md 4.5, dma.md 12.4): radiotap's
+ * A VHT, HE SU, HE ER SU or EHT SU PPDU is an A-MPDU [std], all of whose MPDUs
+ * have the RX-status entry of the PPDU (monitor.md 4.5, dma.md 12.4): radiotap's
  * A-MPDU reference goes up by one at each new entry. Which MPDU is the last
  * is not known (4.5). An HE TB PPDU has the MPDUs of several users in one
  * entry (ofdma-ul.md 10.2), and the aggregation bit of HT is inferred: those
@@ -1752,7 +1752,7 @@ static void b67_rx_ampdu(const struct b67_rx *rx, enum b67_ppdu ppdu,
 			 struct ieee80211_rx_status *st)
 {
 	if (ppdu != B67_PPDU_VHT_SU && ppdu != B67_PPDU_HE_SU &&
-	    ppdu != B67_PPDU_HE_ER_SU)
+	    ppdu != B67_PPDU_HE_ER_SU && ppdu != B67_PPDU_EHT_SU)
 		return;
 	st->flag |= RX_FLAG_AMPDU_DETAILS;
 	st->ampdu_reference = rx->ampdu_ref;
@@ -3019,13 +3019,14 @@ void b67_rx_summary(struct b67_rx *rx)
 		 stats->entries, rx->fifo->nr,
 		 b67_read32(rx->wl, b67_rx_reg(rx, B67_DMA64_RXSTATUS)),
 		 stats->fifo0_seen);
-	dev_info(rx->cdev, "PPDUs: %u CCK, %u legacy OFDM, %u HT, %u VHT SU, %u HE SU, %u HE TB, %u not decoded; %u with a bad FCS, %u without their RX-status entry (%u interrupts left one for it), %u with that of the frame before; HE SU: %u of the GI 0.8 us, %u of 1.6 us, %u of 3.2 us, %u with STBC, %u with DCM; HE ER SU: %u\n",
+	dev_info(rx->cdev, "PPDUs: %u CCK, %u legacy OFDM, %u HT, %u VHT SU, %u HE SU, %u HE TB, %u EHT SU, %u not decoded; %u with a bad FCS, %u without their RX-status entry (%u interrupts left one for it), %u with that of the frame before; HE SU: %u of the GI 0.8 us, %u of 1.6 us, %u of 3.2 us, %u with STBC, %u with DCM; HE ER SU: %u\n",
 		 stats->ppdus[B67_PPDU_CCK],
 		 stats->ppdus[B67_PPDU_LEGACY],
 		 stats->ppdus[B67_PPDU_HT],
 		 stats->ppdus[B67_PPDU_VHT_SU],
 		 stats->ppdus[B67_PPDU_HE_SU],
 		 stats->ppdus[B67_PPDU_HE_TB],
+		 stats->ppdus[B67_PPDU_EHT_SU],
 		 stats->ppdus[B67_PPDU_OTHER], stats->bad_fcs,
 		 stats->no_entry, stats->entry_waits, stats->same_entry,
 		 stats->he_gi[NL80211_RATE_INFO_HE_GI_0_8],
