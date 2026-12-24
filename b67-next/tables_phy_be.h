@@ -68,7 +68,7 @@ enum b67_be_op {
 enum b67_be_fn {
 	B67_BE_FN_FGC,			/* The forced clock, on or off */
 	B67_BE_FN_RESET_CCA,
-	B67_BE_FN_RFSEQ,		/* The RF sequencer: reset to RX */
+	B67_BE_FN_RFSEQ,		/* The RF sequencer: enum b67_be_seq */
 	B67_BE_FN_RFSEQ_QUIET,		/* The same with the radio kept quiet */
 	B67_BE_FN_CLASSIFIER,		/* The PHY's classifier: bits 2:0 */
 	B67_BE_FN_CARRIER_SEARCH,	/* Off (1) and on again (0) */
@@ -80,6 +80,14 @@ enum b67_be_fn {
 	B67_BE_FN_DCCAL_DCOE,
 	B67_BE_FN_TSSI_SAMPLE,		/* The RF core */
 	B67_BE_FN_TSSI_SET,		/* The RF core */
+	B67_BE_FN_PAIR_CAL,		/* At 160 MHz: the pairs of ADCs */
+};
+
+/* The sequences of B67_BE_FN_RFSEQ */
+enum b67_be_seq {
+	B67_BE_SEQ_RX2TX,
+	B67_BE_SEQ_TX2RX,
+	B67_BE_SEQ_RESET2RX,
 };
 
 /* The memories of MEM */
@@ -94,7 +102,10 @@ struct b67_be_chanspec {
 	u16 chanspec;
 	/* The PHY's init, for the chanspec */
 	const u16 * const *init;
-	/* A switch to it, from one of the same width and from another width */
+	/*
+	 * A switch to it, from one of the same width and from another width; at
+	 * 160 MHz there are none
+	 */
 	const u16 * const *channel;
 	const u16 * const *width;
 	/*
@@ -112,7 +123,17 @@ struct b67_be_chanspec {
 extern const struct b67_be_chanspec b67_be_chanspecs[];
 extern const unsigned int b67_be_n_chanspecs;
 extern const u16 * const b67_be_tabs[];
-/* The ADC's calibration, of RF core 0 */
+/* The ADC's calibration, of RF core 0: up to 80 MHz, and at 160 */
 extern const u16 * const b67_be_afe[];
+extern const u16 * const b67_be_afe_160[];
+/*
+ * The parts of B67_BE_FN_PAIR_CAL: before its tries; of a try before the engine
+ * and after it, and once the radio is as before; at the end
+ */
+extern const u16 * const b67_be_pair_begin[];
+extern const u16 * const b67_be_pair_try[];
+extern const u16 * const b67_be_pair_stop[];
+extern const u16 * const b67_be_pair_back[];
+extern const u16 * const b67_be_pair_end[];
 
 #endif /* B67_TABLES_PHY_BE_H_ */

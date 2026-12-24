@@ -30,6 +30,11 @@ module_param_named(be_switch, b67_modparam_be_switch, bool, 0444);
 MODULE_PARM_DESC(be_switch,
 		 "BCM6764 PHY: change the channel without a whole init of the PHY; needs be_watch=0 (default 0)");
 
+static bool b67_modparam_be_160;
+module_param_named(be_160, b67_modparam_be_160, bool, 0444);
+MODULE_PARM_DESC(be_160,
+		 "BCM6764: 160 MHz at 5 GHz on the channels 36 to 64, where no radar detection is asked for (default 0)");
+
 /* The PHY DSP's data memory, from the radio's window on */
 #define B67_BE_DSP_DATA			0x6080000
 #define B67_BE_DSP_DATA_LEN		0x4000
@@ -56,10 +61,17 @@ MODULE_PARM_DESC(be_switch,
 	((wl)->chip->regs->shm_pwr_cck1 + 0x22 * (n) + 2 * (bw))
 #define B67_BE_RSP_NO_CCK		0x7e	/* At 5 GHz */
 
+static bool b67_be_is_160(u16 chanspec)
+{
+	return b67_chanspec_bw(chanspec) == 3;
+}
+
 static const struct b67_be_chanspec *b67_be_find(u16 chanspec)
 {
 	unsigned int i;
 
+	if (b67_be_is_160(chanspec) && !b67_modparam_be_160)
+		return NULL;
 	for (i = 0; i < b67_be_n_chanspecs; i++)
 		if (b67_be_chanspecs[i].chanspec == chanspec)
 			return &b67_be_chanspecs[i];
@@ -420,22 +432,73 @@ static int b67_be_vcocal_done(struct b67_wl *wl)
 	return err;
 }
 
+/* The radio's registers that a calibration of the ADCs changes, of a core */
+static const u16 b67_be_adc_regs[] = {
+	0x00fc, 0x0118, 0x008d, 0x011b, 0x00d0, 0x00c1, 0x00c2, 0x00a2,
+	0x001c, 0x00b0, 0x0068, 0x00bf, 0x0069, 0x009f, 0x00a0, 0x01fb,
+	0x0005, 0x01df, 0x002d, 0x0018, 0x0043, 0x004c, 0x004d, 0x00a3,
+	0x00a4, 0x00a5, 0x00a7,
+};
+
+struct b67_be_adc_saved {
+	u16 regs[B67_PHY_AX_CORES][ARRAY_SIZE(b67_be_adc_regs)];
+};
+
+static void b67_be_adc_save(struct b67_wl *wl, struct b67_be_adc_saved *old)
+{
+	unsigned int core, i;
+
+	for (core = 0; core < B67_PHY_AX_CORES; core++)
+		for (i = 0; i < ARRAY_SIZE(b67_be_adc_regs); i++)
+			old->regs[core][i] =
+				b67_radio_read(wl, b67_be_adc_regs[i] +
+						   b67_be_co(core));
+}
+
+static void b67_be_adc_restore(struct b67_wl *wl,
+			       const struct b67_be_adc_saved *old)
+{
+	unsigned int core, i;
+
+	for (core = 0; core < B67_PHY_AX_CORES; core++)
+		for (i = 0; i < ARRAY_SIZE(b67_be_adc_regs); i++)
+			b67_radio_write(wl, b67_be_adc_regs[i] +
+					b67_be_co(core), old->regs[core][i]);
+}
+
+/*
+ * The results of the second pair of ADCs, which is in use at 160 MHz alone,
+ * as those of the first [pmap: 12 sets of values of the three registers]
+ */
+static void b67_be_afecal_second(struct b67_wl *wl, u16 co)
+{
+	u16 a, b, c;
+
+	b67_radio_set(wl, 0x00a5 + co, 0x0180);
+	b67_radio_set(wl, 0x00c1 + co, 0x0f03);
+	a = b67_radio_read(wl, 0x003b + co);
+	b = b67_radio_read(wl, 0x003c + co);
+	c = b67_radio_read(wl, 0x0041 + co);
+	b67_radio_rmw(wl, 0x00a8 + co, 0x0fc0, (a & 0x3f) << 6);
+	b67_radio_rmw(wl, 0x00ab + co, 0x0fc0, (a >> 8 & 0x3f) << 6);
+	b67_radio_rmw(wl, 0x01bb + co, 0x7ff8,
+		      (b & 0x3f) << 9 | (b >> 8 & 0x3f) << 3);
+	b67_radio_rmw(wl, 0x01ba + co, 0x0fff,
+		      (c >> 8 & 0x3f) << 6 | (c & 0x3f));
+}
+
 /*
  * The calibration of the ADCs, both of each core: the program runs it with
  * the radio's registers of the list put aside, then its results go from three
  * registers, the first ADC's in bits 5:0 and the second's in 13:8, to where
- * they are used [T 818794-819854], [pmap: 120 sets of values of the three]
+ * they are used [T 818794-819854], [pmap: 120 sets of values of the three].
+ * At 160 MHz each core has two more [pmap].
  */
 static int b67_be_afecal(struct b67_wl *wl)
 {
-	static const u16 regs[] = {
-		0x00fc, 0x0118, 0x008d, 0x011b, 0x00d0, 0x00c1, 0x00c2, 0x00a2,
-		0x001c, 0x00b0, 0x0068, 0x00bf, 0x0069, 0x009f, 0x00a0, 0x01fb,
-		0x0005, 0x01df, 0x002d, 0x0018, 0x0043, 0x004c, 0x004d, 0x00a3,
-		0x00a4, 0x00a5, 0x00a7,
-	};
 	static const u16 bbmult[] = { 0x0063, 0x0073, 0x0067, 0x0077 };
-	u16 saved[B67_PHY_AX_CORES][ARRAY_SIZE(regs)];
+	bool four = b67_be_is_160(wl->phy_be->chanspec);
+	struct b67_be_adc_saved saved;
 	unsigned int core, i;
 	int err;
 
@@ -445,19 +508,14 @@ static int b67_be_afecal(struct b67_wl *wl)
 	/* Nothing transmitted: the multipliers, which come back after */
 	for (i = 0; i < ARRAY_SIZE(bbmult); i++)
 		b67_phy_be_table(wl, 0x32, bbmult[i], 1, NULL);
-	for (core = 0; core < B67_PHY_AX_CORES; core++)
-		for (i = 0; i < ARRAY_SIZE(regs); i++)
-			saved[core][i] = b67_radio_read(wl, regs[i] +
-							b67_be_co(core));
+	b67_be_adc_save(wl, &saved);
 	for (core = 0; core < B67_PHY_AX_CORES; core++) {
-		err = b67_be_run(wl, b67_be_afe[0], b67_be_co(core));
+		err = b67_be_run(wl, four ? b67_be_afe_160[0] : b67_be_afe[0],
+				 b67_be_co(core));
 		if (err)
 			return err;
 	}
-	for (core = 0; core < B67_PHY_AX_CORES; core++)
-		for (i = 0; i < ARRAY_SIZE(regs); i++)
-			b67_radio_write(wl, regs[i] + b67_be_co(core),
-					saved[core][i]);
+	b67_be_adc_restore(wl, &saved);
 	for (core = 0; core < B67_PHY_AX_CORES; core++) {
 		u16 co = b67_be_co(core);
 		u16 a, b, c;
@@ -473,6 +531,8 @@ static int b67_be_afecal(struct b67_wl *wl)
 		b67_radio_rmw(wl, 0x00ab + co, 0x003f, a >> 8 & 0x3f);
 		b67_radio_rmw(wl, 0x00aa + co, 0x0fff,
 			      (b >> 8 & 0x3f) << 6 | (c >> 8 & 0x3f));
+		if (four)
+			b67_be_afecal_second(wl, co);
 		b67_radio_set(wl, 0x00a3 + co, 0x0100);
 	}
 	return 0;
@@ -703,6 +763,249 @@ static unsigned int b67_be_mem(struct b67_wl *wl, u16 mem, u16 offset,
 	return 0;
 }
 
+/**************************************************
+ * The two pairs of ADCs at 160 MHz
+ **************************************************/
+
+/*
+ * At 160 MHz each RF core has two pairs of ADCs at work, and stock compares
+ * them [I]: a tone goes round inside the radio, an engine measures four levels
+ * and four numbers of each core, and those are what the PHY corrects the pairs
+ * by from then on. No capture has it yet: all of it is [pmap], with the
+ * engine's replies made up.
+ */
+#define B67_BE_PAIR_CTL			0x16a7
+#define  B67_BE_PAIR_CTL_START		0x0001
+#define  B67_BE_PAIR_CTL_ON		0x0002
+#define  B67_BE_PAIR_CTL_FIRST		0x4000	/* The first of two runs */
+#define B67_BE_PAIR_STATUS		0x16b0
+#define  B67_BE_PAIR_STATUS_DONE	0x2000
+#define  B67_BE_PAIR_STATUS_VAL		0x1fff
+#define B67_BE_PAIR_LEVEL_A		0x16a8
+#define B67_BE_PAIR_VAL			0x16a9
+#define B67_BE_PAIR_LEVEL_B		0x16aa
+/* What corrects them: bits that turn it on, levels in 1/32768, numbers */
+#define B67_BE_PAIR_ON			0x16a0
+#define  B67_BE_PAIR_ON_ALL		0x3330
+#define  B67_BE_PAIR_ON_MODE		0x000c
+#define B67_BE_PAIR_GAIN_A(first)	((first) ? 0x16a2 : 0x16a1)
+#define B67_BE_PAIR_GAIN_B(first)	((first) ? 0x2722 : 0x2721)
+#define B67_BE_PAIR_NUM_A(first)	((first) ? 0x16a4 : 0x16a3)
+#define B67_BE_PAIR_NUM_B(first)	((first) ? 0x16a6 : 0x16a5)
+#define B67_BE_PAIR_UNK_2720		0x2720
+
+/* Stock takes a level from 0.95 to 1 [pmap: the edges], else tries again */
+#define B67_BE_PAIR_LEVEL_LOW		0x799a
+#define B67_BE_PAIR_LEVEL_HIGH		0x8001
+#define B67_BE_PAIR_TRIES		3
+#define B67_BE_PAIR_US			200
+#define B67_BE_PAIR_POLLS		400
+
+/* What one run of the engine finds of a core */
+struct b67_be_pair {
+	u16 level[2];
+	u16 num[2];
+};
+
+/*
+ * The calibration's tone is in the first cells of two tables of each core,
+ * 0x47 and 0x155 of core 0: what was in the first goes further back in it, and
+ * from there to both [pmap]
+ */
+#define B67_BE_PAIR_CELLS		256
+#define B67_BE_PAIR_KEPT		0x0200
+
+static int b67_be_pair_tables(struct b67_wl *wl, bool save)
+{
+	static const u16 ids[B67_PHY_AX_CORES][2] = {
+		{ 0x0047, 0x0155 }, { 0x0067, 0x0175 },
+	};
+	u32 *cells = kmalloc_array(B67_BE_PAIR_CELLS, sizeof(*cells),
+				   GFP_KERNEL);
+	unsigned int core, t;
+
+	if (!cells)
+		return -ENOMEM;
+	for (core = 0; core < B67_PHY_AX_CORES; core++) {
+		u16 co = b67_be_co(core);
+
+		b67_phy_clear(wl, 0x16f1 + co, 0x0001);
+		b67_phy_clear(wl, 0x1630 + co, 0x0001);
+		b67_phy_set(wl, 0x1631 + co, 0x0001);
+		b67_phy_ax_tbl_lock(wl);
+		b67_axtab_read_bulk_locked(wl, ids[core][0],
+					   save ? 0 : B67_BE_PAIR_KEPT, 32,
+					   B67_BE_PAIR_CELLS, cells);
+		b67_phy_ax_tbl_unlock(wl);
+		for (t = 0; t < (save ? 1 : 2); t++)
+			b67_axtab_write_bulk(wl, ids[core][t],
+					     save ? B67_BE_PAIR_KEPT : 0, 32,
+					     B67_BE_PAIR_CELLS, cells);
+		b67_phy_set(wl, 0x16f1 + co, 0x0001);
+		b67_phy_set(wl, 0x1630 + co, 0x0001);
+		b67_phy_clear(wl, 0x1631 + co, 0x0001);
+	}
+	kfree(cells);
+	return 0;
+}
+
+/* One run of the engine on the cores of @cores; whether each came to its end */
+static bool b67_be_pair_run(struct b67_wl *wl, u8 cores, bool first,
+			    struct b67_be_pair *res)
+{
+	unsigned int core, i;
+	bool ok = true;
+
+	for (core = 0; core < B67_PHY_AX_CORES; core++) {
+		u16 co = b67_be_co(core);
+
+		if (!(cores & BIT(core)))
+			continue;
+		b67_phy_rmw(wl, B67_BE_PAIR_CTL + co, B67_BE_PAIR_CTL_FIRST,
+			    first ? B67_BE_PAIR_CTL_FIRST : 0);
+		if (first) {
+			b67_phy_rmw(wl, B67_BE_PAIR_CTL + co, 0x3fe0, 0x01e0);
+			b67_phy_rmw(wl, B67_BE_PAIR_CTL + co, 0x001c, 0x0018);
+		}
+		b67_phy_set(wl, B67_BE_PAIR_CTL + co, 0x8000);
+		b67_phy_clear(wl, B67_BE_PAIR_CTL + co, 0x8000);
+		b67_phy_set(wl, B67_BE_PAIR_ON + co, B67_BE_PAIR_ON_ALL);
+		b67_phy_clear(wl, B67_BE_PAIR_ON + co, B67_BE_PAIR_ON_MODE);
+	}
+	for (core = 0; core < B67_PHY_AX_CORES; core++) {
+		u16 co = b67_be_co(core);
+
+		b67_phy_clear(wl, B67_BE_PAIR_CTL + co, B67_BE_PAIR_CTL_ON);
+		b67_phy_set(wl, B67_BE_PAIR_CTL + co, B67_BE_PAIR_CTL_ON);
+		b67_phy_set(wl, B67_BE_PAIR_CTL + co, B67_BE_PAIR_CTL_START);
+	}
+	for (core = 0; core < B67_PHY_AX_CORES; core++) {
+		u16 co = b67_be_co(core);
+		u16 status = 0;
+
+		if (!(cores & BIT(core)))
+			continue;
+		for (i = 0; i < B67_BE_PAIR_POLLS; i++) {
+			b67_be_pause(B67_BE_PAIR_US);
+			status = b67_phy_read(wl, B67_BE_PAIR_STATUS + co);
+			if (status & B67_BE_PAIR_STATUS_DONE)
+				break;
+		}
+		ok &= !!(status & B67_BE_PAIR_STATUS_DONE);
+		res[core].num[0] = b67_phy_read(wl, B67_BE_PAIR_VAL + co);
+		res[core].num[1] = b67_phy_read(wl, B67_BE_PAIR_STATUS + co) &
+				   B67_BE_PAIR_STATUS_VAL;
+		res[core].level[0] = b67_phy_read(wl, B67_BE_PAIR_LEVEL_A + co);
+		res[core].level[1] = b67_phy_read(wl, B67_BE_PAIR_LEVEL_B + co);
+	}
+	return ok;
+}
+
+static bool b67_be_pair_good(const struct b67_be_pair *p)
+{
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(p->level); i++)
+		if (p->level[i] < B67_BE_PAIR_LEVEL_LOW ||
+		    p->level[i] > B67_BE_PAIR_LEVEL_HIGH)
+			return false;
+	return true;
+}
+
+/* Both runs; the cores of @cores that have no result */
+static u8 b67_be_pair_measure(struct b67_wl *wl, u8 cores)
+{
+	struct b67_be_pair res[2][B67_PHY_AX_CORES] = {};
+	unsigned int core, first;
+	bool ended;
+	u8 left = 0;
+
+	ended = b67_be_pair_run(wl, cores, true, res[1]);
+	ended &= b67_be_pair_run(wl, cores, false, res[0]);
+	for (core = 0; core < B67_PHY_AX_CORES; core++) {
+		u16 co = b67_be_co(core);
+
+		b67_phy_clear(wl, B67_BE_PAIR_UNK_2720 + co, 0x03ff);
+		if (!(cores & BIT(core)))
+			continue;
+		if (!ended || !b67_be_pair_good(&res[0][core]) ||
+		    !b67_be_pair_good(&res[1][core])) {
+			left |= BIT(core);
+		} else {
+			for (first = 0; first < 2; first++) {
+				const struct b67_be_pair *p = &res[first][core];
+
+				b67_phy_write(wl, B67_BE_PAIR_NUM_A(first) + co,
+					      p->num[0]);
+				b67_phy_write(wl, B67_BE_PAIR_NUM_B(first) + co,
+					      p->num[1]);
+				b67_phy_write(wl, B67_BE_PAIR_GAIN_A(first) + co,
+					      p->level[0]);
+				b67_phy_write(wl, B67_BE_PAIR_GAIN_B(first) + co,
+					      p->level[1]);
+			}
+			b67_phy_set(wl, B67_BE_PAIR_ON + co,
+				    B67_BE_PAIR_ON_ALL);
+		}
+		b67_phy_clear(wl, B67_BE_PAIR_CTL + co, B67_BE_PAIR_CTL_ON);
+	}
+	return left;
+}
+
+/* The pairs of a core taken as equal, as stock does after its last try */
+static void b67_be_pair_equal(struct b67_wl *wl, unsigned int core)
+{
+	static const u16 one[] = {
+		0x16a1, 0x16a2, 0x2721, 0x2722, 0x2723, 0x2724, 0x2725, 0x2726,
+	};
+	static const u16 none[] = {
+		0x16a3, 0x16a5, 0x2727, 0x2729, 0x16a4, 0x16a6, 0x2728, 0x272a,
+	};
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(one); i++)
+		b67_phy_write(wl, one[i] + b67_be_co(core), 0x8000);
+	for (i = 0; i < ARRAY_SIZE(none); i++)
+		b67_phy_write(wl, none[i] + b67_be_co(core), 0);
+}
+
+static int b67_be_run_list(struct b67_wl *wl, const u16 * const *list);
+
+static int b67_be_pair_cal(struct b67_wl *wl)
+{
+	u8 left = B67_PHY_AX_CORE_MASK;
+	struct b67_be_adc_saved saved;
+	unsigned int i, core;
+	int err;
+
+	err = b67_be_pair_tables(wl, true);
+	if (!err)
+		err = b67_be_run_list(wl, b67_be_pair_begin);
+	for (i = 0; !err && left && i < B67_BE_PAIR_TRIES; i++) {
+		b67_be_adc_save(wl, &saved);
+		err = b67_be_run_list(wl, b67_be_pair_try);
+		if (err)
+			break;
+		left = b67_be_pair_measure(wl, left);
+		err = b67_be_run_list(wl, b67_be_pair_stop);
+		b67_be_adc_restore(wl, &saved);
+		if (!err)
+			err = b67_be_run_list(wl, b67_be_pair_back);
+	}
+	if (err)
+		return err;
+	for (core = 0; core < B67_PHY_AX_CORES; core++)
+		if (left & BIT(core))
+			b67_be_pair_equal(wl, core);
+	if (left) {
+		wl->phy_be->timeouts++;
+		dev_warn(&wl->core->dev, "PHY: no comparison of the ADCs of the RF cores 0x%x\n",
+			 left);
+	}
+	err = b67_be_run_list(wl, b67_be_pair_end);
+	return err ?: b67_be_pair_tables(wl, false);
+}
+
 static int b67_be_call(struct b67_wl *wl, unsigned int fn, u16 arg)
 {
 	switch (fn) {
@@ -713,7 +1016,11 @@ static int b67_be_call(struct b67_wl *wl, unsigned int fn, u16 arg)
 		b67_be_reset_cca(wl);
 		break;
 	case B67_BE_FN_RFSEQ:
-		return b67_be_rfseq(wl, B67_BE_RFSEQ_RESET2RX);
+		return b67_be_rfseq(wl, arg == B67_BE_SEQ_RX2TX ?
+					B67_BE_RFSEQ_RX2TX :
+					arg == B67_BE_SEQ_TX2RX ?
+					B67_BE_RFSEQ_TX2RX :
+					B67_BE_RFSEQ_RESET2RX);
 	case B67_BE_FN_RFSEQ_QUIET:
 		return b67_be_rfseq_quiet(wl);
 	case B67_BE_FN_CLASSIFIER:
@@ -743,6 +1050,8 @@ static int b67_be_call(struct b67_wl *wl, unsigned int fn, u16 arg)
 	case B67_BE_FN_TSSI_SET:
 		b67_be_tssi_set(wl, arg);
 		break;
+	case B67_BE_FN_PAIR_CAL:
+		return b67_be_pair_cal(wl);
 	}
 	return 0;
 }
@@ -1027,10 +1336,11 @@ static void b67_phy_be_defaults(struct b67_wl *wl)
 	wl->ax.rxchain = B67_PHY_AX_CORE_MASK;
 }
 
-/* Those of 20 MHz first, then the wider ones: so is the table */
+/* Those of 20 MHz first, then the wider ones, 160 MHz last: so is the table */
 static bool b67_phy_be_chandata(unsigned int i, u16 *chanspec, u32 *flags)
 {
-	if (i >= b67_be_n_chanspecs)
+	if (i >= b67_be_n_chanspecs ||
+	    !b67_be_find(b67_be_chanspecs[i].chanspec))
 		return false;
 	*chanspec = b67_be_chanspecs[i].chanspec;
 	*flags = b67_chanspec_bw(*chanspec) ? B67_CHANDATA_WIDE : 0;
@@ -1060,13 +1370,13 @@ static void b67_be_abort(struct b67_wl *wl)
  * What takes the PHY to a chanspec from the one before without an init: what
  * the stock driver writes for a switch when it runs on a model of the
  * registers [I]. It depends on the width before, not on the channel. NULL if
- * the PHY is not as an init and its calibration left it.
+ * the PHY is not as an init and its calibration left it, or at 160 MHz.
  */
 static const u16 * const *b67_be_switch_list(const struct b67_phy_be *be,
 					     const struct b67_be_chanspec *cs)
 {
 	if (!b67_modparam_be_switch || !be->chanspec || be->crs ||
-	    be->desense.level || be->txcal.ran)
+	    be->desense.level || be->txcal.ran || b67_be_is_160(be->chanspec))
 		return NULL;
 	return b67_chanspec_bw(be->chanspec) == b67_chanspec_bw(cs->chanspec) ?
 	       cs->channel : cs->width;
@@ -1089,7 +1399,7 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running)
 	const struct b67_be_chanspec *cs = b67_be_find(chanspec);
 	static const u32 bw[] = {
 		B67_BCMA_IOCTL_PHY_BW_20MHZ, B67_BCMA_IOCTL_PHY_BW_40MHZ,
-		B67_BCMA_IOCTL_PHY_BW_80MHZ,
+		B67_BCMA_IOCTL_PHY_BW_80MHZ, B67_BCMA_IOCTL_BE_PHY_BW_160MHZ,
 	};
 	struct b67_phy_be *be = wl->phy_be;
 	struct bcmn_device *core = wl->core;
@@ -1113,7 +1423,7 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running)
 	b67_phy_be_switch_analog(wl, true);
 	bcmn_awrite32(core, BCMN_IOCTL,
 		      (bcmn_aread32(core, BCMN_IOCTL) &
-		       ~B67_BCMA_IOCTL_PHY_BW) | bw[b67_chanspec_bw(chanspec)]);
+		       ~B67_BCMA_IOCTL_BE_PHY_BW) | bw[b67_chanspec_bw(chanspec)]);
 
 	err = b67_be_run_list(wl, list ?: cs->init);
 	if (err) {

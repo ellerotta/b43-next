@@ -287,10 +287,10 @@ static void b67_be_phy_reset(struct b67_wl *wl)
 
 	if (!b67_band_2g(wl))
 		bw = B67_BCMA_IOCTL_PHY_BW_80MHZ;
-	b67_ioctl_maskset(core, ~B67_BCMA_IOCTL_PHY_BW,
+	b67_ioctl_maskset(core, ~B67_BCMA_IOCTL_BE_PHY_BW,
 			  bw | B67_BCMA_IOCTL_PHY_RESET | BCMN_IOCTL_FGC);
 	udelay(2);
-	b67_ioctl_maskset(core, ~B67_BCMA_IOCTL_PHY_BW, bw);
+	b67_ioctl_maskset(core, ~B67_BCMA_IOCTL_BE_PHY_BW, bw);
 	b67_ioctl_maskset(core, ~(B67_BCMA_IOCTL_PHY_RESET |
 				  B67_BCMA_IOCTL_PHY_CLKEN |
 				  BCMN_IOCTL_FGC), 0);

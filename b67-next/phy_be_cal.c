@@ -519,7 +519,8 @@ static int b67_be_txcal_measure(struct b67_wl *wl, unsigned int core,
  * The measurement, before the captured one is loaded: the state that stock has
  * it in after an init. With the MAC suspended, no carrier search and the TX
  * power's loop off. Whatever it does, the PHY is as before it afterwards; the
- * captured values stay in use after a failure.
+ * captured values stay in use after a failure. Not at 160 MHz, where the
+ * phases of stock's tones are not known.
  */
 void b67_phy_be_txcal(struct b67_wl *wl)
 {
@@ -533,7 +534,8 @@ void b67_phy_be_txcal(struct b67_wl *wl)
 	int step = 8, err = 0;
 
 	memset(res, 0, sizeof(*res));
-	if (!(b67_modparam_be_cal & B67_BE_CAL_RUN))
+	if (!(b67_modparam_be_cal & B67_BE_CAL_RUN) ||
+	    b67_chanspec_bw(be->chanspec) == 3)
 		return;
 	old = kmalloc(sizeof(*old), GFP_KERNEL);
 	if (!old)
