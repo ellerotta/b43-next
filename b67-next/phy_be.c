@@ -28,7 +28,7 @@
 static bool b67_modparam_be_switch;
 module_param_named(be_switch, b67_modparam_be_switch, bool, 0444);
 MODULE_PARM_DESC(be_switch,
-		 "BCM6764 PHY: change the channel without a whole init of the PHY (default 0)");
+		 "BCM6764 PHY: change the channel without a whole init of the PHY; needs be_watch=0 (default 0)");
 
 /* The PHY DSP's data memory, from the radio's window on */
 #define B67_BE_DSP_DATA			0x6080000

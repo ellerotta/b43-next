@@ -4,7 +4,7 @@
  * The BCM6764's PHY while it runs: the noise and the CCA's thresholds that
  * follow it, and the radio's temperature
  *
- * Off by default, a bit of be_watch for each job. References as in phy_be.c.
+ * A bit of be_watch for each job. References as in phy_be.c.
  */
 
 #include <linux/delay.h>
@@ -25,10 +25,10 @@
 #define B67_BE_JOB_TEMP			0x4	/* Read the temperature */
 #define B67_BE_JOB_DESENSE		0x8	/* Less gain under interference */
 
-static unsigned int b67_modparam_be_watch;
+static unsigned int b67_modparam_be_watch = B67_BE_JOB_NOISE | B67_BE_JOB_CRS;
 module_param_named(be_watch, b67_modparam_be_watch, uint, 0444);
 MODULE_PARM_DESC(be_watch,
-		 "BCM6764 PHY's periodic jobs: 1 measures the noise, 2 also has the CCA's thresholds follow it, 4 reads the temperature, 8 lowers the sensitivity under interference (default 0)");
+		 "BCM6764 PHY's periodic jobs: 1 measures the noise, 2 also has the CCA's thresholds follow it, 4 reads the temperature, 8 lowers the sensitivity under interference (default 3)");
 
 /*
  * Stock's tick [T 1130651-1151995], and the temperature's, each 10th: 10.24 s
