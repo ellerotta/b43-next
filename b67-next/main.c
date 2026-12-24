@@ -795,15 +795,27 @@ static bool b67_agg_tid(u16 tid)
 	return tid < IEEE80211_FIRST_TSPEC_TSID;
 }
 
-/* Asks for a session of the frame's TID, but the frame goes out without one */
-static void b67_agg_ask(struct ieee80211_sta *sta, struct sk_buff *skb)
+/*
+ * Asks for a session of the frame's TID, but the frame goes out without one.
+ * Not for an EAPOL frame of the station interface on the 802.11be cores:
+ * mac80211 holds the next one until the session is there, and the last message
+ * of a handshake then goes out after the new key is set, with a key that the
+ * AP has not yet.
+ */
+static void b67_agg_ask(struct b67_wl *wl, struct ieee80211_sta *sta,
+			struct sk_buff *skb)
 {
-	struct b67_agg *agg = &b67_sta_priv(sta)->agg;
+	const struct ieee80211_tx_info *info = IEEE80211_SKB_CB(skb);
+	struct b67_sta *s = b67_sta_priv(sta);
 	struct ieee80211_hdr *hdr = (void *)skb->data;
+	struct b67_agg *agg = &s->agg;
 	u16 tid;
 
-	if (IEEE80211_SKB_CB(skb)->flags & IEEE80211_TX_CTL_AMPDU ||
+	if (info->flags & IEEE80211_TX_CTL_AMPDU ||
 	    !b67_is_qos_data(hdr->frame_control))
+		return;
+	if (wl->chip->be && s->mgd &&
+	    info->control.flags & IEEE80211_TX_CTRL_PORT_CTRL_PROTO)
 		return;
 	tid = ieee80211_get_tid(hdr);
 	if (b67_agg_refusal(sta) || !b67_agg_tid(tid) ||
@@ -1016,7 +1028,7 @@ static bool b67_tx_one(struct b67_wl *wl, struct ieee80211_sta *sta,
 	u16 visit = READ_ONCE(wl->visit);
 
 	if (sta)
-		b67_agg_ask(sta, skb);
+		b67_agg_ask(wl, sta, skb);
 	if (visit)
 		return b67_visit_tx(wl, skb, visit);
 	if (modparam_ax_tpc)
