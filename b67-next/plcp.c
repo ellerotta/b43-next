@@ -4,8 +4,8 @@
  * The 802.11ax cores of the BCA SoCs: the rate of a received PPDU
  *
  * The PHY area of an RX buffer holds the SIG fields of the PPDU as received.
- * CCK, legacy OFDM, HT, VHT SU and HE SU PPDUs are decoded, and HE TB PPDUs
- * known by their kind; how the others are laid out is not known.
+ * CCK, legacy OFDM, HT, VHT SU, HE SU and HE ER SU PPDUs are decoded, and HE
+ * TB PPDUs known by their kind; how the others are laid out is not known.
  */
 
 #include <linux/bitfield.h>
@@ -29,6 +29,7 @@
 #define  B67_PHY_KIND_HT		2
 #define  B67_PHY_KIND_VHT		3
 #define  B67_PHY_KIND_HE		4
+#define  B67_PHY_KIND_HE_ER_SU		0x0c	/* Of 242 and 106 tones [hw] */
 #define  B67_PHY_KIND_HE_TB		0x1c	/* monitor.md 4.1 */
 #define B67_PHY_SIG			4
 
@@ -117,18 +118,28 @@ static bool b67_plcp_cck(const u8 *phy, unsigned int len,
 	return false;
 }
 
+/* The SIG fields of an HT or VHT PPDU, as one number from bit 0 of the first */
+static u64 b67_ht_vht_sig(const u8 *phy)
+{
+	return get_unaligned_le32(&phy[B67_PHY_SIG]) |
+	       (u64)get_unaligned_le16(&phy[B67_PHY_SIG + 4]) << 32;
+}
+
+/*
+ * Not of MCS 32, nor of unequal modulation, which b67 does not announce: a
+ * station's last RX rate may be no such one, as cfg80211 has no bitrate for it
+ */
 static bool b67_plcp_ht(const u8 *phy, unsigned int len,
 			struct ieee80211_rx_status *status)
 {
-	u64 sig = get_unaligned_le32(&phy[B67_PHY_SIG]) |
-		  (u64)get_unaligned_le16(&phy[B67_PHY_SIG + 4]) << 32;
+	u64 sig = b67_ht_vht_sig(phy);
 	unsigned int rate, length;
 
 	if (!b67_lsig(&phy[B67_PHY_LSIG], &rate, &length) ||
 	    !(sig & B67_HT_RESERVED) || (sig & B67_HT_TAIL) ||
 	    b67_sig_crc(sig, B67_HT_VHT_CRC_OFS) !=
 	    FIELD_GET(B67_HT_VHT_CRC, sig) ||
-	    FIELD_GET(B67_HT_MCS, sig) > 76)
+	    FIELD_GET(B67_HT_MCS, sig) > 31)
 		return false;
 	if (!(sig & B67_HT_AGGREGATION) &&
 	    FIELD_GET(B67_HT_LENGTH, sig) != len)
@@ -147,15 +158,14 @@ static bool b67_plcp_ht(const u8 *phy, unsigned int len,
 	return true;
 }
 
-static const u8 b67_bws[] = {
+const u8 b67_bws[4] = {
 	RATE_INFO_BW_20, RATE_INFO_BW_40, RATE_INFO_BW_80, RATE_INFO_BW_160,
 };
 
 static bool b67_plcp_vht_su(const u8 *phy,
 			    struct ieee80211_rx_status *status)
 {
-	u64 sig = get_unaligned_le32(&phy[B67_PHY_SIG]) |
-		  (u64)get_unaligned_le16(&phy[B67_PHY_SIG + 4]) << 32;
+	u64 sig = b67_ht_vht_sig(phy);
 	unsigned int rate, length, group, nsts;
 	bool stbc = sig & B67_VHT_STBC;
 
@@ -190,19 +200,31 @@ static bool b67_plcp_vht_su(const u8 *phy,
  */
 static const u8 b67_he_ltfs[8] = { 0, 1, 2, 2, 3, 3, 4, 4 };
 
-static bool b67_plcp_he_su(u64 sig, struct ieee80211_rx_status *status,
+/*
+ * An HE SU PPDU, or with @er an HE ER SU one, whose SIG-A is the same but for
+ * the Bandwidth field: its RU in the primary 20 MHz, of 242 tones with MCS 0
+ * to 2, or the upper one of 106 tones with MCS 0, of one stream [std]. Where
+ * the RU is in the 80 MHz, which radiotap has too, is not marked known: the
+ * PHY area does not have it.
+ */
+static bool b67_plcp_he_su(u64 sig, bool er,
+			   struct ieee80211_rx_status *status,
 			   struct ieee80211_radiotap_he *he)
 {
+	unsigned int mcs = FIELD_GET(B67_HE_SU_MCS, sig);
+	unsigned int bw = FIELD_GET(B67_HE_SU_BW, sig);
 	bool dcm = sig & B67_HE_SU_DCM;
 	bool stbc = sig & B67_HE_SU_STBC;
 	bool doppler = sig & B67_HE_SU_DOPPLER;
-	unsigned int nsts, ltf, gi;
+	unsigned int nsts, nss, ltf, gi;
 
 	if (!(sig & B67_HE_SU_FORMAT) || !(sig & B67_HE_SU_RESERVED1) ||
 	    !(sig & B67_HE_SU_RESERVED2) || (sig & B67_HE_SU_TAIL) ||
 	    (b67_sig_crc(sig, B67_HE_CRC_OFS) & 0xF) !=
-	    FIELD_GET(B67_HE_CRC, sig) ||
-	    FIELD_GET(B67_HE_SU_MCS, sig) > 11)
+	    FIELD_GET(B67_HE_CRC, sig) || mcs > 11)
+		return false;
+	if (er && (bw > B67_HE_ER_SU_106 ||
+		   mcs > (bw == B67_HE_ER_SU_106 ? 0 : 2)))
 		return false;
 
 	switch (FIELD_GET(B67_HE_SU_GI_LTF, sig)) {
@@ -232,13 +254,21 @@ static bool b67_plcp_he_su(u64 sig, struct ieee80211_rx_status *status,
 		nsts = FIELD_GET(B67_HE_SU_NSTS_DOPPLER, sig) + 1;
 	else
 		nsts = FIELD_GET(B67_HE_SU_NSTS, sig) + 1;
-	if (stbc && nsts != 2)
+	nss = stbc ? 1 : nsts;
+	if ((stbc && nsts != 2) || (er && nss != 1))
 		return false;
 
 	status->encoding = RX_ENC_HE;
-	status->bw = b67_bws[FIELD_GET(B67_HE_SU_BW, sig)];
-	status->rate_idx = FIELD_GET(B67_HE_SU_MCS, sig);
-	status->nss = stbc ? 1 : nsts;
+	if (er) {
+		status->bw = RATE_INFO_BW_HE_RU;
+		status->he_ru = bw == B67_HE_ER_SU_106 ?
+				NL80211_RATE_INFO_HE_RU_ALLOC_106 :
+				NL80211_RATE_INFO_HE_RU_ALLOC_242;
+	} else {
+		status->bw = b67_bws[bw];
+	}
+	status->rate_idx = mcs;
+	status->nss = nss;
 	status->he_dcm = dcm;
 	status->he_gi = gi;
 	if (sig & B67_HE_SU_LDPC)
@@ -249,7 +279,8 @@ static bool b67_plcp_he_su(u64 sig, struct ieee80211_rx_status *status,
 	status->flag |= RX_FLAG_RADIOTAP_HE;
 
 	/* mac80211 adds what is in the status */
-	he->data1 = cpu_to_le16(IEEE80211_RADIOTAP_HE_DATA1_FORMAT_SU |
+	he->data1 = cpu_to_le16((er ? IEEE80211_RADIOTAP_HE_DATA1_FORMAT_EXT_SU :
+				      IEEE80211_RADIOTAP_HE_DATA1_FORMAT_SU) |
 				IEEE80211_RADIOTAP_HE_DATA1_BSS_COLOR_KNOWN |
 				IEEE80211_RADIOTAP_HE_DATA1_BEAM_CHANGE_KNOWN |
 				IEEE80211_RADIOTAP_HE_DATA1_UL_DL_KNOWN |
@@ -449,12 +480,12 @@ static void b67_plcp_lsig(const u8 *phy, struct ieee80211_rx_status *status,
 
 /*
  * Set the rate of @status, whose band is set, from the PHY area of a frame
- * of @len bytes with its FCS; and @rtap: its HE field for an HE SU or TB PPDU,
- * and its L-SIG, of bytes 0 to 2, for an HT, VHT, HE SU or HE TB one. That of
- * a legacy PPDU, at bytes 4 to 6, has only the rate and the frame's length,
- * which radiotap has already. An HE rate without RX_FLAG_RADIOTAP_HE says
- * that the rate is not known: mac80211 shows none for it, as it has no other
- * way to say so.
+ * of @len bytes with its FCS; and @rtap: its HE field for an HE SU, ER SU or TB
+ * PPDU, and its L-SIG, of bytes 0 to 2, for one of those, HT or VHT. That of a
+ * legacy PPDU, at bytes 4 to 6, has only the rate and the frame's length, which
+ * radiotap has already. An HE rate without RX_FLAG_RADIOTAP_HE says that the
+ * rate is not known: mac80211 shows none for it, as it has no other way to say
+ * so.
  */
 enum b67_ppdu b67_plcp_parse(const u8 *phy, unsigned int len,
 			     struct ieee80211_rx_status *status,
@@ -463,6 +494,7 @@ enum b67_ppdu b67_plcp_parse(const u8 *phy, unsigned int len,
 	struct ieee80211_radiotap_he *he = &rtap->he;
 	unsigned int rate, length;
 	enum b67_ppdu ppdu;
+	bool er;
 	u64 sig;
 
 	switch (phy[B67_PHY_KIND]) {
@@ -491,14 +523,21 @@ enum b67_ppdu b67_plcp_parse(const u8 *phy, unsigned int len,
 		ppdu = B67_PPDU_VHT_SU;
 		goto lsig;
 	case B67_PHY_KIND_HE:
+	case B67_PHY_KIND_HE_ER_SU:
+		er = phy[B67_PHY_KIND] == B67_PHY_KIND_HE_ER_SU;
 		sig = get_unaligned_le32(&phy[B67_PHY_SIG]) |
 		      (u64)get_unaligned_le24(&phy[B67_PHY_SIG + 4]) << 32;
 
-		/* A length of 1 modulo 3: an HE SU PPDU, or a triggered one */
+		/*
+		 * A LENGTH of 1 modulo 3: an HE SU PPDU, or a triggered one;
+		 * of 2: an HE ER SU PPDU, or an HE MU one [std], whose kind is
+		 * another, not known, and its SIG-A too: it is not decoded
+		 */
 		if (!b67_lsig(&phy[B67_PHY_LSIG], &rate, &length) ||
-		    length % 3 != 1 || !b67_plcp_he_su(sig, status, he))
+		    length % 3 != (er ? 2 : 1) ||
+		    !b67_plcp_he_su(sig, er, status, he))
 			break;
-		ppdu = B67_PPDU_HE_SU;
+		ppdu = er ? B67_PPDU_HE_ER_SU : B67_PPDU_HE_SU;
 		goto lsig;
 	case B67_PHY_KIND_HE_TB:
 		/* Its LENGTH is the trigger's UL Length (ofdma-ul.md 10.3) */

@@ -145,6 +145,15 @@ else ifneq ($(shell grep -sw 'define kzalloc_obj' $(b43n-slab)),)
 $(error b43-next: kzalloc_obj() without kzalloc_flex(): 6.18.33-6.18.38 are not supported)
 endif
 
+# Not in all kernels: mac80211's DTIM count of beacon templates (compat.h). Its
+# header is that of the backports, if the build has them, else the kernel's.
+b67n-mac80211 := $(firstword $(wildcard $(patsubst -I%,%/net/mac80211.h, \
+		   $(filter -I%,$(NOSTDINC_FLAGS)) -I$(srctree)/include)))
+ifneq ($(shell grep -sw ieee80211_beacon_set_dtim_count \
+	  $(b67n-mac80211) /dev/null),)
+ccflags-y += -DB67_HAVE_DTIM_COUNT=1
+endif
+
 obj-m += b43-next.o
 
 ifneq ($(B43_NEXT_KERNEL_BUS),y)

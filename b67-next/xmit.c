@@ -33,6 +33,7 @@
 #include <net/mac80211.h>
 
 #include "xmit.h"
+#include "ofdma.h"
 #include "plcp.h"
 #include "phy_common.h"
 #include "dma.h"
@@ -40,6 +41,7 @@
 #include "be.h"
 #include "rc.h"
 #include "rx.h"
+#include "twt.h"
 
 /*
  * HT packet-format and timing algorithms are adapted from brcmsmac's
@@ -100,7 +102,7 @@ bool b67_txstatus_ba_has(const struct b67_txstatus *status,
 			 const struct ieee80211_hdr *hdr)
 {
 	u16 sn = IEEE80211_SEQ_TO_SN(le16_to_cpu(hdr->seq_ctrl));
-	unsigned int off = (sn - status->ba_ssn) & IEEE80211_MAX_SN;
+	unsigned int off = ieee80211_sn_sub(sn, status->ba_ssn);
 
 	return off < 64 && (status->ba_bitmap & BIT_ULL(off));
 }
@@ -120,9 +122,9 @@ bool b67_txstatus_ba_has(const struct b67_txstatus *status,
  * frames: b67_be_queue(). Their registers and forms are at B67_BE_QUEUES.
  */
 
-static bool modparam_ax_tx;
+static bool modparam_ax_tx = true;
 module_param_named(ax_tx, modparam_ax_tx, bool, 0444);
-MODULE_PARM_DESC(ax_tx, "Transmit: needs ax_cal=4 (default: off)");
+MODULE_PARM_DESC(ax_tx, "Transmit: needs ax_cal=4 (default: on)");
 
 static bool modparam_ax_tx_epoch = true;
 module_param_named(ax_tx_epoch, modparam_ax_tx_epoch, bool, 0644);
@@ -176,7 +178,16 @@ MODULE_PARM_DESC(ax_tx_log,
  * user, but those that b67_tx_frame() keeps on theirs
  */
 #define B67_TXQ_USER			5
-#define B67_TXQS_ALL			(B67_TXQ_USER + B67_DL_USERS_MAX)
+/*
+ * Then those of the members of TWT agreements, of each from its activation to
+ * its teardown (b67_tx_twt()): one for each access category, 0x00 and its ACI,
+ * as stock's: BE on 0x00, BK on 0x01, VI on 0x02 (mac/sr-twt.md 3.11.6 [M]),
+ * so VO on 0x03 [I]. Two members have 0x00 in turn, each in its own service
+ * periods, on our hardware; stock was seen with one alone.
+ */
+#define B67_TXQ_TWT			(B67_TXQ_USER + B67_DL_USERS_MAX)
+#define B67_TXQ_SEL_TWT			0x00
+#define B67_TXQS_ALL			(B67_TXQ_TWT + IEEE80211_NUM_ACS)
 /* A station's frames of its sessions as it switches: on no queue */
 #define B67_TX_ROUTE_SHUT		B67_TXQS_ALL
 #define B67_XMT_SLOTS			2048
@@ -197,7 +208,7 @@ MODULE_PARM_DESC(ax_tx_log,
  * its own above that is not known.
  */
 #define B67_TXQ_MAX			511
-#define B67_TXQ_METAS			512	/* A power of two over that */
+#define B67_TXQ_METAS			512	/* b67_txq_meta() */
 /* Suppressed ones of a station, beside those of sessions */
 #define B67_TX_HELD_MAX			64
 /* mac80211's that wait, at most (b67_tx_frame()) */
@@ -234,7 +245,11 @@ MODULE_PARM_DESC(ax_tx_log,
  * What may be in flight of a station's sessions: in bytes the longest A-MPDU of
  * HT, or the station's own if that is longer (VHT's, and HE's with its
  * extension), so that no A-MPDU is too long whatever the hardware does. The
- * hardware ends an A-MPDU at the longest PPDU.
+ * hardware ends an A-MPDU at the longest PPDU, and at the length in the link
+ * record. A station that takes less than HT's longest depends on that, as it
+ * has more in flight than one A-MPDU: with only that word of it changed, the
+ * stock driver's A-MPDUs to one of 8 KB had 5 MPDUs and to one of 16 KB 10
+ * (rates-ax-qa.md Q1, Q3 [M]), what fits of 1500-byte packets [I].
  */
 #define B67_AMPDU_LEN			65535
 #define B67_AMPDU_DELIMITER		4
@@ -356,23 +371,32 @@ static_assert(offsetof(struct b67_ul_frame, rec) == 36);
  * RSSI and 0x17 (h13), its UL streams - 1 and MCS (h14); and h11, 6 at stock's
  * first admission and 64 at the later ones, taken here to be 6 until the
  * station had a trigger (b67_ul_user.triggered [I]). The others hold stock's
- * constants, whose meaning is U-13; the rest is 0.
+ * constants, whose meaning is U-13; the rest is 0. h21 is 0 while the station
+ * takes one stream (15.2 [M]). In the update of a user's streams h11 was 5 in
+ * both that were captured and h10 another in each (15.6 [M]): what they are
+ * is not known, and here they are those of the one to as many streams.
  */
 #define B67_UL_REC_INDEX		0
+#define B67_UL_REC_H10			10
+#define  B67_UL_H10			0x05B4
+#define  B67_UL_H10_UPDATE_1SS		0x32CD
+#define  B67_UL_H10_UPDATE		0x31D4
 #define B67_UL_REC_H11			11
 #define  B67_UL_H11_FIRST		6
 #define  B67_UL_H11_LATER		64
+#define  B67_UL_H11_UPDATE		5
 #define B67_UL_REC_H13			13
 #define B67_UL_REC_H14			14
 #define  B67_UL_H14_MCS			GENMASK(3, 0)
-#define  B67_UL_H14_NSS			GENMASK(7, 4)	/* Streams - 1 [I] */
+#define  B67_UL_H14_NSS			GENMASK(7, 4)	/* Streams - 1 (14.7) */
+#define B67_UL_REC_H21			21
+#define  B67_UL_H21			0x0FFF
 
 static const struct {
 	u8 h;
 	u16 val;
 } b67_ul_rec_unk[] = {
-	{ 1, 0xffff }, { 3, 0xffff }, { 4, 0x0180 }, { 10, 0x05b4 },
-	{ 20, 0x0fff }, { 21, 0x0fff },
+	{ 1, 0xffff }, { 3, 0xffff }, { 4, 0x0180 }, { 20, 0x0fff },
 };
 
 /*
@@ -382,7 +406,10 @@ static const struct {
  * trigger's users, 11:8 the status's place among them [I]. Words 1 to 3 have
  * the trigger's Common Info bits 15:0 and 39:16 and its User Info bits 31:12,
  * then bits 11:0 where its AID12 would be [std]; package 2 word 2 the UL
- * target RSSI. Package 1 word 2 bits 31:24 are U-14.
+ * target RSSI. Package 2 has what came back (14.12): word 0 bits 31:16 the
+ * MPDUs received, QoS nulls too [M], 12:4 those with the ones of errors [I];
+ * word 1 bits 31:24 the QoS nulls [I], 23:0 the bytes [M]. Package 1 word 2
+ * bits 31:24 are U-14.
  *
  * Bits 11:0 of word 3 are 0x600 and the user's index in every one of stock's
  * (9.2.1 [M]), and 0x000 and the index in b67's: the index (0 or 1, as the
@@ -399,6 +426,8 @@ static const struct {
 #define B67_UL_TRIG_W3_UNK		GENMASK(11, 8)
 #define  B67_UL_TRIG_UNK_STOCK		0x6
 #define B67_UL_TRIG_W3_INDEX		GENMASK(7, 0)
+#define B67_UL_TRIG_W4_MPDUS		GENMASK(31, 16)
+#define B67_UL_TRIG_W5_NULLS		GENMASK(31, 24)
 #define B67_UL_TRIG_W6_RSSI		GENMASK(23, 16)
 
 /* Bits of word 0 of either package of a TX status */
@@ -523,18 +552,18 @@ static void b67_skb_set_reposts(struct sk_buff *skb, enum b67_repost kind,
 struct b67_tx_meta {
 	struct sk_buff *skb;
 	dma_addr_t dma[B67_TX_PIECES];
-	u8 pieces;			/* Buffers, each with an XMT descriptor */
 	unsigned int len;
 	u32 gen;			/* Of the slot */
-	u16 id;
 	u32 post;			/* tx->id_posts as it was posted */
+	u16 id;
+	u8 pieces;			/* Buffers, each with an XMT descriptor */
 	u8 slot;
 	u8 bss;				/* Of a frame on 0x24 */
+	u8 mic;				/* With the slot's key: its MIC, or 0 */
 	bool rates;			/* Of the slot's rate record */
 	bool ampdu;			/* In a block ack session */
 	bool routable;			/* Of a session of BE: see route[] */
 	bool received;			/* Says a block ack */
-	u8 mic;				/* With the slot's key: its MIC, or 0 */
 	bool raw;
 	bool ps;			/* Answers a PS-Poll or a trigger */
 };
@@ -566,29 +595,48 @@ struct b67_txq {
 	struct b67_dmadesc64 *aqm;
 	u32 xmt_dma;
 	u32 aqm_dma;
-	struct b67_tx_meta *meta;	/* By AQM slot: b67_txq_meta() */
+	struct b67_tx_meta *meta;	/* b67_txq_meta() */
 	u16 aqm_slots;			/* Of the AQM ring, a power of two */
-	u16 xmt_wr;			/* Next descriptor to use */
-	u16 aqm_wr;
-	u16 aqm_rd;			/* Oldest frame in flight */
-	bool epoch;
-	u8 aqm_wraps;			/* BE: times that aqm_wr went around */
 	u16 ids;			/* BE: the count of its frame IDs */
-	struct b67_be_tries head;	/* BE */
-	struct b67_run run;		/* That of the last frame posted */
 	const struct b67_dl_user *dl;		/* Of a queue of a user in use */
 	const struct b67_dl_layout *layout;	/* That dl is of */
-	unsigned int posted;
-	unsigned int done;
-	unsigned int acked;
-	unsigned int suppressed;
-	unsigned int lost;		/* Of a status that came for a later one */
-	u64 depth;			/* Frames in flight as each was posted */
-	unsigned int depth_max;
-	unsigned int full;		/* Frames of b67_op_tx() that found it */
-	bool rung;			/* Of a user's, since its last status */
-	unsigned int refills;		/* Statuses that ended a wait */
+	/* From 0 at each up */
+	struct_group(state,
+		u16 xmt_wr;		/* Next descriptor to use */
+		u16 aqm_wr;
+		u16 aqm_rd;		/* Oldest frame in flight */
+		bool epoch;
+		u8 aqm_wraps;		/* BE: times that aqm_wr went around */
+		struct b67_be_tries head;	/* BE */
+		struct b67_run run;	/* That of the last frame posted */
+		bool rung;		/* Of a user's, since its last status */
+		unsigned int posted;
+		unsigned int done;
+		unsigned int acked;
+		unsigned int suppressed;
+		unsigned int lost;	/* Of a status that came for a later one */
+		unsigned int depth_max;
+		u64 depth;		/* Frames in flight as each was posted */
+		unsigned int full;	/* Frames of b67_op_tx() that found it */
+		unsigned int refills;	/* Statuses that ended a wait */
+		/* Of b67_tx_progress(): its done, and the samples since it moved */
+		unsigned int seen;
+		unsigned int still;
+	);
 };
+
+/*
+ * The data of the frame in an AQM slot. Two in flight never have the same, as
+ * they are fewer than these and one after the other in the ring.
+ */
+static struct b67_tx_meta *b67_txq_meta(const struct b67_txq *q,
+					unsigned int slot)
+{
+	BUILD_BUG_ON(B67_TXQ_MAX >= B67_TXQ_METAS);
+	BUILD_BUG_ON(B67_AQM_SLOTS % B67_TXQ_METAS);
+	BUILD_BUG_ON(B67_BE_AQM_SLOTS % B67_TXQ_METAS);
+	return &q->meta[slot % B67_TXQ_METAS];
+}
 
 /* On BE, of an access class: its last frame's slot, and the changes of it */
 struct b67_be_turn {
@@ -630,48 +678,54 @@ struct b67_ul_post {
 struct b67_tx_ul {
 	struct b67_ul_frame *buf;	/* B67_UL_BUFS, coherent */
 	dma_addr_t buf_dma;
-	u16 xmt_wr;
-	u16 aqm_wr;
-	unsigned int wr;		/* Free running: posted */
-	unsigned int rd;		/* Back or lost */
-	struct b67_ul_post post[B67_UL_BUFS];
-	unsigned int posted;
-	unsigned int back;		/* Of statuses of one or more */
-	unsigned int lost;		/* Before one that came back */
-	unsigned int no_frame;		/* Statuses of 0x25 of none */
-	unsigned int busy;		/* Posts refused: no room */
-	unsigned int not_one;		/* Statuses of other than one frame */
-	u32 last[8];			/* The last status of one */
-	/*
-	 * The last frame lost: what it was, the trigger statuses from its post
-	 * to the status that showed it lost, and word 0 of the statuses of
-	 * 0x25 before and after it
-	 */
-	struct b67_ul_post lost_post;
-	unsigned int lost_trigs;
-	u32 lost_w0[2];
+	/* From 0 at each up */
+	struct_group(state,
+		u16 xmt_wr;
+		u16 aqm_wr;
+		unsigned int wr;	/* Free running: posted */
+		unsigned int rd;	/* Back or lost */
+		struct b67_ul_post post[B67_UL_BUFS];
+		unsigned int posted;
+		unsigned int back;	/* Of statuses of one or more */
+		unsigned int lost;	/* Before one that came back */
+		unsigned int no_frame;	/* Statuses of 0x25 of none */
+		unsigned int busy;	/* Posts refused: no room */
+		unsigned int not_one;	/* Statuses of other than one frame */
+		u32 last[8];		/* The last status of one */
+		/*
+		 * The last frame lost: what it was, the trigger statuses from
+		 * its post to the status that showed it lost, and word 0 of the
+		 * statuses of 0x25 before and after it
+		 */
+		struct b67_ul_post lost_post;
+		unsigned int lost_trigs;
+		u32 lost_w0[2];
+		unsigned int trig_statuses;
+		unsigned int trig_events;	/* Triggers: by the count of the ID */
+		/*
+		 * Of the count's steps: their sum, which counts the triggers
+		 * whose statuses were not read too, and those back, of a late
+		 * status; the count after the last step forward
+		 */
+		unsigned int trig_count;
+		unsigned int trig_back;
+		u8 trig_at;
+		unsigned int trig_by[B67_UL_USERS_MAX + 1];	/* Of their users */
+		unsigned int trig_other;	/* Of an index that is no user's */
+		unsigned int trig_unk_stock;	/* With w3 bits 11:8 stock's 6 */
+		u16 trig_unk_seen;	/* The values of those bits, by bit */
+		u16 trig_cookie;
+		u32 trig_last[8];
+	);
 	/* The slots of the users, whose triggers' statuses are kept */
 	DECLARE_BITMAP(users, B67_STAS);
-	unsigned int trig_statuses;
-	unsigned int trig_events;	/* Triggers: by the count of the ID */
-	/*
-	 * Of the count's steps: their sum, which counts the triggers whose
-	 * statuses were not read too, and those back, of a late status; the
-	 * count after the last step forward
-	 */
-	unsigned int trig_count;
-	unsigned int trig_back;
-	u8 trig_at;
-	unsigned int trig_by[B67_UL_USERS_MAX + 1];	/* Of their users */
-	unsigned int trig_other;	/* Of an index that is no user's */
-	unsigned int trig_unk_stock;	/* With w3 bits 11:8 stock's 6 */
-	u16 trig_unk_seen;		/* The values of those bits, by bit */
-	u16 trig_cookie;
-	u32 trig_last[8];
 	seqcount_spinlock_t seq;
 	/* Of each slot since its station joined: the latest at trig_n - 1 */
 	struct b67_ul_trig trig[B67_STAS][B67_UL_TRIGS];
 	unsigned int trig_n[B67_STAS];
+	/* And what they brought: MPDUs, and those of them that are QoS nulls */
+	u32 trig_mpdus[B67_STAS];
+	u32 trig_nulls[B67_STAS];
 };
 
 struct b67_tx {
@@ -679,11 +733,6 @@ struct b67_tx {
 	struct ieee80211_hw *hw;
 	struct device *cdev;
 	struct device *dma_dev;
-
-	/* Since the up: the caller's frames, and those not posted */
-	atomic_t frames;
-	atomic_t dropped;
-
 	unsigned int rings;		/* B67_TX_QUEUES or B67_BE_QUEUES */
 	void *ring[B67_BE_QUEUES];
 	dma_addr_t ring_dma[B67_BE_QUEUES];
@@ -692,148 +741,194 @@ struct b67_tx {
 	bool be;
 	u32 ctl_coherent;		/* Of the engines' control, or 0 */
 	u32 aqm_coherent;		/* Of the AQM descriptors, or 0 */
-	/* Which queue a station's TID has, or 0: none yet; and those had */
-	u8 queue_of[B67_STAS][IEEE80211_NUM_UPS];
-	DECLARE_BITMAP(queues_had, B67_BE_QUEUES);
-	DECLARE_BITMAP(joined, B67_STAS);	/* Slots with a station */
-	unsigned int queues_shared;	/* Frames on that of another TID */
-	unsigned int queues_none;	/* Frames that there was none for */
-	unsigned int queues_back;	/* Given back */
 	unsigned int queues_end;	/* The number after the last to give */
-	unsigned int queues_free;	/* Of stations', not given */
-	unsigned int slots_none;	/* Slots that have none */
-	unsigned int left_flushed;	/* Frames of stations that left */
-	/* A queue did not stop: b67_tx_progress() tells no more statuses */
-	bool hung;
-	unsigned int hung_status;	/* The count of them as it did not */
-	struct b67_be_turn turns[B67_TXQS];	/* Of each access class */
 	u16 group_sn[B67_BSSES];	/* The next group data's */
+	/* From 0 at each up, but the numbers of what is free */
+	struct_group(be_state,
+		/* Which queue a station's TID has, or 0: none; and those had */
+		u8 queue_of[B67_STAS][IEEE80211_NUM_UPS];
+		DECLARE_BITMAP(queues_had, B67_BE_QUEUES);
+		DECLARE_BITMAP(joined, B67_STAS);	/* Slots in use */
+		unsigned int queues_free;	/* Of stations', not given */
+		unsigned int slots_none;	/* Slots that have none */
+		unsigned int queues_back;	/* Given back */
+		/* Frames: on that of another TID, without one, of who left */
+		unsigned int queues_shared;
+		unsigned int queues_none;
+		unsigned int left_flushed;
+		/*
+		 * A queue did not stop, at that count of statuses:
+		 * b67_tx_progress() tells no more
+		 */
+		bool hung;
+		unsigned int hung_status;
+		struct b67_be_turn turns[B67_TXQS];	/* By access class */
+	);
 
 	/*
 	 * The TX NAPI's own: the statuses read from the FIFO and not handled
-	 * yet, txs_rd to txs_wr (free running), in txs[] at the end
+	 * yet, txs_rd to txs_wr (free running), in txs[] at the end. From 0 at
+	 * each up.
 	 */
-	unsigned int txs_rd;
-	unsigned int txs_wr;
-	unsigned int txs_read_max;	/* The most read in one poll */
-	unsigned int txs_reads[4];	/* Polls that read under 4, 12, 32, more */
-	unsigned int txs_full;		/* Reads that stopped at a full ring */
+	struct_group(fifo,
+		unsigned int txs_rd;
+		unsigned int txs_wr;
+		unsigned int txs_read_max;	/* The most read in one poll */
+		unsigned int txs_reads[4];	/* Polls that read under 4, 12, 32, more */
+		unsigned int txs_full;	/* Reads that stopped at a full ring */
+		/* Packages without their other one, and counts past an A-MPDU */
+		unsigned int status_odd;
+		bool txs_half;		/* The first package of one is in txs_pkg */
+	);
+	u32 txs_pkg[4];
 
-	spinlock_t lock;		/* Everything below but txs[] */
+	spinlock_t lock;		/* Everything below but txs[] and these */
+	/* Since the up: the caller's frames, and those not posted */
+	atomic_t frames;
+	atomic_t dropped;
 	bool on;
-	u16 allowed;			/* Chanspec to transmit on, or 0: none */
-	u16 visit;			/* Of B67_TX_F_VISIT, or 0: none */
-	bool refusal_logged;		/* Since the last change of it */
-	unsigned int refused;
-	bool paused;			/* As b67_tx_pause() */
 	bool waits;			/* Some do: new ones go after them */
+	u16 visit;			/* Of B67_TX_F_VISIT, or 0: none */
 	struct sk_buff_head waiting;	/* mac80211's, in turn */
-	unsigned int waited;
 	u32 qsel;			/* What the queue select register holds */
-	/* Queues of frames of B67_TX_F_MORE */
-	DECLARE_BITMAP(unrung, B67_BE_QUEUES);
-	u16 id_counter;
-	u32 id_posts;			/* Frames that got a count of it */
-	u16 group_counter;
-	/* Of the BSSes: the last frame on 0x24, and those in flight there */
-	u16 group_id[B67_BSSES];
-	unsigned int group_pending[B67_BSSES];
-	u8 bss_slot[B67_BSSES];		/* BE: of the link record, 0 if off */
-	/*
-	 * The BSSes whose group frames for after a DTIM the host holds, a bit
-	 * by BSS index (b67_tx_group_hold()), and those frames, in order
-	 */
-	u16 group_hold;
-	struct sk_buff_head group_held[B67_BSSES];
-	unsigned int group_released;
-	unsigned int group_dropped;	/* The oldest, over the limit */
-	/*
-	 * mac80211's group data for at once that waits behind those of its BSS
-	 * on 0x24, by BSS index, and those of no more such, for the poll to
-	 * post (b67_tx_frame()); how many waited so, there or held
-	 */
-	struct sk_buff_head group_after[B67_BSSES];
-	struct sk_buff_head group_out;
-	unsigned int group_behind;
+	/* From 0 at each up */
+	struct_group(state,
+		u16 allowed;		/* Chanspec to transmit on, or 0: none */
+		bool refusal_logged;	/* Since the last change of it */
+		bool paused;		/* As b67_tx_pause() */
+		/* Queues of frames of B67_TX_F_MORE */
+		DECLARE_BITMAP(unrung, B67_BE_QUEUES);
+		u16 id_counter;
+		u16 group_counter;
+		u32 id_posts;		/* Frames that got a count of it */
+		u16 group_id[B67_BSSES];	/* Of a BSS's last on 0x24 */
+		u8 bss_slot[B67_BSSES];	/* BE: of the link record, 0 if off */
+		/*
+		 * The BSSes whose group frames for after a DTIM the host holds,
+		 * a bit by BSS index (b67_tx_group_hold())
+		 */
+		u16 group_hold;
+		/* The rate that a status's MPDUs report, of the first of them */
+		struct {
+			unsigned int status;	/* Its number, tx->status's */
+			const struct b67_rc *rc;	/* Its station's, or NULL */
+			struct b67_tx_cb_rate rate;
+		} report;
+		/*
+		 * Of a station's sessions (b67_tx_refill()): the bytes of
+		 * B67_TX_GATE_US at its first rate, as its last turn had them
+		 */
+		unsigned int gate[B67_STAS];
+		struct ieee80211_key_conf *key[B67_TX_SLOTS];
+		struct b67_sta *sta[B67_STAS];	/* Those with records */
+		/* DL OFDMA: stations of which none are taken, as theirs drain */
+		DECLARE_BITMAP(switching, B67_STAS);
+		unsigned long users;	/* The queues of users in use, a bit each */
+		/* Members of TWT agreements: on those queues (b67_tx_twt()) */
+		DECLARE_BITMAP(twt, B67_STAS);
+		u16 twt_sp[B67_STAS];	/* The service period: b67_tx_twt_sp() */
+		u8 twt_of[B67_STAS];	/* Its agreement, for twt_back */
+	);
+	/* Of the frames in flight: 0 at each up, and as the down frees them */
+	struct_group(pending,
+		unsigned int group_pending[B67_BSSES];	/* On 0x24 */
+		unsigned int slot_pending[B67_TX_SLOTS];
+		/* Stations whose link record waits for those: b67_tx_link_wait() */
+		DECLARE_BITMAP(link_wait, B67_STAS);
+		/* Of which they answer a PS-Poll or a trigger (meta->ps) */
+		unsigned int ps_pending[B67_STAS];
+		/* Of which with the key */
+		unsigned int key_pending[B67_TX_SLOTS];
+		unsigned int ampdu_len[B67_STAS];	/* Bytes of those of sessions */
+		unsigned int routed[B67_STAS];	/* Of sessions of BE: route[] */
+		/*
+		 * Of a station's sessions: the frames that its last TX status
+		 * lets in past gate[]
+		 */
+		unsigned int refill[B67_STAS];
+	);
+	wait_queue_head_t drained;	/* Of b67_tx_wait(), at each status */
 	struct b67_txq *q;
 	unsigned int queues;		/* B67_TXQS_ALL or B67_BE_QUEUES */
 	unsigned int group_q;		/* That of the frames after a DTIM */
-	unsigned int slot_pending[B67_TX_SLOTS];
-	/* Stations whose link record waits for those: b67_tx_link_wait() */
-	DECLARE_BITMAP(link_wait, B67_STAS);
-	/* Of which they answer a PS-Poll or a trigger (meta->ps) */
-	unsigned int ps_pending[B67_STAS];
-	wait_queue_head_t drained;	/* Of b67_tx_wait(), at each status */
-	unsigned int key_pending[B67_TX_SLOTS];	/* Of which with the key */
-	unsigned int ampdu_len[B67_STAS];	/* Bytes of those of sessions */
+	/* The group frames that the host holds, by BSS index, in order */
+	struct sk_buff_head group_held[B67_BSSES];
 	/*
-	 * Of a station's sessions (b67_tx_refill()): the bytes of
-	 * B67_TX_GATE_US at its first rate, as its last turn had them, and the
-	 * frames that its last TX status lets in past them
+	 * mac80211's group data for at once that waits behind those of its BSS
+	 * on 0x24, by BSS index, and those of no more such, for the poll to
+	 * post (b67_tx_frame())
 	 */
-	unsigned int gate[B67_STAS];
-	unsigned int refill[B67_STAS];
-	/* Statuses of sessions under the gate and at it; frames of refills */
-	unsigned int gate_under;
-	unsigned int gate_over;
-	unsigned int gate_refilled;
-	struct ieee80211_key_conf *key[B67_TX_SLOTS];
-	struct b67_sta *sta[B67_STAS];		/* Those with records */
+	struct sk_buff_head group_after[B67_BSSES];
+	struct sk_buff_head group_out;
+	u16 key_wait;			/* BSS indexes: b67_tx_key_wait() */
+	u8 key_bss;			/* AX: that of the group key */
 	u32 gen[B67_STAS];		/* How many have left the slot */
 	/* DL OFDMA: the queue of a station's frames of its sessions of BE */
 	u8 route[B67_STAS];
-	unsigned int routed[B67_STAS];		/* Those in flight */
-	DECLARE_BITMAP(switching, B67_STAS);	/* None taken: they drain */
-	unsigned long users;		/* The queues of users in use, a bit each */
 	struct sk_buff_head held[B67_STAS];	/* To post again, by slot */
 	DECLARE_BITMAP(held_pmq, B67_STAS);	/* There are suppressed ones */
 	DECLARE_BITMAP(held_first, B67_STAS);		/* Newer ones wait for some */
 	unsigned long held_since[B67_STAS];	/* The first of those, in jiffies */
 	unsigned int held_frames;
-	unsigned int again;		/* Held, then posted again, without: */
-	unsigned int flushed;		/* Not tried, in no session, the same */
-	unsigned int flushed_given_up;
-	unsigned int failed;		/* In a session, and posted again */
-	unsigned int not_tried;		/* The same, after one that failed */
-	unsigned int given_up;		/* In a session */
-	/* MPDUs of the suppressed statuses, by their reason; those logged */
-	unsigned int supp_by[16];
-	u16 supp_logged;
 	struct sk_buff *given_up_last;	/* Of those in the list being made */
 	/* The first rate of a turn's frames (B67_TX_F_TURN), of the station of rc */
 	struct {
 		const struct b67_rc *rc;
 		u16 first;
+		/* Of the last b67_tx_admit(), for that of B67_TX_F_LOOK */
+		const struct b67_tx_limit *limit;
+		unsigned int ac;
+		bool looked, admit;	/* It is made already, and what it was */
+		enum b67_turn end;
 	} turn;
-	/* The rate of a status's report, for its MPDUs after the first */
-	struct {
-		unsigned int status;	/* Its number, tx->status's */
-		const struct b67_rc *rc;
-		struct b67_rc_report r;
-	} report;
 	struct sk_buff_head gone;	/* To free, once the list is made */
-	unsigned int gone_frames;	/* Of stations or keys that left */
-	unsigned int gone_first;	/* Of stations, not posted */
-	unsigned int filtered;		/* Given back for a station that dozes */
-	unsigned int filtered_retried;	/* And not for the first time */
-	unsigned int filtered_no_buf;	/* And not to be buffered */
-	/* Of mac80211's IEEE80211_TX_CTRL_PS_RESPONSE: posted, back, of EOSP */
-	unsigned int ps_posted;
-	unsigned int ps_done;
-	unsigned int ps_eosp;
-	unsigned int regrouped;		/* Suppressed, then for after a DTIM again */
-	/* Packet numbers at the post (b67_tx_pn()): mac80211's kept, new ones */
-	unsigned int pn_kept;
-	unsigned int pn_new;
-	unsigned int posts_logged;
-	unsigned int status_logged;
-	unsigned int status;		/* Pairs of TX status packages read */
-	unsigned int status_odd;	/* Of which not as expected */
-	unsigned int status_no_frame;
-	unsigned int status_pm;		/* With PM indicated (ax_staps) */
+	/* Counts since the up */
+	struct_group(stats,
+		unsigned int status;	/* Pairs of TX status packages read */
+		unsigned int status_logged;
+		unsigned int status_no_frame;
+		unsigned int status_pm;	/* With PM indicated (ax_staps) */
+		unsigned int posts_logged;
+		/* Packet numbers at the post (b67_tx_pn()): mac80211's kept, new */
+		unsigned int pn_kept;
+		unsigned int pn_new;
+		/* Statuses of sessions under the gate and at it; frames of refills */
+		unsigned int gate_under;
+		unsigned int gate_over;
+		unsigned int gate_refilled;
+		unsigned int refused;
+		unsigned int waited;
+		unsigned int group_released;
+		unsigned int group_dropped;	/* The oldest, over the limit */
+		unsigned int group_behind;	/* Waited in group_after[] */
+		unsigned int regrouped;	/* Suppressed, then for after a DTIM again */
+		unsigned int again;	/* Held, then posted again, without: */
+		unsigned int flushed;	/* Not tried, in no session, the same */
+		unsigned int flushed_given_up;
+		unsigned int failed;	/* In a session, and posted again */
+		unsigned int not_tried;	/* The same, after one that failed */
+		unsigned int given_up;	/* In a session */
+		/* MPDUs of the suppressed statuses, by their reason; those logged */
+		unsigned int supp_by[16];
+		u16 supp_logged;
+		unsigned int gone_frames;	/* Of stations or keys that left */
+		unsigned int gone_first;	/* Of stations, not posted */
+		unsigned int filtered;	/* Given back for a station that dozes */
+		unsigned int filtered_retried;	/* And not for the first time */
+		unsigned int filtered_no_buf;	/* And not to be buffered */
+		/*
+		 * Of mac80211's IEEE80211_TX_CTRL_PS_RESPONSE: posted, back, of
+		 * EOSP
+		 */
+		unsigned int ps_posted;
+		unsigned int ps_done;
+		unsigned int ps_eosp;
+		unsigned int twt_held;	/* Back with reason 13 (twt.c) */
+		unsigned int twt_back[B67_TWT_MAX];	/* By agreement */
+		unsigned int twt_waited;	/* Not data, for a period */
+	);
 	unsigned int amsdus[B67_AMSDU_KINDS];		/* Posted: of 2 to 4 MSDUs */
 	struct b67_air air;		/* Of all statuses */
-	unsigned int log_n;		/* Of log[], at the end */
 	u32 last_hdr[sizeof(struct b67_txhdr) / 4];
 	__le32 last_desc[2][4];		/* As they were written */
 
@@ -857,7 +952,10 @@ static u32 b67_tx_queue(unsigned int i)
  * The users of DL OFDMA, in their order: the stock driver's two (ofdma-dl.md
  * 16.2, 16.3.2, 16.7, 16.12), which are the only ones known. The bits of the
  * link record went with the queue; what they mean, and whether they are the
- * user's or the station's, is not known (16.14 Q4).
+ * user's or the station's, is not known (16.14 Q4). On 2.4 GHz the second user
+ * got none (16.24 [M]). The queues are those of every layout (b67_txq_sel()):
+ * the stock driver's were others there, by the first free one, which is no
+ * matter (16.24 [M]).
  */
 #define B67_DL_USER(q, l)						\
 	{ .txq = (q), .link = (l), .mac_ctl_hi = B67_TXH_MAC_USER,	\
@@ -866,10 +964,18 @@ static const struct b67_dl_user b67_dl_users[B67_DL_USERS_MAX] = {
 	B67_DL_USER(0x04, BIT(10)), B67_DL_USER(0x05, BIT(8)),
 };
 
+static const struct b67_dl_user b67_dl_users_2g[B67_DL_USERS_MAX] = {
+	B67_DL_USER(0x04, BIT(10)), B67_DL_USER(0x05, 0),
+};
+
 /* The layouts of DL OFDMA: those of the stock driver at 40 and 80 MHz */
 static const struct b67_dl_layout b67_dl_layouts[] = {
-	{ .bw = B67_CHANSPEC_BW_40, .users = 2, .user = b67_dl_users },
-	{ .bw = B67_CHANSPEC_BW_80, .users = 2, .user = b67_dl_users },
+	{ .band = B67_CHANSPEC_BAND_5G, .bw = B67_CHANSPEC_BW_40, .users = 2,
+	  .user = b67_dl_users },
+	{ .band = B67_CHANSPEC_BAND_5G, .bw = B67_CHANSPEC_BW_80, .users = 2,
+	  .user = b67_dl_users },
+	{ .band = B67_CHANSPEC_BAND_2G, .bw = B67_CHANSPEC_BW_40, .users = 2,
+	  .user = b67_dl_users_2g },
 };
 
 /* The queue select of a queue of frames, which their frame IDs have too */
@@ -877,6 +983,8 @@ static u32 b67_txq_sel(unsigned int qi)
 {
 	if (qi < B67_TXQ_USER)
 		return B67_INDQSEL_FIFO0 + qi;
+	if (qi >= B67_TXQ_TWT)
+		return B67_TXQ_SEL_TWT + qi - B67_TXQ_TWT;
 	return b67_dl_users[qi - B67_TXQ_USER].txq;
 }
 
@@ -914,12 +1022,15 @@ static unsigned int b67_txq_no(const struct b67_tx *tx, unsigned int qi)
 	return tx->be ? qi : b67_txq_sel(qi);
 }
 
-/* What is kept of the frame of an AQM slot: of no more than are in flight */
-static struct b67_tx_meta *b67_txq_meta(const struct b67_txq *q,
-					unsigned int slot)
+/* That of a TWT member's frames of it, in the order of the ACIs */
+static unsigned int b67_twt_txq(unsigned int ac)
 {
-	BUILD_BUG_ON(B67_TXQ_MAX >= B67_TXQ_METAS);
-	return &q->meta[slot & (B67_TXQ_METAS - 1)];
+	static const u8 aci[IEEE80211_NUM_ACS] = {
+		[IEEE80211_AC_BE] = 0, [IEEE80211_AC_BK] = 1,
+		[IEEE80211_AC_VI] = 2, [IEEE80211_AC_VO] = 3,
+	};
+
+	return B67_TXQ_TWT + aci[ac];
 }
 
 static void b67_txq_free(struct b67_tx *tx)
@@ -999,11 +1110,18 @@ struct b67_tx *b67_tx_alloc(struct b67_wl *wl,
 	for (i = 0; i < tx->queues; i++) {
 		struct b67_txq *q = &tx->q[i];
 
-		q->meta = kvcalloc(B67_TXQ_METAS, sizeof(*q->meta),
-				   GFP_KERNEL);
-		if (!q->meta) {
-			err = -ENOMEM;
-			goto err_free;
+		/*
+		 * Those of users get frames only with DL OFDMA; those of TWT
+		 * theirs at the first agreement (b67_tx_twt_alloc())
+		 */
+		if (tx->be || i < B67_TXQ_USER ||
+		    (i < B67_TXQ_TWT && b67_dlofdma(wl))) {
+			q->meta = kvcalloc(B67_TXQ_METAS, sizeof(*q->meta),
+					   GFP_KERNEL);
+			if (!q->meta) {
+				err = -ENOMEM;
+				goto err_free;
+			}
 		}
 		if (tx->be) {
 			q->aqm = tx->ring[i];
@@ -1044,6 +1162,34 @@ struct b67_tx *b67_tx_alloc(struct b67_wl *wl,
 err_free:
 	b67_tx_free(tx);
 	return ERR_PTR(err);
+}
+
+/*
+ * The data of the frames of the TWT member's queues, at the first Accept
+ * (twt.c), with the mutex held; set with the lock held, with which the
+ * statuses look at them (b67_txq_complete()), and kept to b67_tx_free().
+ * Their frames come from the activation on (b67_tx_twt()), after this.
+ */
+int b67_tx_twt_alloc(struct b67_tx *tx)
+{
+	struct b67_tx_meta *meta[B67_TXQS_ALL - B67_TXQ_TWT];
+	unsigned int i;
+
+	if (tx->q[B67_TXQ_TWT].meta)
+		return 0;
+	for (i = 0; i < ARRAY_SIZE(meta); i++) {
+		meta[i] = kvcalloc(B67_TXQ_METAS, sizeof(*meta[i]), GFP_KERNEL);
+		if (!meta[i]) {
+			while (i--)
+				kvfree(meta[i]);
+			return -ENOMEM;
+		}
+	}
+	spin_lock_bh(&tx->lock);
+	for (i = 0; i < ARRAY_SIZE(meta); i++)
+		tx->q[B67_TXQ_TWT + i].meta = meta[i];
+	spin_unlock_bh(&tx->lock);
+	return 0;
 }
 
 /* Only once the core is in reset */
@@ -1321,6 +1467,14 @@ static void b67_be_txhdr_fill(struct b67_tx *tx, struct b67_txhdr *txhdr,
 	txhdr->be_queue = qi;
 }
 
+/* That of a TWT member's frame, as the stock driver's: B67_TXH_MAC_TWT */
+static void b67_txhdr_twt(struct b67_txhdr *txhdr, u16 sp)
+{
+	txhdr->mac_ctl_hi &= ~cpu_to_le16(B67_TXH_MAC_RATES);
+	txhdr->mac_ctl_hi |= cpu_to_le16(B67_TXH_MAC_TWT);
+	txhdr->twt_sp = cpu_to_le16(sp);
+}
+
 bool b67_tx_enabled(void)
 {
 	return modparam_ax_tx;
@@ -1499,7 +1653,7 @@ static void b67_txq_ring(struct b67_tx *tx, unsigned int qi)
 			    q->aqm_wr);
 		return;
 	}
-	q->rung = qi >= B67_TXQ_USER;
+	q->rung = qi >= B67_TXQ_USER && qi < B67_TXQ_TWT;
 	b67_tx_select(tx, b67_txq_sel(qi));
 	b67_write32(tx->wl, B67_MMIO_XMT + B67_DMA64_TXINDEX,
 		    q->xmt_dma + q->xmt_wr * sizeof(*q->xmt));
@@ -1612,8 +1766,8 @@ static void b67_tx_ul_frame(struct b67_tx *tx, u16 chanspec, u16 event,
 	struct b67_ul_post *p = &ul->post[b];
 	u32 addr = lower_32_bits(ul->buf_dma) + b * sizeof(*f);
 	u32 desc = xmt_dma + ul->xmt_wr * sizeof(*xmt);
+	u16 id, h10 = B67_UL_H10, h11;
 	unsigned int i;
-	u16 id;
 
 	id = FIELD_PREP(B67_TXH_COOKIE_QUEUE, B67_UL_QUEUE) |
 	     FIELD_PREP(B67_TXH_COOKIE_COUNT, tx->id_counter);
@@ -1633,13 +1787,19 @@ static void b67_tx_ul_frame(struct b67_tx *tx, u16 chanspec, u16 event,
 			f->rec[b67_ul_rec_unk[i].h] =
 				cpu_to_le16(b67_ul_rec_unk[i].val);
 		f->rec[B67_UL_REC_INDEX] = cpu_to_le16(u->index);
-		f->rec[B67_UL_REC_H11] =
-			cpu_to_le16(u->triggered ? B67_UL_H11_LATER :
-						   B67_UL_H11_FIRST);
+		h11 = u->triggered ? B67_UL_H11_LATER : B67_UL_H11_FIRST;
+		if (event == B67_UL_EVENT_UPDATE) {
+			h10 = u->nss == 1 ? B67_UL_H10_UPDATE_1SS :
+					    B67_UL_H10_UPDATE;
+			h11 = B67_UL_H11_UPDATE;
+		}
+		f->rec[B67_UL_REC_H10] = cpu_to_le16(h10);
+		f->rec[B67_UL_REC_H11] = cpu_to_le16(h11);
 		f->rec[B67_UL_REC_H13] = cpu_to_le16(b67_ul_h13(u));
 		f->rec[B67_UL_REC_H14] =
 			cpu_to_le16(FIELD_PREP(B67_UL_H14_NSS, u->nss - 1) |
 				    FIELD_PREP(B67_UL_H14_MCS, u->mcs));
+		f->rec[B67_UL_REC_H21] = cpu_to_le16(u->rx_one ? 0 : B67_UL_H21);
 	}
 
 	/* The ring ends as b67_tx_xmt()'s and b67_tx_post()'s */
@@ -1679,25 +1839,28 @@ static void b67_tx_ul_frame(struct b67_tx *tx, u16 chanspec, u16 event,
 /*
  * The frames of half an event of UL OFDMA (ofdma-ul.md 9.2 step 1 [M]): the
  * record of @u, which @event says is an admission or an eviction, then one of
- * zeros. Their statuses come back within a millisecond, and none waits for
+ * zeros; or the one frame of the update of a user, with none of zeros (15.6
+ * [M]). Their statuses come back within a millisecond, and none waits for
  * them (9.2.1); they are counted. Returns -ENETDOWN without the TX DMA, and
  * -EBUSY if the frames of the two events before are in flight still.
  */
 int b67_tx_ul_post(struct b67_tx *tx, u16 chanspec, u16 event,
 		   const struct b67_ul_user *u)
 {
+	bool zeros = event != B67_UL_EVENT_UPDATE;
 	struct b67_tx_ul *ul = &tx->ul;
 	int err = 0;
 
 	spin_lock_bh(&tx->lock);
 	if (!ul->buf || !tx->on) {
 		err = -ENETDOWN;
-	} else if (ul->wr - ul->rd > B67_UL_BUFS - 2) {
+	} else if (ul->wr - ul->rd > B67_UL_BUFS - 1 - zeros) {
 		ul->busy++;
 		err = -EBUSY;
 	} else {
 		b67_tx_ul_frame(tx, chanspec, event, u, false);
-		b67_tx_ul_frame(tx, chanspec, event, u, true);
+		if (zeros)
+			b67_tx_ul_frame(tx, chanspec, event, u, true);
 	}
 	spin_unlock_bh(&tx->lock);
 	return err;
@@ -1756,6 +1919,8 @@ static void b67_tx_ul_clear(struct b67_tx *tx, u8 slot)
 	memset(tx->ul.trig[slot], 0, sizeof(tx->ul.trig[slot]));
 	tx->ul.trig_n[slot] = 0;
 	write_seqcount_end(&tx->ul.seq);
+	tx->ul.trig_mpdus[slot] = 0;
+	tx->ul.trig_nulls[slot] = 0;
 }
 
 static unsigned int b67_txq_len(const struct b67_txq *q)
@@ -1813,17 +1978,20 @@ void b67_tx_unpause(struct b67_tx *tx)
 }
 
 /*
- * The next frame that waited, or NULL: then new ones no longer go after them.
- * Without the lock while none waits: one that begins to wait meanwhile goes at
- * the next status, which its full queue or a frame before it waits for, or at
- * the end of the pause.
+ * Whether frames wait. Without the lock: one that begins to wait meanwhile goes
+ * at the next status, which its full queue or a frame before it waits for, or
+ * at the end of the pause.
  */
+bool b67_tx_waits(const struct b67_tx *tx)
+{
+	return READ_ONCE(tx->waits);
+}
+
+/* The next one, or NULL: then new ones no longer go after them */
 struct sk_buff *b67_tx_waited(struct b67_tx *tx)
 {
 	struct sk_buff *skb;
 
-	if (!READ_ONCE(tx->waits))
-		return NULL;
 	spin_lock_bh(&tx->lock);
 	skb = __skb_dequeue(&tx->waiting);
 	if (!skb)
@@ -1943,8 +2111,8 @@ bool b67_tx_room(struct b67_tx *tx, unsigned int ac)
 /*
  * After __b67_tx_room(): whether the queue of the station's frames of BE takes
  * one, or with @sta NULL that of the access category. Not while it switches.
- * With no queue of a user in use it is the one that has room. With the lock
- * held.
+ * With no queue of a user in use it is the one that has room. A TWT member has
+ * one for each access category (b67_twt_txq()). With the lock held.
  */
 static bool __b67_tx_sta_room(struct b67_tx *tx, unsigned int ac,
 			      const struct b67_sta *sta)
@@ -1953,6 +2121,8 @@ static bool __b67_tx_sta_room(struct b67_tx *tx, unsigned int ac,
 
 	if (tx->be)
 		return b67_be_room(tx, ac, sta);
+	if (sta && test_bit(sta->slot, tx->twt))
+		return b67_txq_room(tx, &tx->q[b67_twt_txq(ac)]);
 	if (ac != IEEE80211_AC_BE)
 		return true;
 	if (sta && (test_bit(sta->slot, tx->switching) ||
@@ -1988,14 +2158,38 @@ bool b67_tx_pending(struct b67_tx *tx)
 }
 
 /*
- * For the TX-stall watchdog (b67_tx_watch()): the TX statuses read since the
- * up, the frames posted that have none yet, of all queues but the group queue
- * 0x24, whose frames wait for a DTIM, and the pause of a switch. Held frames
- * are not in the rings: they wait for their station, not for the hardware.
+ * Whether a queue with frames in flight takes no more until a status of its
+ * own. If that of its last frame was lost, none comes: only the status of a
+ * later frame makes up for one (b67_tx_handle()). 0x24 gets no group data that
+ * mac80211 sends at once while it has some of the BSS (b67_tx_frame()), and
+ * with no station that dozes there is no other.
  */
-void b67_tx_progress(struct b67_tx *tx, struct b67_tx_progress *p)
+static bool b67_txq_waits(const struct b67_tx *tx, const struct b67_txq *q)
 {
+	if (q == &tx->q[tx->group_q])
+		return b67_txq_len(q);
+	return b67_txq_ids_spent(tx, q);
+}
+
+/*
+ * A sample of the TX-stall watchdog (b67_tx_watch()): the TX statuses read
+ * since the up, the frames posted that have none yet, of all queues but the
+ * group queue 0x24, whose frames wait for a DTIM, and the pause of a switch.
+ * Held frames are not in the rings: they wait for their station, not for the
+ * hardware. Then the longest of the queues that wait for a status of their own
+ * (b67_txq_waits()), in samples in which frames could go out; those of 0x24 go
+ * while there are @beacons.
+ */
+void b67_tx_progress(struct b67_tx *tx, bool beacons,
+		     struct b67_tx_progress *p)
+{
+	struct b67_txq *q;
+	unsigned int i;
+	bool group;
+
 	p->posted = b67_tx_posted(tx, B67_TX_WAIT_UNICAST);
+	p->still = 0;
+	p->group_still = 0;
 	spin_lock_bh(&tx->lock);
 	p->status = tx->status;
 	p->paused = tx->paused;
@@ -2003,6 +2197,19 @@ void b67_tx_progress(struct b67_tx *tx, struct b67_tx_progress *p)
 	if (tx->hung) {
 		p->posted = max(p->posted, 1U);
 		p->status = tx->hung_status;
+	}
+	for (i = 0; i < tx->queues; i++) {
+		q = &tx->q[i];
+		group = i == tx->group_q;
+		if (q->done != q->seen || !b67_txq_waits(tx, q))
+			q->still = 0;
+		else if (tx->allowed && (!group || beacons))
+			q->still++;
+		q->seen = q->done;
+		if (group)
+			p->group_still = q->still;
+		else
+			p->still = max(p->still, q->still);
 	}
 	spin_unlock_bh(&tx->lock);
 }
@@ -2102,6 +2309,8 @@ static unsigned int b67_tx_left(struct b67_tx *tx, int slot, int tid)
 {
 	if (slot < 0)
 		return b67_tx_posted(tx, slot);
+	if (tid == B67_TX_WAIT_KEY)
+		return b67_tx_key_pending(tx, slot);
 	if (tid < 0)
 		return b67_tx_slot_pending(tx, slot);
 	return b67_tx_tid_pending(tx, slot, tid);
@@ -2140,14 +2349,12 @@ static unsigned int b67_tx_meta_len(const struct b67_tx_meta *meta)
 
 /*
  * The bytes that may be in flight of a station's sessions: its longest A-MPDU
- * in the PPDUs of its format, as its link record has it, never less than that
- * of HT, which it takes (b67_agg_refusal())
+ * in the PPDUs of its rates, as its link record has it, never less than HT's
+ * longest (B67_AMPDU_LEN)
  */
 static unsigned int b67_tx_ampdu_max(struct b67_sta *s)
 {
-	unsigned int log = b67_sta_ampdu_log(b67_sta_to_sta(s), s->format);
-
-	return max(B67_AMPDU_LEN, BIT(log) - 1);
+	return max(B67_AMPDU_LEN, BIT(b67_sta_ampdu_log(s)) - 1);
 }
 
 /*
@@ -2223,25 +2430,12 @@ static void b67_tx_refill(struct b67_tx *tx, u8 slot, unsigned int n)
 	}
 }
 
-/*
- * Whether the next frame of a turn of a station's TX queue goes, in one look
- * under the lock: on the first one not if the station's frames that came back
- * go first (B67_TURN_HELD); then not without room for the access category
- * (B67_TURN_ROOM), nor without it on the station's queue or in its sessions,
- * whose limit @limit is b67_tx_limit()'s, NULL outside a session
- * (B67_TURN_FULL). @end says which when it does not. The first one begins
- * the turn.
- */
-bool b67_tx_admit(struct b67_tx *tx, unsigned int ac, struct b67_sta *sta,
-		  const struct b67_tx_limit *limit, bool first,
-		  enum b67_turn *end)
+/* b67_tx_admit() with the lock held */
+static bool __b67_tx_admit(struct b67_tx *tx, unsigned int ac,
+			   struct b67_sta *sta,
+			   const struct b67_tx_limit *limit, bool first,
+			   enum b67_turn *end)
 {
-	bool admit = false;
-
-	/* Its frames look up the rates again */
-	if (first)
-		tx->turn.rc = NULL;
-	spin_lock_bh(&tx->lock);
 	if (first && sta && __b67_tx_blocked(tx, sta->slot))
 		*end = B67_TURN_HELD;
 	else if (!__b67_tx_room(tx, ac))
@@ -2250,10 +2444,42 @@ bool b67_tx_admit(struct b67_tx *tx, unsigned int ac, struct b67_sta *sta,
 		 (sta && limit && !__b67_tx_gate(tx, sta->slot, limit)))
 		*end = B67_TURN_FULL;
 	else
-		admit = true;
+		return true;
 	/* The turn ends: its frames go */
-	if (!admit)
-		__b67_tx_ring(tx);
+	__b67_tx_ring(tx);
+	return false;
+}
+
+/*
+ * Whether the next frame of a turn of a station's TX queue goes, in one look
+ * under the lock: on the first one not if the station's frames that came back
+ * go first (B67_TURN_HELD); then not without room for the access category
+ * (B67_TURN_ROOM), nor without it on the station's queue or in its sessions,
+ * whose limit @limit is b67_tx_limit()'s, NULL outside a session
+ * (B67_TURN_FULL). @end says which when it does not. The first one begins
+ * the turn. After a frame that was posted with B67_TX_F_LOOK, the look is the
+ * one that b67_tx_frame() had in its hold of the lock: what makes room after
+ * it, as a TX status, is followed by a round of its own. @limit lasts until
+ * then. With the pull lock held.
+ */
+bool b67_tx_admit(struct b67_tx *tx, unsigned int ac, struct b67_sta *sta,
+		  const struct b67_tx_limit *limit, bool first,
+		  enum b67_turn *end)
+{
+	bool admit;
+
+	if (tx->turn.looked) {
+		tx->turn.looked = false;
+		*end = tx->turn.end;
+		return tx->turn.admit;
+	}
+	/* Its frames look up the rates again */
+	if (first)
+		tx->turn.rc = NULL;
+	tx->turn.limit = limit;
+	tx->turn.ac = ac;
+	spin_lock_bh(&tx->lock);
+	admit = __b67_tx_admit(tx, ac, sta, limit, first, end);
 	spin_unlock_bh(&tx->lock);
 	return admit;
 }
@@ -2269,11 +2495,91 @@ void b67_tx_join(struct b67_tx *tx, struct b67_sta *sta)
 	spin_unlock_bh(&tx->lock);
 }
 
+/*
+ * The data of a member of a TWT agreement (twt.c), but its EAPOL frames, and
+ * the frames of its block ack sessions on the members' queues from the
+ * activation (@on) to the teardown, as stock's (mac/sr-twt.md 3.11.6 [M]). The
+ * microcode holds them to the service period's start and sends back with reason
+ * 13 those left at its end (b67_txq_complete()).
+ */
+void b67_tx_twt(struct b67_tx *tx, u8 slot, bool on)
+{
+	spin_lock_bh(&tx->lock);
+	__assign_bit(slot, tx->twt, on);
+	spin_unlock_bh(&tx->lock);
+}
+
+/*
+ * The number of a member's service period that opens, which the TX headers of
+ * its frames posted from now on have, those posted again too; with the lock, as
+ * a frame may be on its way. It is of agreement @of (twt.c), which those that
+ * come back with reason 13 are counted for until the next one opens.
+ */
+void b67_tx_twt_sp(struct b67_tx *tx, u8 slot, u8 of, u16 sp)
+{
+	spin_lock_bh(&tx->lock);
+	tx->twt_sp[slot] = sp;
+	tx->twt_of[slot] = of;
+	spin_unlock_bh(&tx->lock);
+}
+
+/* The frames back with reason 13 of agreement @of, and of those before it */
+unsigned int b67_tx_twt_back(const struct b67_tx *tx, u8 of)
+{
+	return READ_ONCE(tx->twt_back[of]);
+}
+
+/*
+ * Whether a frame of a block ack session of mac80211's, whose TID's class is
+ * @ac then: stock's go on the queue of the TID (mac/sr-twt.md 3.11.6 [M], of a
+ * DELBA [I]). mac80211 sends a BAR and an ADDBA request at that class, but a
+ * response and a DELBA at VO. One that it has encrypted can't be told from
+ * other action frames: those go as they are.
+ */
+static bool b67_tx_of_ba(const struct sk_buff *skb, unsigned int *ac)
+{
+	static const u8 acs[IEEE80211_NUM_UPS] = {
+		IEEE80211_AC_BE, IEEE80211_AC_BK, IEEE80211_AC_BK,
+		IEEE80211_AC_BE, IEEE80211_AC_VI, IEEE80211_AC_VI,
+		IEEE80211_AC_VO, IEEE80211_AC_VO,
+	};
+	const struct ieee80211_hdr *hdr = (void *)skb->data;
+	const unsigned int len = sizeof(struct ieee80211_hdr_3addr);
+	const u8 *body = skb->data + len;
+	unsigned int at;
+	u16 params, tid;
+
+	if (ieee80211_is_back_req(hdr->frame_control))
+		return true;
+	if (!ieee80211_is_action(hdr->frame_control) ||
+	    ieee80211_has_protected(hdr->frame_control) ||
+	    skb_headlen(skb) < len + 2 || body[0] != WLAN_CATEGORY_BACK)
+		return false;
+	/* The word with the TID: after the token, and of a response its status */
+	if (body[1] == WLAN_ACTION_ADDBA_REQ)
+		at = 3;
+	else if (body[1] == WLAN_ACTION_ADDBA_RESP)
+		at = 5;
+	else if (body[1] == WLAN_ACTION_DELBA)
+		at = 2;
+	else
+		return false;
+	if (skb_headlen(skb) < len + at + sizeof(params))
+		return false;
+	params = get_unaligned_le16(body + at);
+	if (body[1] == WLAN_ACTION_DELBA)
+		tid = FIELD_GET(IEEE80211_DELBA_PARAM_TID_MASK, params);
+	else
+		tid = FIELD_GET(IEEE80211_ADDBA_PARAM_TID_MASK, params);
+	*ac = acs[tid % IEEE80211_NUM_UPS];
+	return true;
+}
+
 /* Whether a station's frames go on the queue of a user */
 static bool b67_tx_on_user(const struct b67_tx *tx, u8 slot)
 {
 	return tx->route[slot] >= B67_TXQ_USER &&
-	       tx->route[slot] < B67_TXQS_ALL;
+	       tx->route[slot] < B67_TXQ_TWT;
 }
 
 /* The queues of users that stations' frames go on */
@@ -2368,7 +2674,7 @@ void b67_tx_switched(struct b67_tx *tx, u8 slot,
 		qi = B67_TXQ_BE;
 	spin_lock_bh(&tx->lock);
 	tx->route[slot] = qi;
-	if (qi >= B67_TXQ_USER && qi < B67_TXQS_ALL) {
+	if (qi >= B67_TXQ_USER && qi < B67_TXQ_TWT) {
 		tx->q[qi].dl = u;
 		tx->q[qi].layout = layout;
 	}
@@ -2377,14 +2683,15 @@ void b67_tx_switched(struct b67_tx *tx, u8 slot,
 	spin_unlock_bh(&tx->lock);
 }
 
-/* The layout of a number of users at the bandwidth of a chanspec, or NULL */
+/* The layout of a number of users at a chanspec's band and width, or NULL */
 const struct b67_dl_layout *b67_tx_layout(u16 chanspec,
 					  unsigned int users)
 {
 	unsigned int bw = FIELD_GET(B67_CHANSPEC_BW, chanspec), i;
 
 	for (i = 0; i < ARRAY_SIZE(b67_dl_layouts); i++)
-		if (b67_dl_layouts[i].bw == bw &&
+		if (b67_dl_layouts[i].band == (chanspec & B67_CHANSPEC_BAND) &&
+		    b67_dl_layouts[i].bw == bw &&
 		    b67_dl_layouts[i].users == users)
 			return &b67_dl_layouts[i];
 	return NULL;
@@ -2410,6 +2717,51 @@ void b67_tx_bss(struct b67_tx *tx, u8 bss, u8 slot)
 	spin_unlock_bh(&tx->lock);
 }
 
+/*
+ * Those of group frames, the key of the BSS of index BSS, whose link record is
+ * that of SLOT, or none
+ */
+void b67_tx_key_group(struct b67_tx *tx, u8 slot, u8 bss,
+		      struct ieee80211_key_conf *key)
+{
+	spin_lock_bh(&tx->lock);
+	tx->key[slot] = key;
+	tx->key_bss = bss;
+	spin_unlock_bh(&tx->lock);
+}
+
+/* Each of the frames posted, or freed */
+static void b67_tx_frames(struct b67_tx *tx, struct sk_buff_head *frames)
+{
+	struct sk_buff *skb;
+
+	while ((skb = __skb_dequeue(frames)))
+		if (b67_tx_frame(tx, skb, READ_ONCE(tx->allowed), NULL, 0))
+			ieee80211_free_txskb(tx->hw, skb);
+}
+
+/*
+ * The group frames of BSS index BSS for the hardware to encrypt wait from now
+ * on (ON), as those behind 0x24's (b67_tx_frame()), while the ones in flight go
+ * out with the key that they were posted for; or no longer: they are posted,
+ * with the key of now
+ */
+void b67_tx_key_wait(struct b67_tx *tx, u8 bss, bool on)
+{
+	struct sk_buff_head frames;
+
+	__skb_queue_head_init(&frames);
+	spin_lock_bh(&tx->lock);
+	if (on) {
+		tx->key_wait |= BIT(bss);
+	} else {
+		tx->key_wait &= ~BIT(bss);
+		skb_queue_splice_init(&tx->group_after[bss], &frames);
+	}
+	spin_unlock_bh(&tx->lock);
+	b67_tx_frames(tx, &frames);
+}
+
 /* No more frames with keys. Returns whether there are some in flight. */
 bool b67_tx_keys_off(struct b67_tx *tx)
 {
@@ -2423,10 +2775,10 @@ bool b67_tx_keys_off(struct b67_tx *tx)
 	return n;
 }
 
-/* Whether group frames of a BSS wait for a DTIM, and the last one's ID */
-bool b67_tx_group(struct b67_tx *tx, u8 bss, u16 *id)
+/* How many group frames of a BSS wait for a DTIM, and the last one's ID */
+unsigned int b67_tx_group(struct b67_tx *tx, u8 bss, u16 *id)
 {
-	bool waiting;
+	unsigned int waiting;
 
 	spin_lock_bh(&tx->lock);
 	waiting = tx->group_pending[bss];
@@ -2547,7 +2899,8 @@ static u16 b67_tx_first(struct b67_tx *tx, struct b67_sta *sta, bool turn)
  * it is kept while it is the last that the key gave, as then no frame posted
  * before has a higher one. A new one otherwise: one that was suppressed, or
  * waited, comes after frames with higher ones, which the station would drop
- * it for.
+ * it for. One that mac80211 sends again has that of the key of then, which the
+ * key of now may have given to another.
  */
 static void b67_tx_pn(struct b67_tx *tx, struct ieee80211_key_conf *key,
 		      struct sk_buff *skb)
@@ -2558,6 +2911,8 @@ static void b67_tx_pn(struct b67_tx *tx, struct ieee80211_key_conf *key,
 		 (u64)get_unaligned_le32(&iv[4]) << 16;
 
 	if (pn && IEEE80211_SKB_CB(skb)->control.hw_key == key &&
+	    !(IEEE80211_SKB_CB(skb)->flags &
+	      IEEE80211_TX_INTFL_RETRANSMISSION) &&
 	    iv[3] == (key->keyidx << 6 | B67_CCMP_EXT_IV) &&
 	    pn == atomic64_read(&key->tx_pn)) {
 		tx->pn_kept++;
@@ -2730,6 +3085,36 @@ static void b67_tx_amsdu_count(struct b67_tx *tx, struct b67_sta *sta,
 }
 
 /*
+ * A group frame at the end of a list, with the lock held: returns the oldest
+ * one if it leaves the list for room, or NULL
+ */
+static struct sk_buff *b67_tx_group_queue(struct b67_tx *tx,
+					  struct sk_buff_head *list,
+					  struct sk_buff *skb)
+{
+	struct sk_buff *dropped = NULL;
+
+	if (skb_queue_len(list) >= B67_TX_GROUP_HELD_MAX) {
+		dropped = __skb_dequeue(list);
+		tx->group_dropped++;
+	}
+	__skb_queue_tail(list, skb);
+	return dropped;
+}
+
+/*
+ * To the end of a station's held frames, with the lock held; one that is
+ * flushed has a mark
+ */
+static void b67_tx_held_add(struct b67_tx *tx, u8 slot, struct sk_buff *skb,
+			    bool flushed)
+{
+	b67_skb_set_reposts(skb, B67_REPOST_FLUSHED, flushed);
+	__skb_queue_tail(&tx->held[slot], skb);
+	tx->held_frames++;
+}
+
+/*
  * The queue of a station's frames of a TID on the 802.11be cores: a new one at
  * the first of them, or that of another of its TIDs (b67_be_queue_other()); 0
  * with neither. With the lock held.
@@ -2791,7 +3176,8 @@ void b67_tx_link_written(struct b67_tx *tx, u8 slot)
  * scan's visit (b67_tx_visit()). Data to a station that has a rate record
  * goes out at its rates, except EAPOL frames, and all else at the fixed one,
  * whatever mac80211 asks for. Returns -EAGAIN for one that waited and waits
- * again (b67_tx_drain()).
+ * again (b67_tx_drain()), and for one that came back and is to stay held: TX is
+ * closed, or its queue is full (b67_tx_again()).
  */
 int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 		 u16 chanspec, struct b67_sta *sta,
@@ -2811,7 +3197,7 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	unsigned int qi, ac, class, msdus = 0, depth, mic = 0;
 	u16 first = 0;
 	const struct b67_dl_user *user = NULL;
-	bool amsdu, routable;
+	bool amsdu, routable, twt;
 	u8 bss = 0;
 	struct ieee80211_hdr *hdr;
 	struct b67_txhdr *h;
@@ -2911,13 +3297,21 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	 * came from 0x20-0x23 (ofdma-dl.md 16.14 Q10): its QoS data of BE was
 	 * on the queue of the user (16.2), and so were its management frames,
 	 * of the ADDBA exchange and a BAR (inferred). Kept on theirs, as none
-	 * was seen to a user: its data of the other classes, and EAPOL frames.
+	 * was seen to a user: its data of the other classes, and EAPOL frames;
+	 * and with that data, which they must not pass, the BARs and ADDBA
+	 * requests of its TIDs. mac80211 sends those at the TID's class, and
+	 * other management frames at VO.
 	 */
 	routable = !tx->be && !raw && sta && !group &&
 		   !(IEEE80211_SKB_CB(skb)->control.flags &
 		     IEEE80211_TX_CTRL_PORT_CTRL_PROTO) &&
 		   (ac == IEEE80211_AC_BE ||
-		    !ieee80211_is_data(hdr->frame_control));
+		    (ac == IEEE80211_AC_VO &&
+		     ieee80211_is_mgmt(hdr->frame_control)));
+	/* A TWT member's, but EAPOL frames (b67_tx_twt()) */
+	twt = !raw && sta && !group && !ps &&
+	      !(IEEE80211_SKB_CB(skb)->control.flags &
+		IEEE80211_TX_CTRL_PORT_CTRL_PROTO);
 
 	spin_lock_bh(&tx->lock);
 	err = -ENETDOWN;
@@ -2935,7 +3329,10 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	err = -EPERM;
 	if (flags & B67_TX_F_VISIT ? !tx->visit || chanspec != tx->visit :
 	    !tx->allowed || chanspec != tx->allowed) {
-		b67_tx_refuse(tx, chanspec);
+		if (flags & B67_TX_F_AGAIN)
+			err = -EAGAIN;
+		else
+			b67_tx_refuse(tx, chanspec);
 		goto unlock;
 	}
 	err = -ENOENT;
@@ -2943,6 +3340,11 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 		tx->gone_first++;
 		goto unlock;
 	}
+	/*
+	 * One without a station is a group frame, or its station has left. A
+	 * group frame goes with the key of its BSS that is in use, which can be
+	 * the one after its own.
+	 */
 	err = -ENOKEY;
 	/*
 	 * The 802.11be cores take the key and the BSS index of group data from
@@ -2957,7 +3359,8 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	}
 	if (hflags & B67_TXH_F_CRYPT &&
 	    (sta ? tx->key[slot] != IEEE80211_SKB_CB(skb)->control.hw_key :
-		   !tx->key[slot]))
+		   !mcast || !tx->key[slot] ||
+		   (!tx->be && tx->key_bss != bss)))
 		goto unlock;
 	/*
 	 * Group data that mac80211 sends at once, as no station dozes now,
@@ -2965,19 +3368,17 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	 * them, which have lower packet numbers, as the receivers would drop
 	 * those after it (802.11-2020 12.5.3.4.4). With the held ones; or on
 	 * its queue once 0x24's of the BSS are out (b67_txq_complete()), the
-	 * oldest dropped for room.
+	 * oldest dropped for room. There too, those for either, until a new
+	 * group key is in use (b67_tx_key_wait()).
 	 */
 	if (mcast && !group && tx->group_hold & BIT(bss) &&
 	    !skb_queue_empty(&tx->group_held[bss])) {
 		group = true;
 		tx->group_behind++;
-	} else if (mcast && !group && tx->group_pending[bss]) {
-		if (skb_queue_len(&tx->group_after[bss]) >=
-		    B67_TX_GROUP_HELD_MAX) {
-			dropped = __skb_dequeue(&tx->group_after[bss]);
-			tx->group_dropped++;
-		}
-		__skb_queue_tail(&tx->group_after[bss], skb);
+	} else if (mcast && ((!group && tx->group_pending[bss]) ||
+			     (hflags & B67_TXH_F_CRYPT &&
+			      tx->key_wait & BIT(bss)))) {
+		dropped = b67_tx_group_queue(tx, &tx->group_after[bss], skb);
 		tx->group_behind++;
 		err = 0;
 		goto unlock;
@@ -2990,24 +3391,25 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	}
 	/* The host's, for after its DTIM beacon, the oldest dropped for room */
 	if (group && tx->group_hold & BIT(bss)) {
-		if (skb_queue_len(&tx->group_held[bss]) >=
-		    B67_TX_GROUP_HELD_MAX) {
-			dropped = __skb_dequeue(&tx->group_held[bss]);
-			tx->group_dropped++;
-		}
-		__skb_queue_tail(&tx->group_held[bss], skb);
+		dropped = b67_tx_group_queue(tx, &tx->group_held[bss], skb);
 		err = 0;
 		goto unlock;
 	}
 	if (hflags & B67_TXH_F_CRYPT)
 		mic = tx->key[slot]->icv_len;
-	err = -EBUSY;
+	err = flags & B67_TX_F_AGAIN ? -EAGAIN : -EBUSY;
 	/* Those of its sessions wait as it switches; others stay on theirs */
-	if (routable && (hflags & B67_TXH_F_AMPDU ||
-			 b67_tx_on_user(tx, slot)))
-		qi = tx->route[slot];
-	else
+	twt = twt && test_bit(slot, tx->twt);
+	if (twt && (ieee80211_is_data(hdr->frame_control) ||
+		    b67_tx_of_ba(skb, &ac))) {
+		qi = b67_twt_txq(ac);
 		routable = false;
+	} else if (routable && (hflags & B67_TXH_F_AMPDU ||
+				b67_tx_on_user(tx, slot))) {
+		qi = tx->route[slot];
+	} else {
+		routable = false;
+	}
 	if (qi == B67_TX_ROUTE_SHUT)
 		goto unlock;
 	/*
@@ -3018,13 +3420,34 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 		qi = B67_BE_QUEUE_SELF;
 		if (sta)
 			qi = b67_be_queue(tx, slot, skb->priority & 7);
-		if (sta && !qi)
+		if (sta && !qi) {
+			err = -EBUSY;
 			goto unlock;
+		}
 	}
 	q = &tx->q[qi];
 	if (tx->be)
 		counter = &q->ids;
 	full = b67_txq_len(q) >= B67_TXQ_MAX || b67_txq_ids_spent(tx, q);
+	/*
+	 * Those of a TWT member's block ack sessions are not data, which its
+	 * gate keeps in mac80211's TX queues: here they wait for its next
+	 * service period, after the frames that came back, so the BAR stays
+	 * behind the data from before it (b67_twt_open()). As many at most as
+	 * could be in flight, as the station's own requests make some.
+	 */
+	if (!tx->be && qi >= B67_TXQ_TWT &&
+	    !ieee80211_is_data(hdr->frame_control) &&
+	    !(flags & B67_TX_F_AGAIN) &&
+	    (full || READ_ONCE(sta->twt_gated) ||
+	     !skb_queue_empty(&tx->held[slot]))) {
+		if (skb_queue_len(&tx->held[slot]) < B67_TXQ_MAX) {
+			b67_tx_held_add(tx, slot, skb, false);
+			tx->twt_waited++;
+			err = 0;
+		}
+		goto unlock;
+	}
 	/*
 	 * Those of b67_op_tx() for a queue of an access category wait after
 	 * those that do, and for room, which a status makes: the pulls of
@@ -3090,6 +3513,8 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	b67_txhdr_fill(h, skb, chanspec, id, slot, hflags, mic, user);
 	if (tx->be)
 		b67_be_txhdr_fill(tx, h, qi, class, slot);
+	else if (qi >= B67_TXQ_TWT)
+		b67_txhdr_twt(h, tx->twt_sp[slot]);
 	skb_push(skb, sizeof(*h));
 	meta = b67_txq_meta(q, q->aqm_wr);
 	err = b67_tx_map(tx, meta, skb);
@@ -3142,6 +3567,12 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	}
 	if (amsdu && !(flags & B67_TX_F_AGAIN))
 		b67_tx_amsdu_count(tx, sta, msdus);
+	if (flags & B67_TX_F_LOOK) {
+		tx->turn.admit = __b67_tx_admit(tx, tx->turn.ac, sta,
+						tx->turn.limit, false,
+						&tx->turn.end);
+		tx->turn.looked = true;
+	}
 	err = 0;
 	goto unlock;
 wait:
@@ -3210,21 +3641,6 @@ struct ieee80211_sta *b67_tx_cb_sta(struct b67_tx *tx,
 	return sta && sta->gen == cb->gen ? b67_sta_to_sta(sta) : NULL;
 }
 
-/* Rate control of the station of the frame, which was sent at its rates */
-static struct b67_rc *b67_tx_meta_rc(struct b67_tx *tx,
-				     const struct b67_tx_meta *meta)
-{
-	struct b67_sta *sta = b67_tx_meta_sta(tx, meta);
-
-	return sta && meta->rates ? &sta->rc : NULL;
-}
-
-/* Whether a status is that of a user of an HE MU PPDU, as b67_tx_handle() says */
-static bool b67_txs_mu(const struct b67_txstatus *stat)
-{
-	return stat->mu;
-}
-
 /*
  * The rate of a user of an HE MU PPDU: its MCS and streams and the GI of the
  * PPDU, at the bandwidth of entry 0, not on its RU. From the rate of the last
@@ -3234,20 +3650,20 @@ static bool b67_txs_mu(const struct b67_txstatus *stat)
  * user's share of the channel, as the time that the station gets of the
  * status. Of the codes of the GI only those of 0.8 and 1.6 us were seen
  * (ofdma-dl.md 16.14 Q16); with another one it is entry 0's. Without entry
- * 0's rate of HE (@entry0 false: a record copy with no image, or a station
- * that has left), the bandwidth is the BSS's, the channel's that the PPDU
- * spans, and with another code of the GI it is 0.8 us, rate_info's zero.
+ * 0's rate of HE in @ri (a record copy with no image, or a station that has
+ * left), the bandwidth is the BSS's, the channel's that the PPDU spans, and
+ * with another code of the GI it is 0.8 us, rate_info's zero.
  */
 static void b67_tx_report_mu(const struct b67_tx *tx, struct rate_info *ri,
-			     const struct b67_txstatus *stat, bool entry0)
+			     const struct b67_txstatus *stat)
 {
-	static const u8 bw[] = { RATE_INFO_BW_20, RATE_INFO_BW_40,
-				 RATE_INFO_BW_80, RATE_INFO_BW_160 };
-	const struct b67_wl *wl = tx->hw->priv;
+	const struct b67_wl *wl = tx->wl;
 	u8 gi = FIELD_GET(B67_TXS_W3_MU_GI, stat->raw[3]);
 
-	if (!entry0)
-		ri->bw = bw[b67_chanspec_bw(READ_ONCE(wl->chanspec))];
+	if (!(ri->flags & RATE_INFO_FLAGS_HE_MCS))
+		*ri = (struct rate_info) {
+			.bw = b67_bws[b67_chanspec_bw(READ_ONCE(wl->chanspec))],
+		};
 	ri->flags = RATE_INFO_FLAGS_HE_MCS;
 	ri->mcs = FIELD_GET(B67_TXS_W3_MU_MCS, stat->raw[3]);
 	ri->nss = FIELD_GET(B67_TXS_W3_MU_NSS, stat->raw[3]) + 1;
@@ -3258,12 +3674,45 @@ static void b67_tx_report_mu(const struct b67_tx *tx, struct rate_info *ri,
 }
 
 /*
- * The last rate tried, of a status with its image, for the delivery
- * (b67_tx_cb), and the tries: they are of MPDUs, and the first one of an
- * A-MPDU has the report. The station counts the tries after the first, as
- * mac80211 did of ieee80211_tx_rate, which it takes from the status's first
- * MPDU and from a frame of no session, and which is not reported. The statuses
- * of the 802.11be cores tell the tries themselves.
+ * The last rate tried, of a status with its image, for the delivery: made
+ * once for the status's MPDUs of a station, or of one that has left (@rc NULL)
+ */
+static const struct b67_tx_cb_rate *
+b67_tx_report_rate(struct b67_tx *tx, struct b67_rc *rc,
+		   const struct b67_txstatus *stat)
+{
+	struct rate_info ri = {};
+	unsigned int i, last = 0;
+
+	if (tx->report.status == tx->status && tx->report.rc == rc)
+		return &tx->report.rate;
+	for (i = 1; i < B67_STA_RATES; i++)
+		if (stat->rate_tries[i])
+			last = i;
+	if (rc)
+		b67_rc_report(rc, stat->count, last, &ri);
+	if (stat->mu)
+		b67_tx_report_mu(tx, &ri, stat);
+	tx->report.status = tx->status;
+	tx->report.rc = rc;
+	tx->report.rate = (struct b67_tx_cb_rate) {
+		.legacy = ri.legacy,
+		.flags = ri.flags,
+		.mcs = ri.mcs,
+		.nss = ri.nss,
+		.bw = ri.bw,
+		.he_gi = ri.he_gi,
+	};
+	return &tx->report.rate;
+}
+
+/*
+ * The rate of an MPDU for the delivery (b67_tx_cb), and the tries: they are of
+ * MPDUs, and the first one of an A-MPDU has the report. The station counts
+ * the tries after the first, as mac80211 did of ieee80211_tx_rate, which it
+ * takes from the status's first MPDU and from a frame of no session, and which
+ * is not reported. The statuses of the 802.11be cores tell the tries
+ * themselves.
  */
 static void b67_tx_report_rates(struct b67_tx *tx,
 				struct ieee80211_tx_info *info,
@@ -3271,53 +3720,30 @@ static void b67_tx_report_rates(struct b67_tx *tx,
 				const struct b67_txstatus *stat)
 {
 	struct b67_sta *sta = b67_tx_meta_sta(tx, meta);
-	struct b67_rc *rc = sta ? &sta->rc : NULL;
-	const struct b67_rc_report *r = &tx->report.r;
-	struct b67_tx_cb *cb = b67_tx_cb(info);
-	unsigned int i, n = 1, mpdus = 1, tries, count;
-	struct rate_info ri = {};
-	bool he;
+	unsigned int i, mpdus = 1, tries;
 
 	if (!stat)
 		return;
-	/* Of the fixed rate's frames, block 0's alone (b67_txs_read()) */
+	if (meta->rates)
+		b67_tx_cb(info)->rate =
+			*b67_tx_report_rate(tx, sta ? &sta->rc : NULL, stat);
+	if (meta->ampdu && stat->mpdu_index)
+		return;
+	/* Of the fixed rate's frames, block 0's alone (b67_txs_fill()) */
 	tries = stat->rate_tries[0];
-	if (!meta->rates)
-		goto out;
-	if (meta->ampdu && !stat->mpdu_index) {
-		mpdus = max(stat->mpdus, 1);
-		info->flags |= IEEE80211_TX_STAT_AMPDU;
-		info->status.ampdu_len = mpdus;
-		info->status.ampdu_ack_len = stat->mpdus_acked;
+	if (meta->rates) {
+		if (meta->ampdu) {
+			mpdus = max(stat->mpdus, 1);
+			info->flags |= IEEE80211_TX_STAT_AMPDU;
+			info->status.ampdu_len = mpdus;
+			info->status.ampdu_ack_len = stat->mpdus_acked;
+		}
+		for (tries = 0, i = 0; i < B67_STA_RATES; i++)
+			tries += DIV_ROUND_UP(stat->rate_tries[i], mpdus);
 	}
-	/* The last rate tried: any count of tries is one at least */
-	for (tries = 0, i = 0; i < B67_STA_RATES; i++) {
-		count = DIV_ROUND_UP(stat->rate_tries[i], mpdus);
-		tries += count;
-		if (count)
-			n = i + 1;
-	}
-	/* The image is looked up for a status's first MPDU of the station */
-	if (rc && (tx->report.status != tx->status || tx->report.rc != rc)) {
-		b67_rc_report(rc, stat->count, n - 1, &tx->report.r);
-		tx->report.status = tx->status;
-		tx->report.rc = rc;
-	}
-	he = rc && r->known && r->info.flags & RATE_INFO_FLAGS_HE_MCS;
-	if (rc && r->known && (he || !b67_txs_mu(stat)))
-		ri = r->info;
-	if (b67_txs_mu(stat))
-		b67_tx_report_mu(tx, &ri, stat, he);
-	cb->flags = ri.flags;
-	cb->legacy = ri.legacy;
-	cb->mcs = ri.mcs;
-	cb->nss = ri.nss;
-	cb->bw = ri.bw;
-	cb->he_gi = ri.he_gi;
-out:
 	if (stat->ppdus)
 		tries = stat->ppdus;
-	if (sta && tries > 1 && (!meta->ampdu || !stat->mpdu_index))
+	if (sta && tries > 1)
 		WRITE_ONCE(sta->tx_retries, sta->tx_retries + tries - 1);
 }
 
@@ -3506,14 +3932,11 @@ static bool b67_tx_flushed(struct b67_tx *tx,
 	return true;
 }
 
-/* One that is flushed has a mark */
 static void b67_tx_hold(struct b67_tx *tx,
 			const struct b67_tx_meta *meta,
 			struct sk_buff *skb, bool flushed)
 {
-	b67_skb_set_reposts(skb, B67_REPOST_FLUSHED, flushed);
-	__skb_queue_tail(&tx->held[meta->slot], skb);
-	tx->held_frames++;
+	b67_tx_held_add(tx, meta->slot, skb, flushed);
 	if ((meta->ampdu || flushed) &&
 	    !__test_and_set_bit(meta->slot, tx->held_first))
 		tx->held_since[meta->slot] = jiffies;
@@ -3556,7 +3979,8 @@ static void b67_txq_complete(struct b67_tx *tx, struct b67_txq *q,
 			     struct sk_buff_head *group)
 {
 	struct b67_tx_meta *meta = b67_txq_meta(q, q->aqm_rd);
-	bool acked, session, retry, flushed, pmq, to_group, no_ack;
+	bool acked, session, retry, flushed, pmq, twt, to_group, no_ack;
+	const struct ieee80211_hdr *hdr;
 	struct ieee80211_tx_info *info;
 	struct sk_buff *skb = meta->skb;
 
@@ -3568,6 +3992,14 @@ static void b67_txq_complete(struct b67_tx *tx, struct b67_txq *q,
 	flushed = !session && b67_tx_flushed(tx, meta, stat);
 	pmq = !acked && stat && stat->supp_reason == B67_TXST_SUPP_PMQ &&
 	      meta->slot < B67_STAS;
+	/*
+	 * Left at the end of a TWT service period: for the next one. None comes
+	 * before the first agreement, which gave the member's queues their data
+	 * (b67_tx_twt_alloc()).
+	 */
+	twt = !tx->be && !acked && !meta->raw && stat &&
+	      stat->supp_reason == B67_TXST_SUPP_TWT && meta->slot < B67_STAS &&
+	      tx->q[B67_TXQ_TWT].meta;
 	meta->skb = NULL;
 	q->aqm_rd = (q->aqm_rd + 1) & (q->aqm_slots - 1);
 	q->done++;
@@ -3601,9 +4033,18 @@ static void b67_txq_complete(struct b67_tx *tx, struct b67_txq *q,
 	} else if (to_group) {
 		tx->regrouped++;
 		__skb_queue_tail(group, skb);
-	} else if ((pmq || retry || flushed) && b67_tx_over(tx, meta)) {
+	} else if ((pmq || twt || retry || flushed) && b67_tx_over(tx, meta)) {
 		tx->gone_frames++;
 		__skb_queue_tail(&tx->gone, skb);
+	} else if (twt) {
+		tx->twt_held++;
+		tx->twt_back[tx->twt_of[meta->slot]]++;
+		hdr = (void *)skb->data;
+		if (meta->ampdu || !ieee80211_is_data(hdr->frame_control) ||
+		    skb_queue_len(&tx->held[meta->slot]) < B67_TX_HELD_MAX)
+			b67_tx_hold(tx, meta, skb, false);
+		else
+			b67_tx_filter(tx, skb, meta->slot, meta->gen, done);
 	} else if (pmq) {
 		if (meta->ampdu ||
 		    skb_queue_len(&tx->held[meta->slot]) < B67_TX_HELD_MAX) {
@@ -3641,28 +4082,24 @@ static int b67_txq_find(const struct b67_txq *q, u16 id)
 	return -1;
 }
 
-/* The rates of a status, before its frames leave the queue */
-static void b67_tx_status_rates(struct b67_tx *tx,
-				const struct b67_txq *q,
+/* The rates of a status of frames that were sent at the station's */
+static void b67_tx_status_rates(struct b67_tx *tx, struct b67_sta *sta,
 				const struct b67_txstatus *stat)
 {
-	struct b67_rc *rc = b67_tx_meta_rc(tx, b67_txq_meta(q, q->aqm_rd));
-	struct b67_sta *sta = b67_tx_meta_sta(tx, b67_txq_meta(q, q->aqm_rd));
-	struct b67_wl *wl = tx->hw->priv;
+	struct b67_wl *wl = tx->wl;
+	bool due;
 
-	if (!rc || stat->supp_reason)
+	if (!sta || stat->supp_reason)
 		return;
-	/*
-	 * That of a user of an HE MU PPDU: at entry 0's MCS and streams. Its
-	 * sent and acked MPDUs are block 0's, and b67_tx_handle() leaves the
-	 * other blocks no tries, so none of their acks count.
-	 */
-	if (b67_txs_mu(stat) &&
-	    !b67_rc_mu_gi(rc, stat->count,
-			  FIELD_GET(B67_TXS_W3_MU_GI, stat->raw[3])))
-		return;
-	if (b67_rc_status(rc, stat->count, stat->rate_tries,
-			  stat->rate_acked, stat->mpdus, stat->no_cts))
+	if (stat->mu)
+		due = b67_rc_mu_status(&sta->rc, stat->count,
+				       stat->rate_tries[0], stat->mpdus_acked,
+				       stat->no_cts);
+	else
+		due = b67_rc_status(&sta->rc, stat->count, stat->rate_tries,
+				    stat->rate_acked, stat->mpdus,
+				    stat->no_cts);
+	if (due)
 		b67_ap_rates_dirty(&wl->ap);
 	/* Its rates past their start after a move, maybe */
 	if (READ_ONCE(sta->readmit) && stat->mpdus_acked)
@@ -3678,24 +4115,19 @@ static u32 b67_txs_us(const struct b67_txq *q,
 {
 	u32 us = stat->us;
 
-	if (b67_txs_mu(stat) && q->layout)
+	if (stat->mu && q->layout)
 		us /= q->layout->users;
 	return us;
 }
 
 /*
  * The airtime of a status, for mac80211's fairness among the stations; with
- * the lock held, which keeps the station. All MPDUs of an A-MPDU are of one
- * TID.
+ * the lock held, which keeps the station. All MPDUs of an A-MPDU are of the
+ * first one's TID.
  */
-static void b67_tx_airtime(struct b67_tx *tx,
-			   const struct b67_txq *q,
-			   const struct b67_txstatus *stat)
+static void b67_tx_airtime(struct b67_sta *sta,
+			   const struct b67_tx_meta *meta, u32 us)
 {
-	const struct b67_tx_meta *meta = b67_txq_meta(q, q->aqm_rd);
-	struct b67_sta *sta = b67_tx_meta_sta(tx, meta);
-	u32 us = b67_txs_us(q, stat);
-
 	if (!sta || !us)
 		return;
 	ieee80211_sta_register_airtime(b67_sta_to_sta(sta),
@@ -3710,12 +4142,12 @@ static void b67_air_add(struct b67_air *air, unsigned int mpdus, u32 us,
 	air->mpdus += mpdus;
 	air->us += us;
 	/* Of an A-MPDU or a user of an HE MU PPDU, its count; of one, its ACK */
-	air->acked += stat->mpdus > 1 || b67_txs_mu(stat) ?
+	air->acked += stat->mpdus > 1 || stat->mu ?
 		      stat->mpdus_acked :
 		      (stat->acked || stat->mpdus_acked);
 	if (stat->supp_reason)
 		air->supp += mpdus;
-	if (b67_txs_mu(stat)) {
+	if (stat->mu) {
 		air->mu++;
 		air->mu_acked += FIELD_GET(B67_TXS_W2_MU_ACKED,
 					   stat->raw[2]);
@@ -3723,13 +4155,10 @@ static void b67_air_add(struct b67_air *air, unsigned int mpdus, u32 us,
 }
 
 /* For the counters: a status's MPDUs and time, of all and of the station */
-static void b67_tx_air_count(struct b67_tx *tx,
-			     const struct b67_txq *q,
-			     const struct b67_txstatus *stat)
+static void b67_tx_air_count(struct b67_tx *tx, struct b67_sta *sta,
+			     const struct b67_txstatus *stat, u32 us)
 {
-	struct b67_sta *sta = b67_tx_meta_sta(tx, b67_txq_meta(q, q->aqm_rd));
 	unsigned int mpdus = max_t(unsigned int, stat->mpdus, 1);
-	u32 us = b67_txs_us(q, stat);
 
 	b67_air_add(&tx->air, mpdus, us, stat);
 	if (sta)
@@ -3777,32 +4206,34 @@ static void b67_tx_suppressed(struct b67_tx *tx, struct b67_txq *q,
  * it (16.18.8). Users that ack as they should were seen with runs of them in
  * a row of 1 or 2 on average and of up to 14, at 100 to 1000 statuses of HE
  * MU PPDUs a second; a station whose frames sent alone were acked, but none
- * in HE MU PPDUs, with runs of thousands, for seconds. So the first
- * B67_MU_LOST_MAX of a run go to the rates as others do, and later ones are
- * of the station, not of its rates: they are kept from them, and once the
- * run is B67_MU_LOST_MS old the station is no user for a while. As each
- * leave and join holds the users' frames while theirs drain, the while is
- * from B67_MU_BENCH_MS, twice as long at each such run up to
- * B67_MU_BENCH_MAX_MS, until one of its MPDUs is acked in one again. It is a
- * user again at a status of its own acked alone after the while, in a run
- * anew. One acked in such a PPDU ends a run. One of none acked with a
- * scoreboard, which may be of a PPDU before (16.14 Q18), neither ends nor
- * adds to it, nor do those sent alone. With the lock held. Returns whether
- * the status is kept from the rates.
+ * in HE MU PPDUs, with runs of thousands, for seconds. A user at an MCS that
+ * its RU does not take has a run too, until its rates have gone down, a step
+ * for each 16 of them (rc.c): on the upper RU one was at MCS 10 with none acked
+ * that had most acked at MCS 7. So the first B67_MU_LOST_MAX of a run go to the
+ * rates as others do, for five steps or so, and later ones are of the station,
+ * not of its rates: they are kept from them, and once the run is
+ * B67_MU_LOST_MS old the station is no user for a while, and its rates are by
+ * what they do alone again at once (b67_rc_mu_end()). As each leave and join
+ * holds the users' frames while theirs drain, the while is from
+ * B67_MU_BENCH_MS, twice as long at each such run up to B67_MU_BENCH_MAX_MS,
+ * until one of its MPDUs is acked in one again. It is a user again at a status
+ * of its own acked alone after the while, in a run anew. One acked in such a
+ * PPDU ends a run. One of none acked with a scoreboard, which may be of a PPDU
+ * before (16.14 Q18), neither ends nor adds to it, nor do those sent alone.
+ * With the lock held. Returns whether the status is kept from the rates.
  */
-#define B67_MU_LOST_MAX			32
+#define B67_MU_LOST_MAX			96
 #define B67_MU_LOST_MS			250
 #define B67_MU_BENCH_MS			1024
 #define B67_MU_BENCH_MAX_MS		8192
-static bool b67_tx_mu_run(struct b67_tx *tx, const struct b67_txq *q,
+static bool b67_tx_mu_run(struct b67_tx *tx, struct b67_sta *sta,
 			  const struct b67_txstatus *stat)
 {
-	struct b67_sta *sta = b67_tx_meta_sta(tx, b67_txq_meta(q, q->aqm_rd));
-	struct b67_wl *wl = tx->hw->priv;
+	struct b67_wl *wl = tx->wl;
 
 	if (!sta || stat->supp_reason)
 		return false;
-	if (!b67_txs_mu(stat)) {
+	if (!stat->mu) {
 		if (sta->mu_benched && (stat->acked || stat->mpdus_acked) &&
 		    time_after_eq(jiffies, sta->mu_until)) {
 			WRITE_ONCE(sta->mu_benched, false);
@@ -3838,6 +4269,7 @@ static bool b67_tx_mu_run(struct b67_tx *tx, const struct b67_txq *q,
 					   B67_MU_BENCH_MAX_MS);
 		sta->mu_until = jiffies + msecs_to_jiffies(sta->mu_bench_ms);
 		WRITE_ONCE(sta->mu_benched, true);
+		b67_rc_mu_end(&sta->rc);
 		sta->air.mu_benched++;
 		b67_ap_ofdma_dirty(&wl->ap);
 	}
@@ -3942,6 +4374,30 @@ static void b67_tx_ul_trig_status(struct b67_tx *tx,
 	t->rssi = FIELD_GET(B67_UL_TRIG_W6_RSSI, w[6]);
 	ul->trig_n[index]++;
 	write_seqcount_end(&ul->seq);
+	ul->trig_mpdus[index] += FIELD_GET(B67_UL_TRIG_W4_MPDUS, w[4]);
+	ul->trig_nulls[index] += FIELD_GET(B67_UL_TRIG_W5_NULLS, w[5]);
+}
+
+/*
+ * The frames of a queue that a status ends, from the oldest on: its count of
+ * them, as far as one PPDU can have them: of one station, in sessions or not.
+ * On BE all of them, as the queue is of one station's TID.
+ */
+static unsigned int b67_txs_frames(struct b67_tx *tx,
+				   const struct b67_txq *q,
+				   const struct b67_txstatus *stat)
+{
+	const struct b67_tx_meta *meta, *first = b67_txq_meta(q, q->aqm_rd);
+	unsigned int i, n = min_t(unsigned int, stat->mpdus, b67_txq_len(q));
+
+	for (i = 1; i < n && !tx->be; i++) {
+		meta = b67_txq_meta(q, q->aqm_rd + i);
+		if (meta->slot != first->slot || meta->ampdu != first->ampdu) {
+			tx->status_odd++;
+			return i;
+		}
+	}
+	return n;
 }
 
 /* A status of frames of a queue, of which the first is that of the frame ID */
@@ -3951,10 +4407,12 @@ static void b67_txq_status(struct b67_tx *tx, struct b67_txq *q,
 			   struct sk_buff_head *group)
 {
 	const struct b67_tx_meta *meta;
+	struct b67_sta *sta;
 	unsigned int i, n;
 	bool refill;
 	int skip;
 	u8 slot;
+	u32 us;
 
 	skip = b67_txq_find(q, stat->cookie);
 	if (skip < 0) {
@@ -3975,11 +4433,14 @@ static void b67_txq_status(struct b67_tx *tx, struct b67_txq *q,
 	 */
 	if (stat->supp_reason)
 		b67_tx_suppressed(tx, q, stat);
-	if (!b67_tx_mu_run(tx, q, stat))
-		b67_tx_status_rates(tx, q, stat);
-	b67_tx_airtime(tx, q, stat);
-	b67_tx_air_count(tx, q, stat);
-	n = min_t(unsigned int, stat->mpdus, b67_txq_len(q));
+	meta = b67_txq_meta(q, q->aqm_rd);
+	sta = b67_tx_meta_sta(tx, meta);
+	us = b67_txs_us(q, stat);
+	if (!b67_tx_mu_run(tx, sta, stat) && meta->rates)
+		b67_tx_status_rates(tx, sta, stat);
+	b67_tx_airtime(sta, meta, us);
+	b67_tx_air_count(tx, sta, stat, us);
+	n = b67_txs_frames(tx, q, stat);
 	if (n && stat->received)
 		b67_be_block_ack(q, stat, n);
 	else if (n)
@@ -3988,7 +4449,6 @@ static void b67_txq_status(struct b67_tx *tx, struct b67_txq *q,
 	 * Of a station's sessions, after its frames are gone; not of one that
 	 * was suppressed, whose frames are posted again first
 	 */
-	meta = b67_txq_meta(q, q->aqm_rd);
 	refill = n && meta->ampdu && !stat->supp_reason &&
 		 !b67_tx_gone(tx, meta);
 	slot = meta->slot;
@@ -4026,13 +4486,13 @@ static void b67_tx_handle(struct b67_tx *tx,
 	 * Of a user of an HE MU PPDU (ofdma-dl.md 6.2, 7): read as one with
 	 * rate blocks, it has the sent and acked MPDUs, the RU and the rate as
 	 * tries. A head MPDU that is not acked the hardware sends again in up
-	 * to 7 of them, then alone at the entry of w3[29:28] on. Only with DL
-	 * OFDMA on: no SU status of the stock driver's has the bit (6.3,
-	 * 16.17.6), and without it there are none of HE MU PPDUs.
+	 * to 7 of them, then alone at the entry of w3[29:28] on. With
+	 * ax_dlofdma alone: no SU status of the stock driver's has the bit
+	 * (6.3, 16.17.6), and without it there are none of HE MU PPDUs. Not
+	 * b67_ofdma_on(): one may come after the BSS went to 20 MHz.
 	 */
-	stat->mu = (stat->raw[4] & B67_TXS_W4_MU) &&
-		   b67_ofdma_on(tx->hw->priv);
-	if (b67_txs_mu(stat)) {
+	stat->mu = (stat->raw[4] & B67_TXS_W4_MU) && b67_dlofdma(tx->wl);
+	if (stat->mu) {
 		memset(stat->rate_tries, 0, sizeof(stat->rate_tries));
 		stat->rate_tries[0] = FIELD_GET(B67_TXS_W2_MU_SENT,
 						stat->raw[2]);
@@ -4043,11 +4503,29 @@ static void b67_tx_handle(struct b67_tx *tx,
 }
 
 /*
+ * The next package of the TX status FIFO, four words of XMITSTAT_0..3, if bit
+ * 0 of the first one says that it is there. Not all ones, as of a core that
+ * does not answer.
+ */
+static bool b67_txs_package(struct b67_wl *wl, u32 *w)
+{
+	static const u16 reg[] = {
+		B67_MMIO_XMITSTAT_0, B67_MMIO_XMITSTAT_1,
+		B67_MMIO_XMITSTAT_2, B67_MMIO_XMITSTAT_3,
+	};
+	int i;
+
+	w[0] = b67_read32(wl, reg[0]);
+	if (!(w[0] & B67_TXS_VALID) || w[0] == U32_MAX)
+		return false;
+	for (i = 1; i < ARRAY_SIZE(reg); i++)
+		w[i] = b67_read32(wl, reg[i]);
+	return true;
+}
+
+/*
  * One TX status, in the AC microcode's layout (tx.md 5.2): two packages of
- * four words, read as two passes over XMITSTAT_0..3. Bit 0 of the first word
- * says an entry is there, and the second package has it set too, so the entry
- * is read whole before the next one is looked at. Returns false when the
- * queue is empty.
+ * four words, @w and @w2, the first of which has bit 1 of its first word set.
  *
  * In the first package word 0 holds the frame ID in its high half and the
  * status bits in its low half, words 2 and 3 the transmit attempts at rate
@@ -4064,25 +4542,16 @@ static void b67_tx_handle(struct b67_tx *tx,
  * agcombo's 7.14.43 reports its A-MPDUs (router-data/vd625-agcombo/
  * rxtx-1s-ht-ampdu.zip).
  */
-static bool b67_txs_read(struct b67_wl *wl, struct b67_txstatus *stat)
+static void b67_txs_fill(struct b67_txstatus *stat, const u32 *w,
+			 const u32 *w2)
 {
-	static const u16 reg[] = {
-		B67_MMIO_XMITSTAT_0, B67_MMIO_XMITSTAT_1,
-		B67_MMIO_XMITSTAT_2, B67_MMIO_XMITSTAT_3,
-	};
-	u32 w[ARRAY_SIZE(reg)], block;
+	u32 block;
 	int i;
 
-	w[0] = b67_read32(wl, reg[0]);
-	if (!(w[0] & B67_TXS_VALID))
-		return false;
-	for (i = 1; i < ARRAY_SIZE(reg); i++)
-		w[i] = b67_read32(wl, reg[i]);
-
 	memset(stat, 0, sizeof(*stat));
-	for (i = 0; i < ARRAY_SIZE(reg); i++) {
+	for (i = 0; i < 4; i++) {
 		stat->raw[i] = w[i];
-		stat->raw[i + 4] = b67_read32(wl, reg[i]);
+		stat->raw[i + 4] = w2[i];
 	}
 	stat->cookie = FIELD_GET(B67_TXS_W0_COOKIE, w[0]);
 	stat->acked = !!(w[0] & B67_TXS_W0_ACKED);
@@ -4103,25 +4572,36 @@ static bool b67_txs_read(struct b67_wl *wl, struct b67_txstatus *stat)
 	stat->pm = w[0] & B67_TXS_W0_PM_INDICATED;
 	stat->ba_ssn = w[1] & IEEE80211_MAX_SN;
 	stat->ba_bitmap = stat->raw[5] | ((u64)stat->raw[6] << 32);
-	return true;
 }
 
 /*
  * The FIFO is read to empty, into the ring of those to handle, so that none
  * wait in it for a later poll: it holds at least 12 statuses, how many more
- * and what it does when full are not known
+ * and what it does when full are not known. Each status begins at its first
+ * package: one without its second is lost alone, not those after it, and a
+ * second one that comes later finds its first.
  */
 static void b67_tx_status_read(struct b67_tx *tx)
 {
-	struct b67_txstatus *stat;
-	unsigned int n;
+	unsigned int i, n = 0;
+	u32 w[4];
 
-	for (n = 0; tx->txs_wr - tx->txs_rd < B67_TXS_MAX; n++) {
-		stat = &tx->txs[tx->txs_wr % B67_TXS_MAX];
-		if (!b67_txs_read(tx->wl, stat) ||
-		    stat->raw[0] == U32_MAX)
+	for (i = 0; i < 2 * B67_TXS_MAX; i++) {
+		if (tx->txs_wr - tx->txs_rd == B67_TXS_MAX ||
+		    !b67_txs_package(tx->wl, w))
 			break;
-		tx->txs_wr++;
+		if (w[0] & B67_TXS_FIRST) {
+			tx->status_odd += tx->txs_half;
+			memcpy(tx->txs_pkg, w, sizeof(w));
+			tx->txs_half = true;
+		} else if (tx->txs_half) {
+			b67_txs_fill(&tx->txs[tx->txs_wr++ % B67_TXS_MAX],
+				     tx->txs_pkg, w);
+			tx->txs_half = false;
+			n++;
+		} else {
+			tx->status_odd++;
+		}
 	}
 	if (tx->txs_wr - tx->txs_rd == B67_TXS_MAX)
 		tx->txs_full++;
@@ -4134,8 +4614,7 @@ static void b67_txs_note(struct b67_tx *tx, const struct b67_txstatus *stat)
 {
 	char str[B67_TXS_STR];
 
-	tx->status++;
-	memcpy(tx->log[tx->log_n++ % B67_TXS_LOG].w, stat->raw,
+	memcpy(tx->log[tx->status++ % B67_TXS_LOG].w, stat->raw,
 	       sizeof(stat->raw));
 	if (tx->status_logged < modparam_ax_tx_log) {
 		tx->status_logged++;
@@ -4146,6 +4625,13 @@ static void b67_txs_note(struct b67_tx *tx, const struct b67_txstatus *stat)
 		tx->status_pm++;
 }
 
+/*
+ * The frames whose statuses are handled in one hold of the lock, as many as
+ * mac80211 gets in one of wl->rx_lock: the statuses of few frames share it,
+ * and one of a long A-MPDU has it to itself, or after at most this less one
+ */
+#define B67_TXS_LOCK_FRAMES	16
+
 /* At most @budget of those read */
 static void __b67_tx_status(struct b67_tx *tx,
 			    struct sk_buff_head *done,
@@ -4153,20 +4639,18 @@ static void __b67_tx_status(struct b67_tx *tx,
 			    unsigned int budget)
 {
 	struct b67_txstatus *stat;
-	unsigned int i;
-	const u32 *w;
+	unsigned int n;
 
-	for (i = 0; i < budget && tx->txs_rd != tx->txs_wr; i++) {
-		stat = &tx->txs[tx->txs_rd++ % B67_TXS_MAX];
-		w = stat->raw;
+	while (budget && tx->txs_rd != tx->txs_wr) {
 		spin_lock_bh(&tx->lock);
-		b67_txs_note(tx, stat);
-		if (!(w[0] & B67_TXS_FIRST) ||
-		    (w[4] & (B67_TXS_VALID | B67_TXS_FIRST)) !=
-		    B67_TXS_VALID)
-			tx->status_odd++;
-		else
+		for (n = 0; n < B67_TXS_LOCK_FRAMES && budget &&
+		     tx->txs_rd != tx->txs_wr; budget--) {
+			stat = &tx->txs[tx->txs_rd++ % B67_TXS_MAX];
+			/* One of no frames counts as of one */
+			n += max_t(unsigned int, stat->mpdus, 1);
+			b67_txs_note(tx, stat);
 			b67_tx_handle(tx, stat, done, group);
+		}
 		spin_unlock_bh(&tx->lock);
 	}
 }
@@ -4290,19 +4774,20 @@ bool b67_tx_status(struct b67_tx *tx, struct sk_buff_head *done,
 	if (wq_has_sleeper(&tx->drained))
 		wake_up_all(&tx->drained);
 	ieee80211_purge_tx_queue(tx->hw, &tx->gone);
-	while ((skb = __skb_dequeue(&group))) {
+	skb_queue_walk(&group, skb)
 		IEEE80211_SKB_CB(skb)->flags |=
 			IEEE80211_TX_CTL_SEND_AFTER_DTIM;
-		if (b67_tx_frame(tx, skb, READ_ONCE(tx->allowed), NULL, 0))
-			ieee80211_free_txskb(tx->hw, skb);
+	b67_tx_frames(tx, &group);
+	/*
+	 * Those that waited behind 0x24's, after any that went there again: the
+	 * statuses above alone put them in the list
+	 */
+	if (!skb_queue_empty(&tx->group_out)) {
+		spin_lock_bh(&tx->lock);
+		skb_queue_splice_init(&tx->group_out, &group);
+		spin_unlock_bh(&tx->lock);
+		b67_tx_frames(tx, &group);
 	}
-	/* Those that waited behind 0x24's, after any that went there again */
-	spin_lock_bh(&tx->lock);
-	skb_queue_splice_init(&tx->group_out, &group);
-	spin_unlock_bh(&tx->lock);
-	while ((skb = __skb_dequeue(&group)))
-		if (b67_tx_frame(tx, skb, READ_ONCE(tx->allowed), NULL, 0))
-			ieee80211_free_txskb(tx->hw, skb);
 	return left;
 }
 
@@ -4329,6 +4814,52 @@ bool b67_tx_slot_held(struct b67_tx *tx, u8 slot)
 	       test_bit(slot, tx->held_pmq) || test_bit(slot, tx->held_first);
 }
 
+static bool b67_tx_is_of(struct ieee80211_hdr *hdr, u8 tid)
+{
+	return b67_is_qos_data(hdr->frame_control) &&
+	       ieee80211_get_tid(hdr) == tid;
+}
+
+/*
+ * Whether QoS data of the TID to the slot (of @addr) is held, waits for room
+ * or a pause's end (b67_tx_frame()) or is in flight, from which a status
+ * could hold some, but frames of our own, which go once (meta->raw). Not those
+ * that are on their way from one list to another outside the lock: the
+ * interrupt thread takes the held ones under the mutex (b67_tx_again()),
+ * b67_tx_drain() those that waited under the pull lock; the callers have
+ * both.
+ */
+bool b67_tx_tid_busy(struct b67_tx *tx, u8 slot, const u8 *addr, u8 tid)
+{
+	const struct b67_tx_meta *meta;
+	struct ieee80211_hdr *hdr;
+	const struct b67_txq *q;
+	struct sk_buff *skb;
+	bool busy = false;
+	unsigned int i, j;
+
+	spin_lock_bh(&tx->lock);
+	skb_queue_walk(&tx->held[slot], skb)
+		busy |= b67_tx_is_of((void *)skb->data, tid);
+	skb_queue_walk(&tx->waiting, skb) {
+		hdr = (void *)skb->data;
+		busy |= ether_addr_equal(hdr->addr1, addr) &&
+			b67_tx_is_of(hdr, tid);
+	}
+	for (i = 0; i < tx->queues && !busy; i++) {
+		q = &tx->q[i];
+		for (j = 0; j < b67_txq_len(q) && !busy; j++) {
+			meta = b67_txq_meta(q, q->aqm_rd + j);
+			busy = !meta->raw && meta->slot == slot &&
+			       b67_tx_is_of((void *)(meta->skb->data +
+						     sizeof(struct b67_txhdr)),
+					    tid);
+		}
+	}
+	spin_unlock_bh(&tx->lock);
+	return busy;
+}
+
 bool b67_tx_blocked(struct b67_tx *tx, u8 slot)
 {
 	bool blocked;
@@ -4351,14 +4882,20 @@ static void b67_tx_held_take(struct b67_tx *tx, u8 slot,
 	spin_unlock_bh(&tx->lock);
 }
 
-/* Ones that there was no place for, with some that newer ones wait for */
+/*
+ * Ones that could not go yet, as they were: @pmq if some were suppressed,
+ * @first if newer ones wait for some
+ */
 static void b67_tx_held_back(struct b67_tx *tx, u8 slot,
-			     struct sk_buff_head *list)
+			     struct sk_buff_head *list, bool pmq, bool first)
 {
 	spin_lock_bh(&tx->lock);
 	tx->held_frames += skb_queue_len(list);
 	skb_queue_splice(list, &tx->held[slot]);
-	__set_bit(slot, tx->held_first);
+	if (pmq)
+		__set_bit(slot, tx->held_pmq);
+	if (first)
+		__set_bit(slot, tx->held_first);
 	spin_unlock_bh(&tx->lock);
 }
 
@@ -4368,17 +4905,16 @@ static bool b67_tx_is_to(const struct sk_buff *skb,
 {
 	const struct ieee80211_hdr *hdr = (void *)skb->data;
 
-	return ether_addr_equal(hdr->addr1,
-				container_of((const void *)sta,
-					     struct ieee80211_sta,
-					     drv_priv)->addr);
+	return ether_addr_equal(hdr->addr1, b67_sta_to_sta(sta)->addr);
 }
 
 /*
  * To a station that is awake: they are posted again, if there are any. Those
  * that newer ones wait for do it for what is in flight, some of which may come
- * back. Returns whether there were suppressed ones. Its counts are added with
- * the lock held, as the TX statuses' run at once.
+ * back. Those that find no place in the queue, or TX closed, stay held, for a
+ * status or b67_tx_open(). Returns whether there were suppressed ones, once
+ * all have gone. Its counts are added with the lock held, as the TX statuses'
+ * run at once.
  */
 bool b67_tx_again(struct b67_tx *tx, struct b67_sta *sta)
 {
@@ -4403,9 +4939,10 @@ bool b67_tx_again(struct b67_tx *tx, struct b67_sta *sta)
 		flushed = b67_skb_reposts(skb, B67_REPOST_FLUSHED);
 		err = b67_tx_frame(tx, skb, READ_ONCE(tx->allowed), sta,
 				   B67_TX_F_AGAIN);
-		if (err == -EBUSY && first) {
+		if (err == -EAGAIN) {
 			__skb_queue_head(&held, skb);
-			b67_tx_held_back(tx, sta->slot, &held);
+			b67_tx_held_back(tx, sta->slot, &held, pmq, first);
+			pmq = false;
 			break;
 		}
 		if (!flushed)
@@ -4571,23 +5108,7 @@ static bool b67_be_queue_stop(struct b67_tx *tx, unsigned int qi, bool wait)
  */
 static void b67_txq_reset(struct b67_txq *q)
 {
-	q->xmt_wr = 0;
-	q->aqm_wr = 0;
-	q->aqm_rd = 0;
-	q->epoch = false;
-	q->aqm_wraps = 0;
-	memset(&q->head, 0, sizeof(q->head));
-	memset(&q->run, 0, sizeof(q->run));
-	q->posted = 0;
-	q->done = 0;
-	q->acked = 0;
-	q->suppressed = 0;
-	q->lost = 0;
-	q->depth = 0;
-	q->depth_max = 0;
-	q->full = 0;
-	q->rung = false;
-	q->refills = 0;
+	memset(&q->state, 0, sizeof(q->state));
 }
 
 /* The frames of a queue that stopped go onto @gone; with the lock held */
@@ -4719,32 +5240,7 @@ static void b67_tx_ul_reset(struct b67_tx *tx)
 	struct b67_tx_ul *ul = &tx->ul;
 	unsigned int ring = b67_tx_ring(B67_UL_QUEUE), slot;
 
-	ul->xmt_wr = 0;
-	ul->aqm_wr = 0;
-	ul->wr = 0;
-	ul->rd = 0;
-	memset(ul->post, 0, sizeof(ul->post));
-	ul->posted = 0;
-	ul->back = 0;
-	ul->lost = 0;
-	ul->no_frame = 0;
-	ul->busy = 0;
-	ul->not_one = 0;
-	memset(ul->last, 0, sizeof(ul->last));
-	memset(&ul->lost_post, 0, sizeof(ul->lost_post));
-	ul->lost_trigs = 0;
-	memset(ul->lost_w0, 0, sizeof(ul->lost_w0));
-	ul->trig_statuses = 0;
-	ul->trig_events = 0;
-	ul->trig_count = 0;
-	ul->trig_back = 0;
-	ul->trig_at = 0;
-	memset(ul->trig_by, 0, sizeof(ul->trig_by));
-	ul->trig_other = 0;
-	ul->trig_unk_stock = 0;
-	ul->trig_unk_seen = 0;
-	ul->trig_cookie = 0;
-	memset(ul->trig_last, 0, sizeof(ul->trig_last));
+	memset(&ul->state, 0, sizeof(ul->state));
 	for (slot = 0; slot < B67_STAS; slot++)
 		b67_tx_ul_clear(tx, slot);
 	memset(tx->ring[ring], 0,
@@ -4759,85 +5255,18 @@ static void b67_tx_reset(struct b67_tx *tx)
 
 	atomic_set(&tx->frames, 0);
 	atomic_set(&tx->dropped, 0);
-	tx->allowed = 0;
-	tx->refusal_logged = false;
-	tx->refused = 0;
-	tx->paused = false;
-	tx->waited = 0;
-	tx->qsel = U32_MAX;
-	bitmap_zero(tx->unrung, B67_BE_QUEUES);
-	tx->report.rc = NULL;
-	tx->id_counter = 0;
-	tx->id_posts = 0;
-	tx->group_counter = 0;
-	memset(tx->group_id, 0, sizeof(tx->group_id));
-	memset(tx->group_pending, 0, sizeof(tx->group_pending));
-	tx->group_hold = 0;
-	tx->group_released = 0;
-	tx->group_dropped = 0;
-	tx->group_behind = 0;
-	tx->regrouped = 0;
-	tx->pn_kept = 0;
-	tx->pn_new = 0;
-	tx->posts_logged = 0;
-	tx->status_logged = 0;
-	tx->status = 0;
-	tx->status_odd = 0;
-	tx->status_no_frame = 0;
-	tx->status_pm = 0;
 	/* With the TX NAPI disabled */
-	tx->txs_rd = 0;
-	tx->txs_wr = 0;
-	tx->txs_read_max = 0;
-	memset(tx->txs_reads, 0, sizeof(tx->txs_reads));
-	tx->txs_full = 0;
-	tx->again = 0;
-	tx->flushed = 0;
-	tx->flushed_given_up = 0;
-	tx->gone_frames = 0;
-	tx->gone_first = 0;
-	tx->filtered = 0;
-	tx->filtered_retried = 0;
-	tx->filtered_no_buf = 0;
-	tx->ps_posted = 0;
-	tx->ps_done = 0;
-	tx->ps_eosp = 0;
-	memset(tx->slot_pending, 0, sizeof(tx->slot_pending));
-	bitmap_zero(tx->link_wait, B67_STAS);
-	memset(tx->ps_pending, 0, sizeof(tx->ps_pending));
-	memset(tx->key_pending, 0, sizeof(tx->key_pending));
-	memset(tx->ampdu_len, 0, sizeof(tx->ampdu_len));
-	memset(tx->gate, 0, sizeof(tx->gate));
-	memset(tx->refill, 0, sizeof(tx->refill));
-	tx->gate_under = 0;
-	tx->gate_over = 0;
-	tx->gate_refilled = 0;
-	memset(tx->key, 0, sizeof(tx->key));
-	memset(tx->bss_slot, 0, sizeof(tx->bss_slot));
-	memset(tx->sta, 0, sizeof(tx->sta));
+	memset(&tx->fifo, 0, sizeof(tx->fifo));
+	memset(&tx->state, 0, sizeof(tx->state));
+	memset(&tx->pending, 0, sizeof(tx->pending));
+	memset(&tx->stats, 0, sizeof(tx->stats));
+	tx->qsel = U32_MAX;
 	memset(tx->route, B67_TXQ_BE, sizeof(tx->route));
-	memset(tx->routed, 0, sizeof(tx->routed));
-	bitmap_zero(tx->switching, B67_STAS);
-	tx->users = 0;
-	tx->failed = 0;
-	tx->not_tried = 0;
-	tx->given_up = 0;
-	memset(tx->supp_by, 0, sizeof(tx->supp_by));
-	tx->supp_logged = 0;
-	tx->log_n = 0;
 	if (tx->ul.buf)
 		b67_tx_ul_reset(tx);
-	memset(tx->queue_of, 0, sizeof(tx->queue_of));
-	bitmap_zero(tx->queues_had, B67_BE_QUEUES);
-	bitmap_zero(tx->joined, B67_STAS);
-	tx->queues_shared = 0;
-	tx->queues_none = 0;
-	tx->queues_back = 0;
+	memset(&tx->be_state, 0, sizeof(tx->be_state));
 	tx->queues_free = tx->queues_end - B67_BE_QUEUE_STA;
 	tx->slots_none = B67_STAS;
-	tx->left_flushed = 0;
-	tx->hung = false;
-	memset(tx->turns, 0, sizeof(tx->turns));
 	for (i = 0; i < tx->queues; i++) {
 		struct b67_txq *q = &tx->q[i];
 
@@ -4942,14 +5371,7 @@ static void b67_tx_purge(struct b67_tx *tx)
 	}
 	for (i = 0; i < B67_STAS; i++)
 		b67_tx_drop(tx, i);
-	memset(tx->slot_pending, 0, sizeof(tx->slot_pending));
-	bitmap_zero(tx->link_wait, B67_STAS);
-	memset(tx->ps_pending, 0, sizeof(tx->ps_pending));
-	memset(tx->key_pending, 0, sizeof(tx->key_pending));
-	memset(tx->ampdu_len, 0, sizeof(tx->ampdu_len));
-	memset(tx->refill, 0, sizeof(tx->refill));
-	memset(tx->routed, 0, sizeof(tx->routed));
-	memset(tx->group_pending, 0, sizeof(tx->group_pending));
+	memset(&tx->pending, 0, sizeof(tx->pending));
 	if (n)
 		dev_info(tx->cdev, "%u TX frames without a status\n", n);
 }
@@ -5118,15 +5540,22 @@ u32 b67_tx_ul_trigs(struct b67_tx *tx, u8 slot)
 	return READ_ONCE(tx->ul.trig_n[slot]);
 }
 
+/* What they brought: MPDUs, and those of them that are QoS nulls */
+void b67_tx_ul_brought(struct b67_tx *tx, u8 slot, u32 *mpdus, u32 *nulls)
+{
+	spin_lock_bh(&tx->lock);
+	*mpdus = tx->ul.trig_mpdus[slot];
+	*nulls = tx->ul.trig_nulls[slot];
+	spin_unlock_bh(&tx->lock);
+}
+
 /* What the statuses of a station tell of the air */
 void b67_tx_air_dump(struct b67_tx *tx, const struct b67_air *of,
 		     struct seq_file *s)
 {
 	struct b67_air air;
 
-	spin_lock_bh(&tx->lock);
-	air = *of;
-	spin_unlock_bh(&tx->lock);
+	b67_tx_air_get(tx, of, &air);
 	b67_air_print(&air, s);
 }
 
@@ -5142,8 +5571,8 @@ static void b67_tx_supp_print(const struct b67_tx *tx, struct seq_file *s)
 	seq_puts(s, "\n");
 }
 
-/* A status's eight words, as the log of b67_tx_dump() has them */
-static void b67_tx_ul_words(struct seq_file *s, const u32 *w)
+/* A status's eight words */
+static void b67_txs_words(struct seq_file *s, const u32 *w)
 {
 	seq_printf(s, "%08x %08x %08x %08x, %08x %08x %08x %08x\n",
 		   w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
@@ -5178,7 +5607,7 @@ static void b67_tx_ul_dump(struct b67_tx *tx, struct seq_file *s)
 		   B67_UL_QUEUE, ul->posted, ul->back, ul->lost,
 		   ul->wr - ul->rd, ul->no_frame, ul->busy, ul->xmt_wr,
 		   ul->aqm_wr);
-	b67_tx_ul_words(s, ul->last);
+	b67_txs_words(s, ul->last);
 	seq_printf(s, "UL OFDMA: queue 0x%02x: %u statuses of other than one frame; the last frame lost: ",
 		   B67_UL_QUEUE, ul->not_one);
 	if (ul->lost)
@@ -5203,7 +5632,7 @@ static void b67_tx_ul_dump(struct b67_tx *tx, struct seq_file *s)
 	seq_printf(s, "; %u of no user; users %*pbl; word 3 bits 11:8: %u with stock's 0x%x, values seen, as bits, 0x%04x; last status ",
 		   ul->trig_other, B67_STAS, ul->users, ul->trig_unk_stock,
 		   B67_UL_TRIG_UNK_STOCK, ul->trig_unk_seen);
-	b67_tx_ul_words(s, ul->trig_last);
+	b67_txs_words(s, ul->trig_last);
 }
 
 /* Of a core that is up */
@@ -5249,6 +5678,16 @@ void b67_tx_dump(struct b67_tx *tx, struct seq_file *s)
 		   READ_ONCE(tx->txs_reads[3]));
 	seq_printf(s, "DL OFDMA: queues of users in use 0x%lx, stations switching %*pbl\n",
 		   tx->users, B67_STAS, tx->switching);
+	if (!tx->be && tx->q[B67_TXQ_TWT].meta) {
+		seq_puts(s, "TWT: slot ");
+		if (bitmap_empty(tx->twt, B67_STAS))
+			seq_puts(s, "-1");
+		else
+			seq_printf(s, "%*pbl", B67_STAS, tx->twt);
+		seq_printf(s, " on 0x%02x to 0x%02x, %u frames back with reason 13, %u of block ack sessions waited for a service period\n",
+			   B67_TXQ_SEL_TWT, b67_txq_sel(B67_TXQS_ALL - 1),
+			   tx->twt_held, tx->twt_waited);
+	}
 	if (tx->ul.buf)
 		b67_tx_ul_dump(tx, s);
 	if (tx->be)
@@ -5261,7 +5700,9 @@ void b67_tx_dump(struct b67_tx *tx, struct seq_file *s)
 		   B67_TX_AGAIN_NOT_TRIED);
 	seq_printf(s, "of stations and keys that left: %u freed, %u not posted\n",
 		   tx->gone_frames, tx->gone_first);
-	for (i = 0; i < tx->queues; i++) {
+	/* 0x00 to 0x03 from the first TWT agreement on (b67_tx_twt_alloc()) */
+	n = tx->be || tx->q[B67_TXQ_TWT].meta ? tx->queues : B67_TXQ_TWT;
+	for (i = 0; i < n; i++) {
 		struct b67_txq *q = &tx->q[i];
 
 		if (tx->be && !q->posted)
@@ -5288,11 +5729,9 @@ void b67_tx_dump(struct b67_tx *tx, struct seq_file *s)
 		   (int)sizeof(tx->last_desc[0]), tx->last_desc[0]);
 	seq_printf(s, "last AQM descriptor: %*ph\n",
 		   (int)sizeof(tx->last_desc[1]), tx->last_desc[1]);
-	for (i = 0; i < min(tx->log_n, B67_TXS_LOG); i++) {
-		n = (tx->log_n - min(tx->log_n, B67_TXS_LOG) + i) %
-		    B67_TXS_LOG;
+	n = min(tx->status, B67_TXS_LOG);
+	for (i = tx->status - n; i != tx->status; i++)
 		seq_printf(s, "status %s\n",
-			   b67_txs_str(tx, tx->log[n].w, str));
-	}
+			   b67_txs_str(tx, tx->log[i % B67_TXS_LOG].w, str));
 	spin_unlock_bh(&tx->lock);
 }

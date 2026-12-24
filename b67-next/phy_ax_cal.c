@@ -105,11 +105,12 @@
 #define B67_PHY_AX_RXIQ_ROT_STEP	(18 * (1 << 16) / 4)
 #define B67_PHY_AX_RXIQ_SEARCH_SAMPS	0x0400
 /*
- * Deduced: how much more a the next FIR row stands for, in 1/100 per 18
- * degrees of the tone. The captured rows change at 0.55 to 0.59 and at 1.64
- * to 1.74.
+ * What a row of the receive filter stands for, in 1/100: the slope of the
+ * sine of the I/Q angle, in 2^10, per 18 degrees of the tone. Deduced: 1.188
+ * to 1.193 give the row of each of the 768 captured measurements
+ * (phy/calibration.md 5.6).
  */
-#define B67_PHY_AX_RXIQ_FIR_SLOPE	115
+#define B67_PHY_AX_RXIQ_FIR_SLOPE	119
 /* Entries of table 0x70 once the calibration is over */
 #define B67_PHY_AX_TXGAIN_NOMINAL	0x30
 #define B67_PHY_AX_TXGAIN_NOMINAL_HIGH	0x40	/* b67_phy_ax_5g_hi() */
@@ -118,6 +119,7 @@
 #define B67_PHY_AX_IDLE_TSSI_SAMPLES	8
 #define B67_PHY_AX_FIR_TAPS_LO		11	/* from PHY 0x6a4 */
 #define B67_PHY_AX_FIR_TAPS		15	/* the others from PHY 0x7ec */
+#define B67_PHY_AX_FIR_MIN		(-1)	/* the first of b67_phy_ax_fir */
 
 /* Polls: the time between the reads, and how long at most */
 #define B67_PHY_AX_CAL_RFSEQ_US		10
@@ -129,17 +131,10 @@
 #define B67_PHY_AX_CAL_IQEST_US		20
 #define B67_PHY_AX_CAL_IQEST_MAX_US	40000
 
-#define B67_PHY_AX_MMIO_UNK_ADE		0xade
+/* The last value of its gain pulses */
+#define B67_PHY_AX_CAL_GAIN_725		0x0204
 
-/* ax_cal: each level does what those below it do */
-enum {
-	B67_PHY_AX_CAL_OFF,
-	B67_PHY_AX_CAL_STORE,	/* what a calibration changes, no results */
-	B67_PHY_AX_CAL_IDLE_TSSI,
-	B67_PHY_AX_CAL_TXIQLO,
-	B67_PHY_AX_CAL_RXIQ_FIR,
-	B67_PHY_AX_CAL_MAX = B67_PHY_AX_CAL_RXIQ_FIR,
-};
+#define B67_PHY_AX_MMIO_UNK_ADE		0xade
 
 static int modparam_ax_cal = B67_PHY_AX_CAL_RXIQ_FIR;
 module_param_named(ax_cal, modparam_ax_cal, int, 0644);
@@ -156,7 +151,7 @@ struct b67_phy_ax_cal_core {
 	u16 txlo;
 	u16 idle_tssi;
 	u16 rxiq[2];		/* a and b */
-	u8 fir;			/* row of b67_phy_ax_fir */
+	s8 fir;			/* row of b67_phy_ax_fir, from its -1 on */
 };
 
 struct b67_phy_ax_cal {
@@ -205,6 +200,9 @@ struct b67_phy_ax_cal_run {
 	int err;		/* The first; what is measured then is void */
 	struct b67_phy_ax_cal res;
 	u16 rxcal_txiq[B67_PHY_AX_CORES][2];	/* For the RX IQ tones */
+	/* The slope that the filter's row is from, in 1/1000, and the row */
+	s32 fir_slope[B67_PHY_AX_CORES];
+	s32 fir_row[B67_PHY_AX_CORES];
 	u16 classctl;
 	/* Of the tone that plays */
 	enum b67_phy_ax_cal_tone tone;
@@ -219,9 +217,16 @@ struct b67_phy_ax_cal_run {
 	} saved[B67_PHY_AX_CAL_SAVES];
 };
 
-/* The receive filter of 40 and 80 MHz: none, and two steps of it */
+/*
+ * The receive filter of 40 and 80 MHz: rows -1, 0 (none), 1, 2 and 3. All are
+ * captured (phy/calibration.md 5.6), and no row beyond.
+ */
 static const u16 b67_phy_ax_fir[][B67_PHY_AX_FIR_TAPS] = {
 	{
+		0x0000, 0xfff8, 0x0008, 0x0000, 0xfff4, 0x000c, 0x001c, 0x4000,
+		0xffe4, 0xfff4, 0x000c,
+		0x0000, 0xfff8, 0x0008, 0x0000,
+	}, {
 		0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x0000, 0x4000,
 		0x0000, 0x0000, 0x0000,
 		0x0000, 0x0000, 0x0000, 0x0000,
@@ -233,6 +238,10 @@ static const u16 b67_phy_ax_fir[][B67_PHY_AX_FIR_TAPS] = {
 		0xfffc, 0x000c, 0xfff0, 0x0004, 0x0018, 0xffe8, 0xffc4, 0x4000,
 		0x003c, 0x0018, 0xffe8,
 		0xfffc, 0x0010, 0xfff4, 0x0004,
+	}, {
+		0xfffc, 0x0014, 0xffe8, 0x0004, 0x0020, 0xffdc, 0xffa8, 0x4000,
+		0x0058, 0x0024, 0xffe0,
+		0xfffc, 0x0018, 0xffec, 0x0004,
 	},
 };
 
@@ -291,7 +300,7 @@ static void b67_phy_ax_rxiq_fir(struct b67_wl *wl,
 		b67_phy_rmw(wl, 0x210, 0xffff, 0);
 		b67_phy_rmw(wl, 0x211, 0, 0x0008);
 		b67_phy_rmw(wl, 0x211, 0, 0x0001);
-		taps = b67_phy_ax_fir[cal->core[c].fir];
+		taps = b67_phy_ax_fir[cal->core[c].fir - B67_PHY_AX_FIR_MIN];
 		for (i = 0; i < B67_PHY_AX_FIR_TAPS; i++) {
 			reg = i < B67_PHY_AX_FIR_TAPS_LO ? 0x6a4 + i :
 			      0x7ec + i - B67_PHY_AX_FIR_TAPS_LO;
@@ -692,6 +701,7 @@ static void b67_phy_ax_cal_end(struct b67_phy_ax_cal_run *r)
 	b67_phy_ax_cal_ops_cores(r, B67_CAL_B8_073E_OFF);
 	b67_phy_ax_cal_ops_cores(r, B67_CAL_073E_OLD);
 	b67_phy_ax_cal_ops(r, B67_CAL_B8_END, 0);
+	b67_phy_ax_afe_recal(wl, r->chanspec);
 	b67_phy_ax_cal_carrier(r, true);
 	b67_phy_ax_cal_rf_reset(r);
 	b67_phy_ax_cal_tpc_on(wl);
@@ -739,10 +749,11 @@ static void b67_phy_ax_cal_rfseq_gate(struct b67_wl *wl, bool on)
 	b67_phy_clear(wl, B67_PHY_AX_TBL_GATE, B67_PHY_AX_TBL_GATE_BIT0);
 }
 
-static void b67_phy_ax_cal_gain_pulse(struct b67_wl *wl)
+/* Of both cores: the three registers to the pulse's values, then back */
+void b67_phy_ax_gain_pulse(struct b67_wl *wl, u16 last)
 {
 	static const u16 regs[] = { 0x739, 0x73a, 0x725 };
-	static const u16 vals[ARRAY_SIZE(regs)] = { 0x0081, 0x0088, 0x0204 };
+	const u16 vals[ARRAY_SIZE(regs)] = { 0x0081, 0x0088, last };
 	u16 old[B67_PHY_AX_CORES][ARRAY_SIZE(regs)];
 	unsigned int c, i;
 
@@ -1210,7 +1221,7 @@ static void b67_phy_ax_cal_tssi_core(struct b67_phy_ax_cal_run *r,
 	b67_phy_ax_cal_tpc_off(wl);
 	if (!b67_phy_ax_cal_tone_start(r, B67_PHY_AX_TONE_IDLE_TSSI, 1)) {
 		fsleep(100);
-		b67_phy_ax_cal_gain_pulse(wl);
+		b67_phy_ax_gain_pulse(wl, B67_PHY_AX_CAL_GAIN_725);
 		fsleep(100);
 		res->idle_tssi = b67_phy_ax_cal_tssi_read(wl, core);
 	}
@@ -1332,11 +1343,16 @@ static void b67_phy_ax_cal_iqest_read(struct b67_wl *wl, unsigned int c,
 			b67_phy_read(wl, B67_PHY_AX_IQEST_IQ + stride));
 }
 
-static const u16 b67_phy_ax_rx_hold_regs[] = { 0x720, 0x728, 0x721, 0x729 };
+static const u16 b67_phy_ax_rx_hold_regs[B67_PHY_AX_RX_HOLD_REGS] = {
+	0x720, 0x728, 0x721, 0x729,
+};
 
-/* Keep RF core c out of a run of the estimator for the other */
-static void b67_phy_ax_cal_rx_hold(struct b67_wl *wl, unsigned int c,
-				   u16 *saved)
+/*
+ * Keep RF core c out of a run of the estimator for the other; 0x729 is written
+ * also with no bit to clear
+ */
+void b67_phy_ax_rx_hold(struct b67_wl *wl, unsigned int c, u16 clear_729,
+			u16 *saved)
 {
 	u16 stride = c * B67_PHY_AX_CORE_STRIDE;
 	unsigned int i;
@@ -1347,11 +1363,11 @@ static void b67_phy_ax_cal_rx_hold(struct b67_wl *wl, unsigned int c,
 	b67_phy_set(wl, 0x720 + stride, 0x0001);
 	b67_phy_ax_rewrite(wl, 0x728 + stride);
 	b67_phy_set(wl, 0x721 + stride, 0x0004);
-	b67_phy_clear(wl, 0x729 + stride, 0x0002);
+	b67_phy_clear(wl, 0x729 + stride, clear_729);
 }
 
-static void b67_phy_ax_cal_rx_release(struct b67_wl *wl, unsigned int c,
-				      const u16 *saved)
+void b67_phy_ax_rx_release(struct b67_wl *wl, unsigned int c,
+			   const u16 *saved)
 {
 	u16 stride = c * B67_PHY_AX_CORE_STRIDE;
 	unsigned int i;
@@ -1370,7 +1386,7 @@ static void b67_phy_ax_cal_rx_tone(struct b67_phy_ax_cal_run *r,
 				   u16 samps, bool hold,
 				   struct b67_phy_ax_cal_iq *est)
 {
-	u16 saved[ARRAY_SIZE(b67_phy_ax_rx_hold_regs)];
+	u16 saved[B67_PHY_AX_RX_HOLD_REGS];
 	struct b67_wl *wl = r->wl;
 	unsigned int c;
 	int err;
@@ -1380,7 +1396,7 @@ static void b67_phy_ax_cal_rx_tone(struct b67_phy_ax_cal_run *r,
 				  t->step * B67_PHY_AX_RXIQ_ROT_STEP);
 	if (b67_phy_ax_cal_tone_start(r, B67_PHY_AX_TONE_RXIQ, t->cells))
 		goto out;
-	b67_phy_ax_cal_gain_pulse(wl);
+	b67_phy_ax_gain_pulse(wl, B67_PHY_AX_CAL_GAIN_725);
 	b67_phy_write(wl, B67_PHY_AX_IQEST_SAMPS, samps);
 	b67_phy_rmw(wl, B67_PHY_AX_IQEST_WAIT, 0x00ff,
 		    B67_PHY_AX_IQEST_WAIT_VAL);
@@ -1393,9 +1409,9 @@ static void b67_phy_ax_cal_rx_tone(struct b67_phy_ax_cal_run *r,
 		goto out;
 	}
 	for (c = 0; c < B67_PHY_AX_CORES; c++) {
-		b67_phy_ax_cal_rx_hold(wl, c ^ 1, saved);
+		b67_phy_ax_rx_hold(wl, c ^ 1, 0x0002, saved);
 		err = b67_phy_ax_cal_iqest_run(r);
-		b67_phy_ax_cal_rx_release(wl, c ^ 1, saved);
+		b67_phy_ax_rx_release(wl, c ^ 1, saved);
 		if (err)
 			goto out;
 		b67_phy_read(wl, B67_PHY_AX_IQEST_CMD);
@@ -1444,6 +1460,12 @@ static void b67_phy_ax_cal_rx_search(struct b67_phy_ax_cal_run *r,
 	b67_phy_ax_cal_txgain_load(wl, c, index);
 }
 
+/* @v times 2^@n */
+static s64 b67_shift(s64 v, int n)
+{
+	return n < 0 ? v >> -n : v << n;
+}
+
 /*
  * One tone's IQ mismatch in the stock driver's form: the angle in degrees
  * Q16 and the gain ratio 2^10 * sqrt(qq / ii), both from the three
@@ -1457,13 +1479,15 @@ static void b67_phy_ax_cal_rx_search(struct b67_phy_ax_cal_run *r,
  * of the denominator is what the per-tone ratio carries into the rounding
  * of the magnitude, a few hundredths at most, which decided the last
  * handful of coefficients.
+ *
+ * Sums over 30 bits, of a strong loopback, are brought down to it. A sine
+ * over 1 is of no signal, but a bad read can give one: it is taken as 1.
  */
 static void b67_iq_mismatch(s32 iq, u32 ii, u32 qq, s32 *angle_out, u32 *mag_out)
 {
-	unsigned int nb_iq = fls(iq < 0 ? -iq : iq), nb_max = fls(ii | qq);
-	unsigned int nb;
-	s64 num, den, prod;
-	s32 sin_q16, half, cos_q16, d;
+	int nb_iq = fls(abs((s64)iq)), nb_max = fls(ii | qq), nb;
+	s64 num, den, prod, d = (s64)qq - ii;
+	s32 sin_q16, half, cos_q16;
 
 	if (nb_max < 31)
 		prod = (s64)b67_sqrt_near((u64)qq << (30 - nb_max)) *
@@ -1471,20 +1495,20 @@ static void b67_iq_mismatch(s32 iq, u32 ii, u32 qq, s32 *angle_out, u32 *mag_out
 	else
 		prod = (s64)b67_sqrt_near(qq >> (nb_max - 30)) *
 		       b67_sqrt_near(ii >> (nb_max - 30));
-	num = (s64)-iq << (30 - nb_iq);
+	num = b67_shift(-(s64)iq, 30 - nb_iq);
 	if (nb_iq + 16 < nb_max)
 		den = prod << (nb_max - nb_iq - 16);
 	else
 		den = prod >> (nb_iq + 16 - nb_max);
 	sin_q16 = den ? b67_div_near(num, den) : 0;
+	sin_q16 = clamp(sin_q16, -(1 << 16), 1 << 16);
 	half = sin_q16 >> 1;
 	cos_q16 = b67_sqrt_near((1 << 30) - (s64)half * half) << 1;
 	*angle_out = b67_cordic_vector(sin_q16, cos_q16);
 
-	d = (s32)(qq - ii);
-	nb = fls(d < 0 ? -d : d);
+	nb = fls(abs(d));
 	nb += nb & 1;
-	num = (s64)d << (30 - nb);
+	num = b67_shift(d, 30 - nb);
 	den = nb >= 11 ? ii >> (nb - 10) : (u64)ii << (10 - nb);
 	*mag_out = den ? b67_sqrt_near(b67_div_near(num, den) +
 					      (1 << 20))
@@ -1494,39 +1518,48 @@ static void b67_iq_mismatch(s32 iq, u32 ii, u32 qq, s32 *angle_out, u32 *mag_out
 /*
  * The RX I/Q compensation of a mismatch in b67_iq_mismatch()'s form: a is
  * the magnitude times the sine of the angle, b + 2^10 the magnitude times
- * its cosine, each rounded to nearest.
+ * its cosine, each rounded to nearest, and as far as the 10 bits of its
+ * register go: over those, its sign would turn.
  */
 static void b67_rx_iq_comp_mismatch(s32 angle, u32 mag, s16 *a_out, s16 *b_out)
 {
+	const s64 max = B67_PHY_AX_IQ_COMP_MASK >> 1;
 	s32 cos_q16, sin_q16;
 
 	b67_cordic_rotate(angle, &cos_q16, &sin_q16);
-	*a_out = (s16)(((s64)mag * sin_q16 + (1 << 15)) >> 16);
-	*b_out = (s16)((((s64)mag * cos_q16 + (1 << 15)) >> 16) - (1 << 10));
+	*a_out = clamp(((s64)mag * sin_q16 + (1 << 15)) >> 16, -max - 1, max);
+	*b_out = clamp((((s64)mag * cos_q16 + (1 << 15)) >> 16) - (1 << 10),
+		       -max - 1, max);
 }
 
 /*
- * The correction of an RF core from the means over the n tones of angle and
- * magnitude, and the filter row (40 and 80 MHz only) from the slope of a
- * across the tones: xy is the sum of the step times a, a in 2^20, xx that of
- * the square of the step. A positive slope is row 0, none above 0.13 was
- * ever captured.
+ * The correction of RF core c from the means over the n tones of angle and
+ * magnitude, and the filter row (40 and 80 MHz only) from the slope of the
+ * sine across the tones: xy is the sum of the step times the sine in 2^20, xx
+ * that of the square of the step. A negative slope is a positive row.
+ *
+ * What stock does at a slope past rows -1 and 3 is not known: none of more
+ * than +0.893 and -3.004 was captured. The nearest row is b67's choice.
  */
-static void b67_phy_ax_cal_rxiq_solve(struct b67_phy_ax_cal_core *core,
-				      unsigned int n, s32 angle_sum,
-				      s64 mag_sum, s64 xy, s32 xx)
+static void b67_phy_ax_cal_rxiq_solve(struct b67_phy_ax_cal_run *r,
+				      unsigned int c, unsigned int n,
+				      s32 angle_sum, s64 mag_sum, s64 xy,
+				      s32 xx)
 {
+	struct b67_phy_ax_cal_core *core = &r->res.core[c];
 	s16 a, b;
-	s64 row;
 
 	b67_rx_iq_comp_mismatch(b67_div_near(angle_sum, n),
 				b67_div_near(mag_sum, n), &a, &b);
 	core->rxiq[0] = a & B67_PHY_AX_IQ_COMP_MASK;
 	core->rxiq[1] = b & B67_PHY_AX_IQ_COMP_MASK;
-	/* a in 2^10, over the four steps of 18 degrees */
-	row = b67_div_near(-xy * 4 * 100,
-			   (s64)1024 * B67_PHY_AX_RXIQ_FIR_SLOPE * xx);
-	core->fir = clamp_t(s64, row, 0, ARRAY_SIZE(b67_phy_ax_fir) - 1);
+	/* The sine in 2^10, over the four steps of 18 degrees */
+	r->fir_slope[c] = b67_div_near(xy * 4 * 1000, (s64)1024 * xx);
+	r->fir_row[c] = b67_div_near(-xy * 4 * 100,
+				     (s64)1024 * B67_PHY_AX_RXIQ_FIR_SLOPE * xx);
+	core->fir = clamp_t(s32, r->fir_row[c], B67_PHY_AX_FIR_MIN,
+			    B67_PHY_AX_FIR_MIN +
+			    (int)ARRAY_SIZE(b67_phy_ax_fir) - 1);
 }
 
 /* The tones, and the correction of the received I and Q from them */
@@ -1550,26 +1583,27 @@ static void b67_phy_ax_cal_rxiq_measure(struct b67_phy_ax_cal_run *r)
 		xx += t->step * t->step;
 		for (c = 0; c < B67_PHY_AX_CORES; c++) {
 			s32 tone_angle;
-			u32 tone_mag;
+			u32 tone_mag, power;
 
 			b67_iq_mismatch(est[c].iq, est[c].ii, est[c].qq,
 					&tone_angle, &tone_mag);
 			angle[c] += tone_angle;
 			mag[c] += tone_mag;
-			if (est[c].ii)
+			power = b67_sqrt_near((u64)est[c].ii * est[c].qq);
+			if (power)
 				xy[c] += t->step *
 					 b67_div_near(-(s64)est[c].iq * (1 << 20),
-						      est[c].ii);
+						      power);
 		}
 	}
 	for (c = 0; c < B67_PHY_AX_CORES; c++)
-		b67_phy_ax_cal_rxiq_solve(&r->res.core[c], n, angle[c], mag[c],
-					  xy[c], xx);
+		b67_phy_ax_cal_rxiq_solve(r, c, n, angle[c], mag[c], xy[c],
+					  xx);
 }
 
 /*
- * B7: RX IQ, from a loopback of the transmitter. The gain of each RF core's
- * loopback first, then the tones.
+ * B6 and B7: the AFE step, then RX IQ, from a loopback of the transmitter. The
+ * gain of each RF core's loopback first, then the tones.
  */
 static void b67_phy_ax_cal_rxiq(struct b67_phy_ax_cal_run *r)
 {
@@ -1578,6 +1612,7 @@ static void b67_phy_ax_cal_rxiq(struct b67_phy_ax_cal_run *r)
 	struct b67_wl *wl = r->wl;
 	unsigned int c, i;
 
+	b67_phy_ax_afe_recal(wl, r->chanspec);
 	b67_phy_ax_cal_reset_cca(wl);
 	b67_phy_ax_cal_rfseq_gate(wl, false);
 	b67_phy_ax_cal_ops_cores(r, B67_CAL_TX_OFF_RADIO);
@@ -1654,12 +1689,14 @@ static void b67_phy_ax_cal_rxiq(struct b67_phy_ax_cal_run *r)
 }
 
 /*
- * ax_cal_log: the results and the time taken, in a line. The row of the
- * filter is "-" at 20 MHz, which does not use it.
+ * ax_cal_log: the results and the time taken, in a line. The filter's is its
+ * row and the slope in 1/1000, with the row that the slope asks for behind it
+ * in brackets if that is another: there is none of it. It is "-" at 20 MHz,
+ * which does not use the filter.
  */
 static void b67_phy_ax_cal_log(const struct b67_phy_ax_cal_run *r, s64 us)
 {
-	char buf[128];
+	char buf[192];
 	unsigned int c;
 	int n = 0;
 
@@ -1673,11 +1710,20 @@ static void b67_phy_ax_cal_log(const struct b67_phy_ax_cal_run *r, s64 us)
 				       core->txiq[1]);
 		n += scnprintf(buf + n, sizeof(buf) - n, " tssi%u=%04x", c,
 			       core->idle_tssi);
-		if (r->res.valid & B67_PHY_AX_CAL_RXIQ)
-			n += scnprintf(buf + n, sizeof(buf) - n,
-				       " rxiq%u=%04x,%04x fir%u=%c",
-				       c, core->rxiq[0], core->rxiq[1], c,
-				       r->bw ? '0' + core->fir : '-');
+		if (!(r->res.valid & B67_PHY_AX_CAL_RXIQ))
+			continue;
+		n += scnprintf(buf + n, sizeof(buf) - n,
+			       " rxiq%u=%04x,%04x fir%u=", c, core->rxiq[0],
+			       core->rxiq[1], c);
+		if (!r->bw) {
+			n += scnprintf(buf + n, sizeof(buf) - n, "-");
+			continue;
+		}
+		n += scnprintf(buf + n, sizeof(buf) - n, "%d,%d", core->fir,
+			       r->fir_slope[c]);
+		if (r->fir_row[c] != core->fir)
+			n += scnprintf(buf + n, sizeof(buf) - n, "(%d)",
+				       r->fir_row[c]);
 	}
 	dev_info(&r->wl->core->dev, "PHY calibration results: chanspec=%04x level=%d us=%lld%s\n",
 		 r->chanspec, r->wl->ax.cal_level, us, buf);

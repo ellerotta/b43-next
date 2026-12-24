@@ -39,6 +39,8 @@
 #include "xmit.h"
 #include "phy_ax.h"
 #include "plcp.h"
+#include "sr.h"
+#include "twt.h"
 #include "txrec.h"
 
 /*
@@ -105,6 +107,13 @@ static const u8 b67_bss_addr_mask[ETH_ALEN] = {
 	0xFF, 0xFF, 0xFF, 0xFF, 0xFF, (u8)~(B67_BSSES - 1)
 };
 
+/* Their block of addresses for SHM 0x308: that of @addr, without its index */
+static void b67_bss_block(u8 *block, const u8 *addr)
+{
+	ether_addr_copy(block, addr);
+	block[ETH_ALEN - 1] &= ~(B67_BSSES - 1);
+}
+
 /*
  * From the power in the response block of a legacy rate (b67_regs.shm_pwr_*) to
  * that of the next: OFDM 6, 9, 12, 18, 24, 36, 48 and 54 MBit/s, and CCK 1, 2,
@@ -141,6 +150,16 @@ static const u8 b67_bss_addr_mask[ETH_ALEN] = {
 #define B67_PRETBTT_US			5000
 #define B67_PRETBTT_BE_US		10000	/* [T wl1 #1428170-1428176] */
 /*
+ * Before the first TBTT of an AP that goes on with its TSF, for the first
+ * template (b67_beacon_first()): policy, half an interval of 100 TU
+ */
+#define B67_FIRST_TBTT_US		51200
+/*
+ * Before the next TBTT where the DTIM count is written (b67_dtim_room()): the
+ * pre-TBTT time, and as long for the MAC's suspend; policy
+ */
+#define B67_DTIM_ROOM_US		(2 * B67_PRETBTT_US)
+/*
  * A STA's at its join, in SHM 0x96 and 0x712 (sta-mode.md 6.2 "Station beacon
  * delivery" [M])
  */
@@ -155,6 +174,25 @@ static const u8 b67_bss_addr_mask[ETH_ALEN] = {
  */
 #define B67_TPL_GUARD_BEFORE_US		1000
 #define B67_TPL_GUARD_AFTER_US		3000
+/*
+ * The longest wait that the timer is set for (b67_free_timer()); a longer one
+ * goes in steps. Set after the beacons of a TBTT, it comes to its end after
+ * those of the next, as a rule, which set it again. Stock wrote up to 115721,
+ * for TWT (sr-twt.md 3.10.2 [M]).
+ */
+#define B67_FREE_TIMER_MAX_US		115000
+/*
+ * From the pre-TBTT interrupt of a TBTT to where none of its beacons comes any
+ * more. The microcode sends them 5 ms after it, however late it raises it: up
+ * to 12 ms late seen, after a MAC suspend over its time or while busy, and so a
+ * beacon up to 16 ms after its TBTT [hw]. In 540 ways back from a scan it sent
+ * those of the last TBTT in each of the 71 where AP was set up to 4.4 ms after
+ * the interrupt, with their BEACON_TX_OK 5.1 to 6.0 ms after it, twice later,
+ * 10.7 ms at the most; and none where AP was set 6.6 ms or more after it [hw].
+ * What puts a BEACON_TX_OK off may put off as well where the microcode looks at
+ * AP [I], so this is over the 10.7; the rest is policy.
+ */
+#define B67_BEACON_WAIT_US		12000
 
 /* Of the TIM element: its length up to the bitmap control, and a bit there */
 #define B67_TIM_LEN			(sizeof(struct element) + \
@@ -305,6 +343,30 @@ static void b67_beacon_plcp(struct b67_wl *wl, struct b67_beacon *b)
 			   b->tpl);
 }
 
+/* The TIM of a beacon FRAME whose TIM element is at TIM */
+static struct ieee80211_tim_ie *b67_tim(u8 *frame, unsigned int tim)
+{
+	return (void *)(frame + tim + sizeof(struct element));
+}
+
+static struct ieee80211_tim_ie *b67_beacon_tim(struct b67_beacon *b)
+{
+	return b67_tim(b->tpl + B67_TPL_HDR, b->tim);
+}
+
+/* Whether mac80211 set the group bit of B's TIM */
+static bool b67_beacon_group(struct b67_beacon *b)
+{
+	return b67_beacon_tim(b)->bitmap_ctrl & B67_TIM_CTL_GROUP;
+}
+
+/* The DTIM count and the group bit, which the microcode sets on air (ap.md 2.3) */
+static void b67_tim_clear(struct ieee80211_tim_ie *tim)
+{
+	tim->dtim_count = 0;
+	tim->bitmap_ctrl &= ~B67_TIM_CTL_GROUP;
+}
+
 /*
  * The group frames of the nontransmitted BSSes of B's multiple BSSID set
  * (ax_mbssid) in the TIM of B's image: in the traffic indication virtual
@@ -312,8 +374,10 @@ static void b67_beacon_plcp(struct b67_wl *wl, struct b67_beacon *b)
  * this DTIM beacon (802.11 TIM element with a Multiple BSSID set). Their bits
  * are 1 to 2^n - 1, which no station has: hostapd's AIDs of a set start at
  * 2^n (ieee802_11.c), and mac80211 leaves them clear, as it knows nothing of
- * frames that the driver holds (no HOST_BROADCAST_PS_BUFFERING, which only
- * ax_bcnprot sets, and that refuses them). That of the BSS itself is bit 0 of
+ * frames that the driver holds. With HOST_BROADCAST_PS_BUFFERING it holds them
+ * itself, and sets their bits (b67_nontx_counts()): then only an image without
+ * an MME comes here, for frames that the host still held, as a MIC covers the
+ * TIM (b67_nontx_take()). That of the BSS itself is bit 0 of
  * the bitmap control, the microcode's from SHM 0x322 (ap.md 2.3, 2.6 [I]).
  * The TIM is encoded again as mac80211 does
  * (ieee80211_beacon_add_tim_pvb()): from the octet N1, the largest even one
@@ -335,7 +399,7 @@ static bool b67_tim_nontx(struct b67_wl *wl, struct b67_beacon *b)
 	BUILD_BUG_ON(sizeof(b->nontx) > 2);
 	if (b->tim + old_len > b->len)
 		return false;
-	n1 = tim[sizeof(struct element) + 2] & ~B67_TIM_CTL_GROUP;
+	n1 = b67_beacon_tim(b)->bitmap_ctrl & ~B67_TIM_CTL_GROUP;
 	if (tim[1] > B67_TIM_LEN - sizeof(struct element))
 		pvb = tim[1] - (B67_TIM_LEN - sizeof(struct element));
 	if (n1 + pvb > sizeof(vb))
@@ -351,7 +415,7 @@ static bool b67_tim_nontx(struct b67_wl *wl, struct b67_beacon *b)
 		return false;
 	memmove(tim + len, tim + old_len, b->len - (b->tim + old_len));
 	tim[1] = len - sizeof(struct element);
-	tim[sizeof(struct element) + 2] &= B67_TIM_CTL_GROUP;
+	b67_beacon_tim(b)->bitmap_ctrl &= B67_TIM_CTL_GROUP;
 	memcpy(tim + B67_TIM_LEN, vb, n2 + 1);
 	b->len += delta;
 	for (i = 0; i < ARRAY_SIZE(b->cntdwn); i++)
@@ -387,7 +451,16 @@ static u8 b67_beacon_mme(const u8 *ies, unsigned int len)
 
 static u32 b67_beacon_int_us(const struct b67_ap *ap)
 {
-	return ap->beacon_int * 1024;
+	return ieee80211_tu_to_usec(ap->beacon_int);
+}
+
+/* The number of the last TBTT, of the TSF now */
+static u64 b67_tbtt_last(struct b67_wl *wl)
+{
+	u64 tsf;
+
+	b67_tsf_read(wl, &tsf);
+	return div_u64(tsf, b67_beacon_int_us(&wl->ap));
 }
 
 /*
@@ -404,13 +477,6 @@ static u8 b67_dtim_count(u64 tbtt, u8 period)
 	if (period)
 		div_u64_rem(tbtt, period, &rem);
 	return rem ? period - rem : 0;
-}
-
-/* The DTIM count of a beacon FRAME whose TIM element is at TIM */
-static u8 *b67_tim_count(u8 *frame, unsigned int tim)
-{
-	return frame + tim + sizeof(struct element) +
-	       offsetof(struct ieee80211_tim_ie, dtim_count);
 }
 
 /*
@@ -473,15 +539,18 @@ static u8 b67_ema_period(const u8 *ies, unsigned int len)
  * The capability of the profile of BSSID index INDEX in the Multiple BSSID
  * elements of the elements IES of LEN: its Nontransmitted BSSID Capability
  * element, the first in it, as hostapd builds it (hostapd_eid_mbssid()) and
- * ath12k reads it (ath12k_mac_set_arvif_ies()). False if no profile has that
- * index.
+ * ath12k reads it (ath12k_mac_set_arvif_ies()). Returns the number of the
+ * element, from 0 on, which in mac80211's beacon of all the profiles of an EMA
+ * set is the turn (b67_beacon_tpl()); negative if no profile has that index.
  */
-static bool b67_profile(const u8 *ies, unsigned int len, u8 index,
-			u16 *capab)
+static int b67_profile(const u8 *ies, unsigned int len, u8 index,
+		       u16 *capab)
 {
 	const struct element *elem, *sub, *idx;
+	int n = -1;
 
 	for_each_element_id(elem, WLAN_EID_MULTIPLE_BSSID, ies, len) {
+		n++;
 		if (elem->datalen < 1)
 			continue;
 		for_each_element(sub, elem->data + 1, elem->datalen - 1) {
@@ -494,10 +563,10 @@ static bool b67_profile(const u8 *ies, unsigned int len, u8 index,
 			if (!idx || idx->datalen < 1 || idx->data[0] != index)
 				continue;
 			*capab = get_unaligned_le16(sub->data + 2);
-			return true;
+			return n;
 		}
 	}
-	return false;
+	return -ENOENT;
 }
 
 /*
@@ -510,62 +579,155 @@ static u16 b67_profiles(const u8 *ies, unsigned int len)
 	unsigned int i;
 
 	for (i = 1; i < BITS_PER_TYPE(bits); i++)
-		if (b67_profile(ies, len, i, &capab))
+		if (b67_profile(ies, len, i, &capab) >= 0)
 			bits |= BIT(i);
 	return bits;
 }
 
 /*
- * mac80211's beacon of an interface: with a DTIM period above 1, one it
- * protects (b67_beacon_mme()), or with ALL any, with the DTIM count COUNT,
- * that of its TBTT (b67_dtim_count()). Its MIC covers the count (802.11-2020
- * 12.5.4), which the microcode writes on air for each TBTT (BCNPROT.md R6b
- * [M]). mac80211 keeps its count in a template
- * (ieee80211_beacon_get_template()) and counts it down by one, from 0 to the
- * period less 1, in each beacon of ieee80211_beacon_get_tim(), the one for
- * each TBTT of drivers without templates: so after the template, that, up to
- * the period times, until its count is COUNT. Not in a countdown, which
- * ieee80211_beacon_get_tim() counts too: the template's count stays then
- * (b67_beacon_dtim()). With EMA (TURN 0 or more, b67_beacon_ema()) the beacon
- * of that turn of the set, taken again after the count's: one of
- * ieee80211_beacon_get_tim() has all the set's profiles.
+ * With HOST_BROADCAST_PS_BUFFERING (ax_bcnprot) mac80211 holds the group
+ * frames of an interface for after its DTIM beacon, and the group bit of the
+ * TIM of its beacon with the DTIM count 0 says whether it has some (tx.c
+ * __ieee80211_beacon_add_tim()); it gives them once such a beacon is taken
+ * (b67_tx_buffered_bc()). Without, they come for queue 0x24
+ * (IEEE80211_TX_CTL_SEND_AFTER_DTIM) as they arrive. Either way they go
+ * after a DTIM beacon whose bit of SHM 0x322 is set, which the microcode puts
+ * in it (ap.md 2.3, 2.6, 13.2 [M on air]); in a protected one, whose MIC
+ * covers it, it is mac80211's (b67_bss_decide()).
+ */
+static bool b67_ps_buffering(const struct b67_wl *wl)
+{
+	return ieee80211_hw_check(wl->hw, HOST_BROADCAST_PS_BUFFERING);
+}
+
+/*
+ * The DTIM count of BSS, a nontransmitted one, at TBTT number TBTT: as
+ * b67_dtim_count(), so of the TSF, but 0 where TBTT modulo its period is
+ * BSS->dtim_phase (b67_nontx_phase())
+ */
+static u8 b67_nontx_count(const struct b67_bss *bss, u64 tbtt)
+{
+	u8 period = bss->vif->bss_conf.dtim_period;
+
+	return b67_dtim_count(tbtt + period - bss->dtim_phase, period);
+}
+
+/*
+ * The DTIM counts of the nontransmitted BSSes of TX for mac80211's next
+ * template of it, for TBTT number TBTT: it puts them in their profiles, which
+ * have hostapd's 0 otherwise, and with HOST_BROADCAST_PS_BUFFERING it sets the
+ * bit of the group frames of one with the count 0 in the TIM, before the MIC,
+ * and gives them after. The microcode counts none of them. Returns the bits of
+ * those with the count 0, whose DTIM the beacon is.
+ */
+static u16 b67_nontx_counts(struct b67_wl *wl, const struct b67_bss *tx,
+			    u64 tbtt)
+{
+	const struct b67_bss *bss;
+	unsigned int n;
+	u16 due = 0;
+	u8 count;
+
+	for (n = 0; (bss = b67_bss_next_on(&wl->ap, &n)); n++) {
+		if (bss->tx != tx)
+			continue;
+		count = b67_nontx_count(bss, tbtt);
+		ieee80211_beacon_set_dtim_count(&bss->vif->bss_conf, count);
+		if (!count)
+			due |= BIT(bss->bssid_index);
+	}
+	return due;
+}
+
+/*
+ * EMA: BSS, whose profile is in the beacons of TURN of a set with the profile
+ * periodicity PERIODICITY, has its DTIMs at beacons with its profile, where its
+ * DTIM period is a multiple of the periodicity, as hostapd makes it at the
+ * BSS's start: its phase modulo the periodicity is then the turn. A phase of
+ * which that holds stays, over changes of the set, a restart and a stop, as the
+ * stations count the DTIMs by themselves from the last profile that they had.
+ * Another moves, by less than the periodicity: stations that doze from DTIM to
+ * DTIM then miss group frames up to the next profile that they hear. With a
+ * period that is no multiple, as where a set grows while the BSS is on, it
+ * stays too: some DTIM beacons are without the profile, which no phase avoids,
+ * but they are those that the stations count, and have the BSS's bit in the
+ * TIM. True if it moved.
+ */
+static bool b67_nontx_phase(struct b67_bss *bss, u8 turn, u8 periodicity)
+{
+	u8 now = bss->dtim_phase % periodicity;
+
+	if (now == turn ||
+	    bss->vif->bss_conf.dtim_period % periodicity)
+		return false;
+	bss->dtim_phase += turn - now;
+	return true;
+}
+
+/*
+ * Of the nontransmitted BSSes of TX with a profile in the elements IES of LEN
+ * of its beacon of TURN: true if the phase of one moved (b67_nontx_phase())
+ */
+static bool b67_nontx_phases(struct b67_wl *wl, const struct b67_bss *tx,
+			     const u8 *ies, unsigned int len, u8 turn)
+{
+	u8 periodicity = b67_ema_period(ies, len);
+	bool moved = false;
+	struct b67_bss *bss;
+	unsigned int n;
+	u16 capab;
+
+	for (n = 0; (bss = b67_bss_next_on(&wl->ap, &n)); n++)
+		if (bss->tx == tx &&
+		    b67_profile(ies, len, bss->bssid_index, &capab) >= 0 &&
+		    b67_nontx_phase(bss, turn, periodicity))
+			moved = true;
+	return moved;
+}
+
+/*
+ * mac80211's beacon for TBTT number TBTT of an interface, of TURN of its EMA
+ * set (b67_beacon_tpl()). With beacon protection (b67_ps_buffering()) with the
+ * DTIM count COUNT, that of the TBTT (b67_dtim_count()): the MIC covers it
+ * (802.11-2020 12.5.4), and the microcode writes it on air for each TBTT
+ * (BCNPROT.md R6b [M]). mac80211 keeps the count of a template as the driver
+ * sets it, and its group bit follows from it; neither steps a countdown, so
+ * there is one beacon, and one IPN, for each fetch. Without, the count is the
+ * microcode's alone.
+ *
+ * With the counts of its nontransmitted BSSes too (b67_nontx_counts()). Where
+ * the profiles in the beacon move the phase of one, as after a change of
+ * hostapd's set, it is taken once more, with the counts of that. Without
+ * mac80211's call for them hostapd's 0 stays in the profiles, and each beacon
+ * with a profile is a DTIM of its BSS (b67_nontx_refusal()).
  */
 static struct sk_buff *b67_beacon_take(struct b67_wl *wl,
 				       struct ieee80211_vif *vif,
 				       struct ieee80211_mutable_offsets *offs,
-				       u8 count, bool all, int turn)
+				       u64 tbtt, u8 count, int turn)
 {
 	const unsigned int ies = offsetof(struct ieee80211_mgmt,
 					  u.beacon.variable);
-	u8 period = vif->bss_conf.dtim_period;
+	struct b67_bss *bss = b67_vif_bss(vif);
+	struct b67_beacon *b = &bss->beacon;
 	struct sk_buff *skb;
-	bool counted = false;
-	u16 tim, tim_len;
-	unsigned int k;
 
+	if (b67_ps_buffering(wl))
+		ieee80211_beacon_set_dtim_count(&vif->bss_conf, count);
+	b->due = B67_HAVE_DTIM_COUNT ? b67_nontx_counts(wl, bss, tbtt) :
+				       U16_MAX;
 	skb = b67_beacon_tpl(wl, vif, offs, turn);
-	if (!skb || offs->cntdwn_counter_offs[0] ||
-	    skb->len < offs->tim_offset + B67_TIM_LEN ||
-	    offs->tim_offset < ies ||
-	    (!all && !b67_beacon_mme(skb->data + ies, skb->len - ies)))
+	if (!skb || turn < 0 || skb->len <= ies)
 		return skb;
-	for (k = 0; k < period; k++) {
-		if (*b67_tim_count(skb->data, offs->tim_offset) == count)
-			break;
-		dev_kfree_skb_any(skb);
-		skb = ieee80211_beacon_get_tim(wl->hw, vif, &tim, &tim_len, 0);
-		counted = true;
-		memset(offs, 0, sizeof(*offs));
-		if (!skb || skb->len < tim + B67_TIM_LEN)
-			break;
-		offs->tim_offset = tim;
-		offs->tim_length = tim_len;
+	if (!B67_HAVE_DTIM_COUNT) {
+		b->due = b67_profiles(skb->data + ies, skb->len - ies);
+		return skb;
 	}
-	if (skb && counted && turn >= 0) {
-		dev_kfree_skb_any(skb);
-		skb = b67_beacon_tpl(wl, vif, offs, turn);
-	}
-	return skb;
+	if (!b67_nontx_phases(wl, bss, skb->data + ies, skb->len - ies, turn))
+		return skb;
+	dev_kfree_skb_any(skb);
+	b->due = b67_nontx_counts(wl, bss, tbtt);
+	return b67_beacon_tpl(wl, vif, offs, turn);
 }
 
 /*
@@ -575,15 +737,15 @@ static struct sk_buff *b67_beacon_take(struct b67_wl *wl,
 static struct sk_buff *b67_beacon_turn(struct b67_wl *wl,
 				       struct ieee80211_vif *vif,
 				       struct ieee80211_mutable_offsets *offs,
-				       u8 count, u32 *turn)
+				       u64 tbtt, u8 count, u32 *turn)
 {
 	struct sk_buff *skb;
 
-	skb = b67_beacon_take(wl, vif, offs, count, false, *turn);
+	skb = b67_beacon_take(wl, vif, offs, tbtt, count, *turn);
 	if (skb || !*turn)
 		return skb;
 	*turn = 0;
-	return b67_beacon_take(wl, vif, offs, count, false, 0);
+	return b67_beacon_take(wl, vif, offs, tbtt, count, 0);
 }
 
 /*
@@ -612,7 +774,7 @@ static struct sk_buff *b67_beacon_ema(struct b67_wl *wl,
 	*turn = 0;
 	if (b->ema_period)
 		div_u64_rem(tbtt, b->ema_period, turn);
-	skb = b67_beacon_turn(wl, vif, offs, count, turn);
+	skb = b67_beacon_turn(wl, vif, offs, tbtt, count, turn);
 	if (!skb)
 		return NULL;
 	period = skb->len > ies ?
@@ -623,33 +785,10 @@ static struct sk_buff *b67_beacon_ema(struct b67_wl *wl,
 		if (now != *turn) {
 			dev_kfree_skb_any(skb);
 			*turn = now;
-			skb = b67_beacon_turn(wl, vif, offs, count, turn);
+			skb = b67_beacon_turn(wl, vif, offs, tbtt, count, turn);
 		}
 	}
 	return skb;
-}
-
-/*
- * With HOST_BROADCAST_PS_BUFFERING (ax_bcnprot) mac80211 holds the group
- * frames of an interface for after its DTIM beacon, and the group bit of the
- * TIM of its beacon with the DTIM count 0 says whether it has some (tx.c
- * __ieee80211_beacon_add_tim()); it gives them once such a beacon is taken
- * (b67_tx_buffered_bc()). Without, they come for queue 0x24
- * (IEEE80211_TX_CTL_SEND_AFTER_DTIM) as they arrive. Either way they go
- * after a DTIM beacon whose bit of SHM 0x322 is set, which the microcode puts
- * in it (ap.md 2.3, 2.6, 13.2 [M on air]); in a protected one, whose MIC
- * covers it, it is mac80211's (b67_bss_decide()).
- */
-static bool b67_ps_buffering(const struct b67_wl *wl)
-{
-	return ieee80211_hw_check(wl->hw, HOST_BROADCAST_PS_BUFFERING);
-}
-
-/* The bitmap control of a beacon FRAME whose TIM element is at TIM */
-static u8 *b67_tim_ctl(u8 *frame, unsigned int tim)
-{
-	return frame + tim + sizeof(struct element) +
-	       offsetof(struct ieee80211_tim_ie, bitmap_ctrl);
 }
 
 /*
@@ -659,7 +798,7 @@ static u8 *b67_tim_ctl(u8 *frame, unsigned int tim)
  */
 static bool b67_beacon_pdtim(struct b67_beacon *b)
 {
-	return b->mme && !*b67_tim_count(b->tpl + B67_TPL_HDR, b->tim);
+	return b->mme && !b67_beacon_tim(b)->dtim_count;
 }
 
 /* Whether B is a protected image of the DTIM of TBTT number TBTT */
@@ -678,52 +817,116 @@ static bool b67_beacon_dtim_of(struct b67_beacon *b, u64 tbtt)
  * undo one written at the fetch, and the microcode set the bit (BCNPROT.md
  * Router result 4 [I]). So the fetch waits for the next TBTT: the cost is
  * one beacon with the TIM of the fetch, where a station that dozed since
- * finds its bit only in the next beacon it listens to.
+ * finds its bit only in the next beacon it listens to. Likewise one of any
+ * DTIM count with the group frames of nontransmitted BSSes, which the host
+ * holds since (b67_nontx_take()).
  */
 static bool b67_beacon_kept(struct b67_beacon *b, u64 to)
 {
+	if (b->mme && b->tbtt == to && b->nontx)
+		return true;
 	return b67_beacon_dtim_of(b, to) &&
-	       (b->group_in ||
-		*b67_tim_ctl(b->tpl + B67_TPL_HDR, b->tim) & B67_TIM_CTL_GROUP);
+	       (b->group_in || b67_beacon_group(b));
+}
+
+/* A protected image without its MME, as one that never had it */
+static void b67_beacon_bare(struct b67_wl *wl, struct b67_beacon *b)
+{
+	b->len -= b->mme;
+	memset(b->tpl + B67_TPL_HDR + b->len, 0, b->mme);
+	b->mme = 0;
+	b->bare++;
+	b67_tim_clear(b67_beacon_tim(b));
+	b67_beacon_plcp(wl, b);
 }
 
 /*
  * Of a protected image for TBTT number TBTT: without its MME where its DTIM
- * count is not that of TBTT, as in a countdown (b67_beacon_take()), so that
- * no MIC goes out for another count than the one on air. Protected receivers
+ * count is not that of TBTT, so that no MIC goes out for another count than the
+ * one on air. Each image has the count of the TBTT it is taken for
+ * (b67_beacon_take()), so that is one that goes out at another: the first after
+ * a move, where a TBTT came before (b67_bss_arrive()), or of a restart's replay
+ * where mac80211 did not give it again (b67_beacon_last()); or one whose count
+ * mac80211 changed itself before it gave the beacon, which it does without the
+ * driver after its start of an AP (ieee80211_recalc_dtim()). Protected receivers
  * drop it, as they drop one whose MIC fails (mac80211's rx.c
- * ieee80211_drop_unencrypted_mgmt()). Its count and group bit are then those
- * of an image without (b67_beacon_get()). True if so.
+ * ieee80211_drop_unencrypted_mgmt()). Its count and group bit are then those of
+ * an image without (b67_beacon_get()). True if so.
  */
 static bool b67_beacon_dtim(struct b67_wl *wl, struct ieee80211_vif *vif,
 			    struct b67_beacon *b, u64 tbtt)
 {
-	struct ieee80211_tim_ie *tim;
-	u8 *frame = b->tpl + B67_TPL_HDR;
-
 	if (!b->mme)
 		return false;
-	if (*b67_tim_count(frame, b->tim) ==
+	if (b67_beacon_tim(b)->dtim_count ==
 	    b67_dtim_count(tbtt, vif->bss_conf.dtim_period))
 		return false;
-	b->len -= b->mme;
-	memset(frame + b->len, 0, b->mme);
-	b->mme = 0;
-	b->bare++;
-	tim = (void *)(frame + b->tim + sizeof(struct element));
-	tim->dtim_count = 0;
-	tim->bitmap_ctrl &= ~B67_TIM_CTL_GROUP;
-	b67_beacon_plcp(wl, b);
+	b67_beacon_bare(wl, b);
 	return true;
 }
 
 static u16 b67_nontx_held(struct b67_wl *wl, const struct b67_bss *tx);
 
 /*
+ * The bits of the BSSID indexes 1 to 15 in the TIM of B's image: the first two
+ * octets of its virtual bitmap, if it starts there
+ */
+static u16 b67_tim_low(struct b67_beacon *b)
+{
+	const u8 *tim = b->tpl + B67_TPL_HDR + b->tim;
+	const u8 *vb = tim + B67_TIM_LEN;
+	unsigned int len = sizeof(struct element) + tim[1];
+
+	if (b67_beacon_tim(b)->bitmap_ctrl & ~B67_TIM_CTL_GROUP ||
+	    len <= B67_TIM_LEN)
+		return 0;
+	return vb[0] | (len > B67_TIM_LEN + 1 ? vb[1] << 8 : 0);
+}
+
+/*
+ * HOST_BROADCAST_PS_BUFFERING, of TX, whose image was just taken: mac80211's
+ * group frames of its nontransmitted BSSes whose DTIM it is
+ * (b67_nontx_counts()), those that the bits in its TIM stand for, go to the
+ * host's now (b67_bss_hold()), which posts them once this beacon is on air
+ * (b67_group_release()). Those that come after wait with mac80211. The bits in
+ * the TIM are mac80211's, and stay so with an MME. Frames that the host still
+ * holds, as they were suppressed and came back (b67_tx_to_group()), have none
+ * where mac80211 has no others: they go after this beacon all the same, for the
+ * stations that are awake, as those after them wait for them. Counted, with the
+ * bits that no frame follows. In a scan's visits all stay where they are: once
+ * a beacon of such an image is on air after all, they are taken then
+ * (b67_ap_back_sent()).
+ */
+static void b67_nontx_take(struct b67_wl *wl, struct b67_bss *tx)
+{
+	struct b67_beacon *b = &tx->beacon;
+	u16 bits = b67_tim_low(b) & b->due;
+	struct b67_bss *bss;
+	unsigned int n;
+	bool bit, held;
+
+	b->nontx = 0;
+	b->nontx_in = bits;
+	if (wl->ap.quiet && !wl->ap.moved)
+		return;
+	for (n = 0; (bss = b67_bss_next_on(&wl->ap, &n)); n++) {
+		if (bss->tx != tx || !(b->due & BIT(bss->bssid_index)))
+			continue;
+		bss->beacon.drained += b67_tx_buffered_bc(wl, bss->vif);
+		bit = bits & BIT(bss->bssid_index);
+		held = b67_tx_group_held(wl->tx, bss->idx);
+		if (held)
+			b->nontx |= BIT(bss->bssid_index);
+		bss->beacon.group_none += bit && !held;
+		bss->beacon.group_wait += held && !bit;
+	}
+}
+
+/*
  * The beacon that mac80211 has for an interface, as the image of the template
- * for TBTT number TBTT, 0 for the next (b67_beacon_take()). With a TIM
- * position other than 0 only one whose TIM is there, less the SSID's length,
- * is taken: the microcode has one word of it for all BSSes.
+ * for TBTT number TBTT (b67_beacon_take()). With a TIM position other than 0
+ * only one whose TIM is there, less the SSID's length, is taken: the microcode
+ * has one word of it for all BSSes.
  */
 static int b67_beacon_get(struct b67_wl *wl, struct ieee80211_vif *vif,
 			  struct b67_beacon *b, u16 timbpos, u64 tbtt)
@@ -731,7 +934,6 @@ static int b67_beacon_get(struct b67_wl *wl, struct ieee80211_vif *vif,
 	const unsigned int ies = offsetof(struct ieee80211_mgmt,
 					  u.beacon.variable);
 	struct ieee80211_mutable_offsets offs = { };
-	struct ieee80211_tim_ie *tim;
 	struct ieee80211_mgmt *mgmt;
 	const struct element *ssid;
 	struct sk_buff *skb;
@@ -739,17 +941,12 @@ static int b67_beacon_get(struct b67_wl *wl, struct ieee80211_vif *vif,
 	unsigned int i;
 	u8 ssid_len, count;
 	u32 turn = 0;
-	u64 tsf;
 
-	if (!tbtt) {
-		b67_tsf_read(wl, &tsf);
-		tbtt = div_u64(tsf, b67_beacon_int_us(&wl->ap)) + 1;
-	}
 	count = b67_dtim_count(tbtt, vif->bss_conf.dtim_period);
 	if (b67_ema(vif))
 		skb = b67_beacon_ema(wl, vif, &offs, b, tbtt, count, &turn);
 	else
-		skb = b67_beacon_take(wl, vif, &offs, count, false, -1);
+		skb = b67_beacon_take(wl, vif, &offs, tbtt, count, -1);
 	if (!skb)
 		return -ENOENT;
 	if (skb->len > B67_TPL_SIZE - B67_TPL_HDR ||
@@ -780,14 +977,10 @@ static int b67_beacon_get(struct b67_wl *wl, struct ieee80211_vif *vif,
 	b->prot = b->mme;
 	b->group_in = false;
 	/* The TIM of a protected beacon stays mac80211's: in the MIC */
-	if (b->prot) {
+	if (b->prot)
 		b->bigtk = false;
-	} else {
-		tim = (void *)((u8 *)mgmt + offs.tim_offset +
-			       sizeof(struct element));
-		tim->dtim_count = 0;
-		tim->bitmap_ctrl &= ~B67_TIM_CTL_GROUP;
-	}
+	else
+		b67_tim_clear(b67_tim((u8 *)mgmt, offs.tim_offset));
 	/* That of a protected beacon stays mac80211's */
 	b->tpc = !b->prot &&
 		 b67_tpc_elem(wl, (u8 *)mgmt + ies, skb->len - ies);
@@ -803,22 +996,23 @@ static int b67_beacon_get(struct b67_wl *wl, struct ieee80211_vif *vif,
 	b67_beacon_plcp(wl, b);
 	b67_beacon_dtim(wl, vif, b, tbtt);
 	/* Its group bit is mac80211's: the frames it stands for go now */
-	if (b67_ps_buffering(wl) && b67_beacon_pdtim(b))
-		b->drained += b67_tx_buffered_bc(wl, vif);
+	if (b67_ps_buffering(wl) && b67_beacon_pdtim(b)) {
+		b->group_own = b67_tx_buffered_bc(wl, vif);
+		b->drained += b->group_own;
+	}
 	if (b67_ema(vif)) {
 		b->ema_turn = turn;
 		b->profiles = b67_profiles(skb->data + ies, skb->len - ies);
 	}
 	/*
-	 * Where the profiles take turns, each TBTT is the DTIM of the
-	 * nontransmitted BSSes whose profiles its beacon has, with their DTIM
-	 * period the periodicity (b67_ema_refusal()): the bits of those whose
-	 * group frames the host holds, at each image
+	 * The bits of the nontransmitted BSSes whose DTIM the beacon is and
+	 * whose group frames the host holds
 	 */
-	if (b67_ema(vif) && b67_ema_turns(b))
-		b->nontx = b67_nontx_held(wl, (void *)vif->drv_priv) &
-			   b->profiles;
-	if (!b67_tim_nontx(wl, b))
+	if (b67_ps_buffering(wl))
+		b67_nontx_take(wl, b67_vif_bss(vif));
+	else
+		b->nontx = b67_nontx_held(wl, b67_vif_bss(vif)) & b->due;
+	if (!b->mme && !b67_tim_nontx(wl, b))
 		dev_err_ratelimited(&wl->core->dev, "beacon of %u bytes: no room for the group bits %04x of its nontransmitted BSSes in its TIM\n",
 				    b->len, b->nontx);
 	err = 0;
@@ -844,22 +1038,32 @@ static void b67_tpl_write(struct b67_wl *wl, u16 offset, const u8 *buf,
 		b67_write32(wl, B67_MMIO_RAM_DATA, get_unaligned_le32(&buf[i]));
 }
 
+/*
+ * How many BSSes beacon, for the microcode: the two words hold the same, but on
+ * the 802.11be cores, where the stock driver writes the first alone in all five
+ * captures, with both APs up, [L]
+ */
+static void b67_n_bss_write(struct b67_wl *wl, unsigned int n)
+{
+	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS, n);
+	if (!wl->chip->be)
+		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS2, n);
+}
+
 static void b67_ssid_len(struct b67_wl *wl, u8 idx, u8 mask, u8 set)
 {
 	u16 offset = B67_SHM_SH_SSIDLEN(idx);
 	unsigned int shift = offset & 1 ? 8 : 0;
-	u16 val;
 
-	val = b67_shm_read16(wl, B67_SHM_SHARED, offset & ~1);
-	val = (val & ~((u8)~mask << shift)) | set << shift;
-	b67_shm_write16(wl, B67_SHM_SHARED, offset & ~1, val);
+	b67_shm_maskset16(wl, B67_SHM_SHARED, offset & ~1,
+			  ~((u8)~mask << shift), set << shift);
 }
 
 /*
  * The key word of the group frames of a BSS at its start: with privacy and
  * the hardware's crypto, that of CCMP before the key
  */
-static u16 b67_beacon_key(const struct b67_beacon *b)
+u16 b67_beacon_key(const struct b67_beacon *b)
 {
 	return b->privacy && b67_modparam_ax_hwcrypt ? B67_KEYW_NO_GROUP : 0;
 }
@@ -875,8 +1079,7 @@ static u16 b67_timbpos(const struct b67_wl *wl, const struct b67_beacon *b)
  * is then; NULL after the last. For a walk of them in the order of their
  * indexes: for (n = 0; (bss = b67_bss_next_on(ap, &n)); n++).
  */
-static struct b67_bss *b67_bss_next_on(const struct b67_ap *ap,
-				       unsigned int *n)
+struct b67_bss *b67_bss_next_on(const struct b67_ap *ap, unsigned int *n)
 {
 	for (; *n < B67_MBSS; (*n)++)
 		if (ap->mbss[*n] && ap->mbss[*n]->on)
@@ -897,6 +1100,22 @@ static struct b67_bss *b67_bss_next_beacons(const struct b67_ap *ap,
 		if (!bss->tx)
 			return bss;
 	return NULL;
+}
+
+/* As b67_for_each_bss_on(), every one with beacons of its own */
+#define b67_for_each_bss_beacons(ap, bss, n) \
+	for (n = 0, bss = (ap)->first; bss; \
+	     bss = b67_bss_next_beacons(ap, &(n)), n++)
+
+/*
+ * Whether the template of a BSS with beacons of its own is in. The first's
+ * counts as in always: b67_ap_takeover() counts the BSSes before it writes it.
+ * Not on the 802.11be cores, whose microcode sends as many beacons as there are
+ * BSSes (its code).
+ */
+static bool b67_bss_written(const struct b67_wl *wl, const struct b67_bss *bss)
+{
+	return (bss == wl->ap.first && !wl->chip->be) || bss->beacon.written;
 }
 
 /* Whether a nontransmitted BSS is on */
@@ -1235,8 +1454,7 @@ static void b67_basic_rates_now(struct b67_wl *wl, u32 basic_rates)
 		b67_beacon_phy(wl);
 		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_BTSFOFF,
 				b67_beacon_btsfoff(wl));
-		b67_beacon_replcp(wl, ap->first);
-		for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++)
+		b67_for_each_bss_beacons(ap, bss, n)
 			b67_beacon_replcp(wl, bss);
 		b67_beacon_rate_said(wl, ap->first);
 	}
@@ -1255,31 +1473,177 @@ static void b67_slot_time(struct b67_wl *wl, bool short_slot)
 	b67_set_slot_time(wl, short_slot ? 9 : 20);
 }
 
+/* The basic rates and the slot time as @conf has them, with the MAC suspended */
+static void b67_bss_rates(struct b67_wl *wl,
+			  const struct ieee80211_bss_conf *conf)
+{
+	b67_basic_rates_now(wl, conf->basic_rates);
+	if (b67_band_2g(wl))
+		b67_slot_time(wl, conf->use_short_slot);
+}
+
 /*
  * Written: and the number of the first TBTT after the write, of the TSF, at
  * whose multiples of the interval the TBTTs are (ap.md 2.4). Its count is of
- * TBTT, or of that one if 0.
+ * TBTT.
  */
 static void b67_beacon_in(struct b67_wl *wl, struct b67_beacon *b, u64 tbtt)
 {
+	b->first = b67_tbtt_last(wl) + 1;
+	b->written = true;
+	b->tbtt = tbtt;
+	b->counted = tbtt;
+}
+
+/* The kernel's clock, which goes on over a down of the core, in us */
+static u64 b67_clock_us(void)
+{
+	return div_u64(ktime_get_mono_fast_ns(), NSEC_PER_USEC);
+}
+
+/*
+ * With the MAC suspended: the DTIM count of TBTT number LAST, the last one. The
+ * microcode counts the DTIMs by itself, for all BSSes: the scratch word has the
+ * count of the last TBTT, and it goes on from there at each one, from 0 with
+ * the period less 1, whatever the TSF; from a count that the host wrote too
+ * [hw]. ap->dtim_off tells one that is not the TSF's. With period 1 it stays 0.
+ */
+static void b67_dtim_last(struct b67_wl *wl, u64 last)
+{
+	u8 period = wl->ap.dtim_period;
+
+	if (period > 1)
+		b67_shm_write16(wl, B67_SHM_SCRATCH, B67_SHM_SC_DTIMC,
+				b67_dtim_count(last, period));
+}
+
+/* Past the next TBTT, if its pre-TBTT interrupt may have come or comes soon */
+static void b67_tbtt_room(struct b67_wl *wl)
+{
+	u32 us = b67_beacon_int_us(&wl->ap), pos;
 	u64 tsf;
 
 	b67_tsf_read(wl, &tsf);
-	b->written = true;
-	b->first = div_u64(tsf, b67_beacon_int_us(&wl->ap)) + 1;
-	b->tbtt = tbtt ?: b->first;
+	div_u64_rem(tsf, us, &pos);
+	if (us - pos < B67_DTIM_ROOM_US)
+		fsleep(us - pos + B67_TPL_GUARD_BEFORE_US);
 }
 
-/* From TSF 0 on; with the MAC suspended */
-static void b67_beacon_first(struct b67_wl *wl)
+/*
+ * On a MAC that runs with the beacons held, before b67_dtim_again(): past the
+ * next TBTT if its pre-TBTT interrupt may have come by the write. Whether the
+ * microcode has counted that TBTT by then is not known, and the interrupt has
+ * told b67 whether it is a DTIM.
+ */
+static void b67_dtim_room(struct b67_wl *wl)
 {
+	if (wl->ap.dtim_period > 1 && b67_cap(wl, B67_CAP_DTIMC))
+		b67_tbtt_room(wl);
+}
+
+/*
+ * With the MAC suspended, as the beacons start again after a hold, TBTT number
+ * LAST the last one: its DTIM count, as the microcode does not count all TBTTs
+ * of a hold (a scan's visits [hw]). The bits of a DTIM that the hold took are
+ * still in SHM 0x322, which the next beacon takes whatever its count
+ * (b67_dtim_late()): out, unless that is a DTIM's. Their frames wait on 0x24
+ * for the next DTIM, whose pass writes the bits again.
+ */
+static void b67_dtim_again(struct b67_wl *wl, u64 last)
+{
+	if (!b67_cap(wl, B67_CAP_DTIMC))
+		return;
+	b67_dtim_last(wl, last);
+	if (b67_dtim_count(last + 1, wl->ap.dtim_period))
+		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_GROUP, 0);
+}
+
+/*
+ * From TSF 0 on; in mac80211's replay of a restart as if the core had not
+ * stopped, for the stations that doze until a beacon: the TSF of the last TBTT
+ * and the time since, the next TBTT a multiple of the interval as on a MAC
+ * that runs (ap.md 2.4). That one at least B67_FIRST_TBTT_US away, or half of
+ * a shorter interval, for its pre-TBTT pass, as at an up's start. With the MAC
+ * suspended, after b67_bss_set() has cleared the DTIM count.
+ *
+ * The DTIM count goes on with the TSF's (b67_dtim_last()); from TSF 0 on it is
+ * the cleared one. So always where the count is not known to take a write
+ * (B67_CAP_DTIMC). Returns the last TBTT's number, whose beacon may still come
+ * (b67_beacon_last()).
+ */
+static u64 b67_beacon_first(struct b67_wl *wl)
+{
+	bool on = wl->watch.replay && b67_cap(wl, B67_CAP_DTIMC);
+	struct b67_ap *ap = &wl->ap;
+	u32 us = b67_beacon_int_us(ap), pos;
+	u32 room = min_t(u32, us / 2, B67_FIRST_TBTT_US);
+	u64 now, tsf, last;
+
+	if (on) {
+		div_u64_rem(b67_clock_us() + ap->tsf_off, us, &pos);
+		if (us - pos < room)
+			fsleep(us - pos);
+	}
 	b67_time_lock(wl);
-	b67_write32(wl, B67_MMIO_REV3PLUS_TSF_LOW, 0);
-	b67_write32(wl, B67_MMIO_REV3PLUS_TSF_HIGH, 0);
-	b67_write32(wl, B67_MMIO_TSF_CFP_REP, wl->ap.beacon_int << 16);
+	now = b67_clock_us();
+	if (!on)
+		ap->tsf_off = -now;
+	tsf = now + ap->tsf_off;
+	last = div_u64(tsf, us);
+	b67_tsf_write_locked(wl, tsf);
+	b67_write32(wl, B67_MMIO_TSF_CFP_REP, ap->beacon_int << 16);
 	b67_write32(wl, B67_MMIO_TSF_CFP_START,
-		    b67_beacon_int_us(&wl->ap));
+		    lower_32_bits((last + 1) * us));
 	b67_time_unlock(wl);
+	if (on)
+		b67_dtim_last(wl, last);
+	return last;
+}
+
+/*
+ * With the MAC suspended and no beacons, before AP is set: the image of the
+ * start of BSS, the first one, in its template, for TBTT number TBTT. The stock
+ * driver writes its first template at the first pre-TBTT interrupt
+ * (ap.md 2.3), as b67 does again. But that pass can come after the TBTT, or
+ * find no beacon: mac80211's stop of an AP takes it away first, then flushes
+ * the stations, and only then tells the driver (cfg.c ieee80211_stop_ap()). At
+ * an SSID length of 0, not marked as hidden, the microcode stops until the next
+ * up (ap.md 2.2 [hw]), and an up leaves 0 there [I].
+ */
+static void b67_beacon_start(struct b67_wl *wl, struct b67_bss *bss, u64 tbtt)
+{
+	struct b67_beacon *b = &bss->beacon;
+
+	b67_beacon_dtim(wl, bss->vif, b, tbtt);
+	b67_beacon_write(wl, bss->idx, b);
+	b67_beacon_in(wl, b, tbtt);
+}
+
+/*
+ * b67_beacon_start() at an AP's start: the image of TBTT number LAST, the last
+ * one, 0 from TSF 0 on. After 29 of 565 starts the first beacon on air was that
+ * one's, with its DTIM count, 1.0 to 7.8 ms after the TSF was written [hw]. That
+ * is as on the way back from a scan (b67_ap_back()): its pre-TBTT interrupt was
+ * probably one of the time before that write, or raised at it [I], which cannot
+ * be told before AP is set. The image of the next TBTT follows as there, after
+ * the BEACON_TX_OK of this one's beacon, or at the timer's pass without it
+ * (b67_ap_next()).
+ *
+ * b67_ap_start() took it as for TBTT 0: where the TSF goes on, it is taken
+ * again. If mac80211 does not give it then, the one of TBTT 0 stays, without its
+ * MME if that has another count. A protected one with the group bit goes
+ * without the MME too, as on the way back from a scan: the frames stay with
+ * mac80211 (ap->quiet), for the next DTIM.
+ */
+static void b67_beacon_last(struct b67_wl *wl, struct b67_bss *bss, u64 last)
+{
+	struct b67_beacon *b = &bss->beacon;
+
+	if (last)
+		b67_beacon_get(wl, bss->vif, b, 0, last);
+	if (b->mme && b67_beacon_group(b))
+		b67_beacon_bare(wl, b);
+	b67_beacon_start(wl, bss, last);
 }
 
 /*
@@ -1288,7 +1652,7 @@ static void b67_beacon_first(struct b67_wl *wl)
  */
 static u64 b67_tbtt_next(struct b67_wl *wl, u16 beacon_int)
 {
-	u32 us = beacon_int * 1024;
+	u32 us = ieee80211_tu_to_usec(beacon_int);
 	u64 tsf;
 
 	b67_time_lock(wl);
@@ -1306,6 +1670,12 @@ static void b67_beacon_int(struct b67_wl *wl, u16 beacon_int)
 	b67_tbtt_next(wl, beacon_int);
 }
 
+/* The ID of the last group frame of the BSS of index @idx on 0x24, or none */
+static void b67_cookie_write(struct b67_wl *wl, unsigned int idx, u16 id)
+{
+	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_MCASTCOOKIE(idx), id);
+}
+
 /*
  * The BSSes' address at 0x308: of ADDR of the own BSS (OWN), or of one of
  * those in addition, whose low nibble is the index. On the 802.11be cores it
@@ -1318,10 +1688,9 @@ static void b67_bss_addr(struct b67_wl *wl, const u8 *addr, bool own)
 	u8 block[ETH_ALEN];
 
 	if (wl->chip->be || !own) {
-		ether_addr_copy(block, addr);
+		b67_bss_block(block, addr);
 		if (own)
 			block[0] |= 0x02;
-		block[ETH_ALEN - 1] &= ~(B67_BSSES - 1);
 		addr = block;
 	}
 	b67_write_addr(wl, B67_SHM_SH_BSS_ADDR, addr);
@@ -1336,8 +1705,7 @@ static void b67_bss_words(struct b67_wl *wl, unsigned int idx,
 {
 	b67_shm_write16(wl, B67_SHM_SHARED, wl->chip->regs->shm_bss_mask,
 			B67_BSSES - 1);
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_MCASTCOOKIE(idx),
-			B67_MCASTCOOKIE_NONE);
+	b67_cookie_write(wl, idx, B67_MCASTCOOKIE_NONE);
 	b67_bss_addr(wl, addr, own);
 }
 
@@ -1382,7 +1750,7 @@ static void b67_txlmt_words(struct b67_wl *wl)
  * write 0x308 or 0x314 (sta-mode.md 6.2, stock session 6b [M]); b67 writes
  * them in the up of any mode, for AP+STA. The index of 0x350 is not known;
  * that of the own address is as an AP's (b67_bss_begin()). The AP's start
- * writes them again, as before.
+ * writes them again.
  */
 void b67_up_words(struct b67_wl *wl)
 {
@@ -1454,9 +1822,8 @@ static int b67_bss_begin(struct b67_wl *wl)
 	b67_write_ssid(wl, bss->idx, vif->cfg.ssid, vif->cfg.ssid_len);
 	b67_tpl_end_word(wl);
 	b67_bss_words(wl, bss->idx, vif->addr, own);
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF1,
-			b67_shm_read16(wl, B67_SHM_SHARED,
-				       B67_SHM_SH_HOSTF1) | B67_HOSTF1_BSS);
+	b67_shm_maskset16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF1, 0xFFFF,
+			  B67_HOSTF1_BSS);
 	b67_txlmt_words(wl);
 
 	err = b67_mac_suspend(wl);
@@ -1473,10 +1840,36 @@ static int b67_bss_begin(struct b67_wl *wl)
 }
 
 /* With the MAC suspended, up to its time for the first beacon */
+/*
+ * In b67_bss_set(), before AP is set: the TSF, and what the first beacons need
+ * in the shared memory. The 802.11be cores' next pre-TBTT interrupt writes the
+ * template and how many BSSes have one (b67_tpl_lock()).
+ */
+static void b67_beacon_go(struct b67_wl *wl, struct b67_bss *bss)
+{
+	if (wl->chip->be) {
+		b67_beacon_first(wl);
+		b67_shm_maskset16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF2,
+				  0xFFFF, B67_HOSTF2_BE_AP);
+		return;
+	}
+	/*
+	 * As at every TBTT (b67_ap_irq()), and as a stop leaves them: not an
+	 * up's 0 [I], with which the microcode does what is not known [U]
+	 */
+	b67_n_bss_write(wl, wl->ap.bsses);
+	/*
+	 * Nor the bits of a DTIM of before a stop or a restart, which keep the
+	 * shared memory: the first beacon would take them (b67_dtim_late())
+	 */
+	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_GROUP, 0);
+	b67_beacon_last(wl, bss, b67_beacon_first(wl));
+}
+
 static int b67_bss_set(struct b67_wl *wl,
 		       const struct ieee80211_bss_conf *conf)
 {
-	const struct b67_bss *bss = wl->ap.first;
+	struct b67_bss *bss = wl->ap.first;
 	const u8 *addr = bss->vif->addr;
 	int err;
 
@@ -1497,12 +1890,7 @@ static int b67_bss_set(struct b67_wl *wl,
 	b67_beacon_phy(wl);
 	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_BTSFOFF,
 			b67_beacon_btsfoff(wl));
-	b67_beacon_first(wl);
-	if (wl->chip->be)
-		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF2,
-				b67_shm_read16(wl, B67_SHM_SHARED,
-					       B67_SHM_SH_HOSTF2) |
-				B67_HOSTF2_BE_AP);
+	b67_beacon_go(wl, bss);
 	b67_maskset32(wl, B67_MMIO_MACCTL, ~0, B67_MACCTL_AP);
 	b67_maskset32(wl, B67_MMIO_MACCTL, ~B67_MACCTL_DISCPMQ, 0);
 	b67_write16(wl, B67_MMIO_PRETBTT, b67_pretbtt_us(wl));
@@ -1520,14 +1908,14 @@ static void b67_bss_end(struct b67_wl *wl)
 	int err = 0;
 
 	b67_tx_bss(wl->tx, idx, 0);
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_MCASTCOOKIE(idx),
-			B67_MCASTCOOKIE_NONE);
+	b67_cookie_write(wl, idx, B67_MCASTCOOKIE_NONE);
 	if (wl->tuned)
 		err = b67_mac_suspend(wl);
 	if (!err && !b67_bss_own(bss))
 		err = b67_txrec_sta_free(wl->txrec, bss->slot);
 	if (!err)
-		err = b67_txrec_bss_stop(wl->txrec);
+		err = b67_txrec_bss_stop(wl->txrec, *b67_group_kept(&wl->ap,
+							B67_TXH_SLOT_SELF));
 	b67_maskset32(wl, B67_MMIO_MACCTL, ~B67_MACCTL_BEACPROMISC, 0);
 	b67_write16(wl, B67_MMIO_UNK_78C, B67_UNK_78C_STOP);
 	b67_maskset32(wl, B67_MMIO_MACCTL, ~B67_MACCTL_AP, 0);
@@ -1543,7 +1931,7 @@ static void b67_bss_end(struct b67_wl *wl)
 	 * #11209 of wl1 in its capture
 	 */
 	if (wl->chip->be)
-		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS, 0);
+		b67_n_bss_write(wl, 0);
 	b67_write_ssid(wl, idx, NULL, 0);
 	if (wl->chip->be)
 		b67_ssid_len(wl, idx, 0, 0);
@@ -1577,11 +1965,10 @@ static u16 b67_bsses(const struct b67_wl *wl)
 	const struct b67_ap *ap = &wl->ap;
 	const struct b67_bss *bss;
 	unsigned int n;
-	u16 bsses = !wl->chip->be || ap->first->beacon.written;
+	u16 bsses = 0;
 
-	for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++)
-		if (bss->beacon.written)
-			bsses++;
+	b67_for_each_bss_beacons(ap, bss, n)
+		bsses += b67_bss_written(wl, bss);
 	return bsses;
 }
 
@@ -1613,12 +2000,9 @@ static void b67_mbss_end(struct b67_wl *wl, struct b67_bss *bss)
 		b67_bss_beacon_dirty(tx);
 	}
 	b67_tx_bss(wl->tx, bss->idx, 0);
-	b67_shm_write16(wl, B67_SHM_SHARED,
-			B67_SHM_SH_MCASTCOOKIE(bss->idx),
-			B67_MCASTCOOKIE_NONE);
+	b67_cookie_write(wl, bss->idx, B67_MCASTCOOKIE_NONE);
 	if (wl->chip->be)
-		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS,
-				b67_bsses(wl));
+		b67_n_bss_write(wl, b67_bsses(wl));
 	b67_ssid_len(wl, bss->idx, 0, 0);
 	b67_shm_write16(wl, B67_SHM_SHARED, wl->chip->regs->shm_bss_mask,
 			B67_BSSES - 1);
@@ -1626,7 +2010,9 @@ static void b67_mbss_end(struct b67_wl *wl, struct b67_bss *bss)
 		err = b67_mac_suspend(wl);
 	if (!err) {
 		if (b67_bss_own(bss)) {
-			err = b67_txrec_bss_stop(wl->txrec);
+			err = b67_txrec_bss_stop(wl->txrec,
+						 *b67_group_kept(&wl->ap,
+								 bss->slot));
 			b67_amt_write(wl, B67_AMT_BSSID, NULL, 0);
 			b67_amt_write(wl, B67_AMT_SELF, wl->addr,
 				      B67_AMT_F_SELF);
@@ -1665,17 +2051,9 @@ static void b67_bss_reset(struct b67_bss *bss)
 	bss->beacon.rec_new = false;
 	/* Of no countdown yet: else one of before the stop counts from its TBTT */
 	bss->cntdwn = B67_CNTDWN_NONE;
-	bss->updates = 0;
-	bss->late = 0;
-	bss->counts = 0;
-	bss->groups = 0;
-	bss->beacon.nontx = 0;
-	bss->beacon.nontx_in = 0;
-	bss->beacon.ema_period = 0;
-	bss->beacon.ema_turn = 0;
-	bss->beacon.profiles = 0;
+	memset(&bss->stats, 0, sizeof(bss->stats));
+	memset(&bss->beacon.set, 0, sizeof(bss->beacon.set));
 	bss->group_armed = false;
-	bss->group_frames = 0;
 }
 
 /*
@@ -1734,6 +2112,7 @@ static u8 b67_bss_slot(const struct b67_wl *wl, const struct b67_bss *bss)
 
 static void b67_mgd_block(struct b67_wl *wl, const u8 *addr);
 static void b67_mgd_alone(struct b67_wl *wl);
+static void b67_ap_watch(struct b67_wl *wl, u64 to);
 
 static int b67_ap_start(struct b67_wl *wl,
 			struct ieee80211_bss_conf *conf)
@@ -1775,50 +2154,33 @@ static int b67_ap_start(struct b67_wl *wl,
 	b67_bss_reset(bss);
 	/* Its group frames go on 0x24, after a nontransmitted BSS's hold */
 	b67_bss_hold(wl, bss, false);
+	memset(&ap->stats, 0, sizeof(ap->stats));
 	ap->moved = false;
+	/* Until AP is set: no group frames from mac80211 */
+	ap->quiet = true;
+	ap->back = U64_MAX;
 	ap->due = false;
+	ap->at = U64_MAX;
 	ap->sent = U64_MAX;
 	ap->acks = 0;
 	ap->bsses = 1;
-	ap->tbtt = 0;
-	ap->dtim_tbtt = 0;
-	ap->dtim_off = 0;
-	ap->beacons = 0;
-	ap->merged = 0;
 	ap->group_tbtt = U64_MAX;
-	ap->group_late = 0;
-	ap->dtim_late = 0;
-	ap->group_early = 0;
-	ap->group_missed = 0;
-	ap->dtim_kept = 0;
-	ap->tpl_refused = 0;
-	ap->pmq_on = 0;
-	ap->pmq_off = 0;
-	ap->pmq_other = 0;
-	ap->suppressions = 0;
-	memset(ap->releases, 0, sizeof(ap->releases));
-	ap->released = 0;
-	ap->release_empty = 0;
-	ap->release_unsent = 0;
-	ap->release_nulls = 0;
-	ap->release_awake = 0;
+	ap->group_dtim = U64_MAX;
 	ap->suppressed = -1;
 	bitmap_zero(ap->dozing, B67_STAS);
-	ap->dtim_pos = 0;
 	ap->dtim_pos_min = U32_MAX;
-	ap->dtim_pos_max = 0;
-	ap->sent_pos = 0;
 	ap->sent_pos_min = INT_MAX;
 	ap->sent_pos_max = INT_MIN;
-	/* For the first TBTT, of TSF 0 on (b67_beacon_first()) */
-	err = b67_beacon_get(wl, bss->vif, &bss->beacon, 0, 1);
+	/* As for TBTT 0, the last one from TSF 0 on (b67_beacon_last()) */
+	err = b67_beacon_get(wl, bss->vif, &bss->beacon, 0, 0);
 	if (err)
 		goto out;
 	ap->beacus = b67_beacon_us(wl, bss->beacon.len);
 	ap->beacus_len = bss->beacon.len;
-	bss->key = b67_beacon_key(&bss->beacon);
+	bss->key = *b67_group_kept(ap, bss->slot) ?:
+		   b67_beacon_key(&bss->beacon);
 
-	/* b67_bss_set starts the TSF from 0: the interval ends before it */
+	/* b67_bss_set writes the TSF: the interval ends before it */
 	b67_survey_end(wl, false);
 	err = b67_bss_begin(wl);
 	/* The station interface's address in AP+STA, after the BSS's */
@@ -1840,21 +2202,32 @@ static int b67_ap_start(struct b67_wl *wl,
 	 * the reset's (sta-mode.md 6.2 H1.1 [M], b67_phy_ax_cal_chanspec()).
 	 * In AP+STA the station interface's AP's goes, with bit 4 of P 0x1320
 	 * for bit 5 again, as every BSS of stock's has it (calibration.md
-	 * 5.7 [M]); b67_mgd_alone() writes it back at the stop.
+	 * 5.7 [M]); b67_mgd_alone() writes it back at the stop. So with the
+	 * station interface's AID.
 	 */
 	wl->phy->sta_color(wl, -1);
+	b67_phy_ax_sta_aid(wl, 0);
 	if (b67_own_color(conf))
 		wl->phy->bss_color(wl, conf->he_bss_color.color);
 	b67_tx_bss(wl->tx, bss->idx, bss->slot);
+	ap->quiet = false;
 	WRITE_ONCE(ap->on, true);
 	b67_bss_beacon_dirty(bss);
 	b67_ap_jobs(wl);
+	/*
+	 * It counts as the pre-TBTT interrupt of the last TBTT, whose beacon may
+	 * still come (b67_beacon_last()): one that came before is acknowledged
+	 * here, unseen
+	 */
+	b67_tsf_read(wl, &ap->start);
+	wl->pretbtt = ap->start;
 	b67_irq_set(wl, B67_IRQ_AP, true);
+	b67_ap_watch(wl, bss->beacon.tbtt);
 	b67_mac_resume(wl);
-	b67_key_group_start(wl);
+	b67_key_group_sync(wl, bss->slot);
 	/* mac80211's replay of a restart gives no BSS_CHANGED_HE_OBSS_PD */
 	b67_sr_update(wl);
-	b67_survey_begin(wl, wl->visit ? wl->visit : wl->chanspec);
+	b67_survey_begin(wl, b67_phy_chanspec(wl));
 	/* Its beacons start on the way back */
 	if (wl->visit)
 		b67_ap_hold(wl, true);
@@ -1869,29 +2242,72 @@ out:
 	return err;
 }
 
+static void b67_group_arm(struct b67_wl *wl, u64 to);
+static bool b67_ap_each(const struct b67_wl *wl);
+static bool b67_each_tbtt(const struct b67_wl *wl, const struct b67_bss *bss);
+static u64 b67_ap_back(struct b67_wl *wl);
+
 /*
  * The beacons stop for the visits of a scan and start again back on the BSS's
  * channel (mac-bringup.md 12.1): AP is cleared with the MAC running, and set
- * with it suspended. With the mutex held and the BSS on. After a move they
- * wait for the beacon of the new channel.
+ * with it suspended, with the TSF's DTIM count (b67_dtim_again()). With the
+ * mutex held and the BSS on. After a move they wait for the beacon of the new
+ * channel. The group frames of nontransmitted BSSes follow no TBTT without
+ * beacons: they wait for the first DTIM after (b67_group_arm()). Where a
+ * template is of one TBTT, that of the first beacon is in before they start
+ * again (b67_ap_back()).
  */
 void b67_ap_hold(struct b67_wl *wl, bool hold)
 {
+	u64 last, to;
+	bool each;
 	int err;
 
 	if (hold) {
 		b67_maskset32(wl, B67_MMIO_MACCTL, ~B67_MACCTL_AP, 0);
+		wl->ap.quiet = true;
+		if (!wl->ap.due)
+			wl->ap.at = U64_MAX;
+		b67_group_arm(wl, 0);
 		return;
 	}
 	if (wl->ap.moved)
 		return;
+	each = b67_ap_each(wl);
+	if (each) {
+		b67_tbtt_room(wl);
+		to = b67_ap_back(wl);
+	} else {
+		b67_dtim_room(wl);
+	}
 	err = b67_mac_suspend(wl);
 	if (err) {
 		dev_err(&wl->core->dev, "no beacons again (%d)\n", err);
 		return;
 	}
+	last = b67_tbtt_last(wl);
+	b67_dtim_again(wl, last);
+	if (!each)
+		to = last + 1;
+	wl->ap.quiet = false;
+	b67_group_arm(wl, to);
 	b67_maskset32(wl, B67_MMIO_MACCTL, ~0, B67_MACCTL_AP);
+	b67_ap_watch(wl, to);
 	b67_mac_resume(wl);
+}
+
+/*
+ * Whether the last TBTT was a DTIM with a bit in SHM 0x322, after whose
+ * beacons the microcode sends the group frames on 0x24, and the beacons are
+ * on: b67_groups_out() waits for those frames before the beacons stop. With
+ * the mutex held.
+ */
+bool b67_ap_releases(struct b67_wl *wl)
+{
+	const struct b67_ap *ap = &wl->ap;
+
+	return ap->on && !ap->moved && !wl->visit &&
+	       b67_tbtt_last(wl) == ap->group_dtim;
 }
 
 /*
@@ -1903,6 +2319,7 @@ void b67_ap_move(struct b67_wl *wl)
 {
 	b67_ap_hold(wl, true);
 	wl->ap.moved = true;
+	wl->ap.csa_over = false;
 }
 
 /*
@@ -1923,22 +2340,32 @@ static void b67_bss_arrive(struct b67_wl *wl, struct b67_bss *bss, u64 tbtt)
 /*
  * With the MAC suspended: the beacons again, as after each of stock's channel
  * switch announcements (channels.md, addendum specE E1): the next TBTT written
- * under TBTTHOLD, with the TSF kept, then AP set.
+ * under TBTTHOLD, with the TSF kept, and its DTIM count, then AP set. The group
+ * frames of nontransmitted BSSes that came with the images go after its beacons.
  */
 static void b67_ap_arrive(struct b67_wl *wl)
 {
 	struct b67_ap *ap = &wl->ap;
 	struct b67_bss *bss;
 	unsigned int n;
-	u64 tbtt;
+	u64 tbtt, to;
 
 	if (wl->chip->be)
 		b67_beacons_anew(wl);
 	tbtt = b67_tbtt_next(wl, ap->beacon_int);
-	b67_bss_arrive(wl, ap->first, tbtt);
-	for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++)
+	b67_dtim_again(wl, tbtt - 1);
+	to = tbtt;
+	b67_for_each_bss_beacons(ap, bss, n) {
 		b67_bss_arrive(wl, bss, tbtt);
+		/* As where the first BSS stopped before the next one's write */
+		if (bss->beacon.written && b67_each_tbtt(wl, bss) &&
+		    bss->beacon.tbtt < tbtt)
+			to = tbtt - 1;
+	}
+	ap->quiet = false;
+	b67_group_arm(wl, tbtt);
 	b67_maskset32(wl, B67_MMIO_MACCTL, ~0, B67_MACCTL_AP);
+	b67_ap_watch(wl, to);
 	ap->moved = false;
 }
 
@@ -1952,9 +2379,7 @@ static bool b67_ap_csa(const struct b67_ap *ap)
 	const struct b67_bss *bss;
 	unsigned int n;
 
-	if (ap->first->vif->bss_conf.csa_active)
-		return true;
-	for (n = 0; (bss = b67_bss_next_on(ap, &n)); n++)
+	b67_for_each_bss_on(ap, bss, n)
 		if (bss->vif->bss_conf.csa_active)
 			return true;
 	return false;
@@ -1966,14 +2391,14 @@ static bool b67_ap_csa(const struct b67_ap *ap)
  * made it the default beacon key, which mac80211 tells no driver: until an
  * image has it, the template is written for each TBTT too (b67_bcnprot()).
  * Kept over a start: hostapd can set keys before start_ap
- * (b67_key_group_early()). Gone at the stop, where mac80211 frees the BSS's
- * keys (ieee80211_stop_ap()), with no call for a key of its own.
+ * (b67_key_group_set()). Gone at the stop: mac80211 keeps the key over it, and
+ * the first image of the next start has the MME if it is in use.
  */
 void b67_ap_bigtk(struct b67_wl *wl, struct ieee80211_vif *vif, bool set)
 {
-	struct b67_bss *bss = (void *)vif->drv_priv;
+	struct b67_bss *bss = b67_vif_bss(vif);
 
-	if (!b67_modparam_ax_bcnprot || vif->type != NL80211_IFTYPE_AP)
+	if (!b67_bcnprot_on(wl) || vif->type != NL80211_IFTYPE_AP)
 		return;
 	mutex_lock(&wl->mutex);
 	bss->beacon.bigtk = set;
@@ -2001,9 +2426,7 @@ void b67_ap_power(struct b67_wl *wl)
 		return;
 	if (wl->chip->be || b67_beacon_rate(wl) != wl->sband.bitrates)
 		b67_beacon_phy(wl);
-	if (ap->first->beacon.tpc)
-		b67_bss_beacon_dirty(ap->first);
-	for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++)
+	b67_for_each_bss_beacons(ap, bss, n)
 		if (bss->beacon.tpc)
 			b67_bss_beacon_dirty(bss);
 }
@@ -2020,12 +2443,19 @@ void b67_ap_moved(struct b67_wl *wl)
 		b67_ap_arrive(wl);
 }
 
-/* With the MAC suspended: the template of a BSS, with its new beacon */
-static void b67_bss_new_beacon(struct b67_wl *wl, struct b67_bss *bss)
+static enum b67_cntdwn b67_vif_cntdwn(const struct ieee80211_vif *vif);
+
+/*
+ * With the MAC suspended: the template of a BSS, with its new beacon, that of
+ * TBTT number TBTT, which has a count if it comes late, with the next countdown
+ * (b67_ap_csa_done())
+ */
+static void b67_bss_new_beacon(struct b67_wl *wl, struct b67_bss *bss,
+			       u64 tbtt)
 {
 	b67_beacon_write(wl, bss->idx, &bss->beacon);
-	b67_beacon_in(wl, &bss->beacon, 0);
-	bss->cntdwn = B67_CNTDWN_NONE;
+	b67_beacon_in(wl, &bss->beacon, tbtt);
+	bss->cntdwn = b67_vif_cntdwn(bss->vif);
 	bss->updates++;
 }
 
@@ -2040,6 +2470,7 @@ static void b67_ap_new_beacons(struct b67_wl *wl)
 	struct b67_ap *ap = &wl->ap;
 	struct b67_bss *bss = ap->first;
 	unsigned int n;
+	u64 tbtt;
 	int err;
 
 	if (wl->chip->be) {
@@ -2053,9 +2484,11 @@ static void b67_ap_new_beacons(struct b67_wl *wl)
 		b67_mac_resume(wl);
 		return;
 	}
+	b67_dtim_room(wl);
+	tbtt = b67_tbtt_last(wl) + 1;
 	clear_bit(B67_AP_BEACON, &bss->dirty);
 	err = b67_beacon_get(wl, bss->vif, &bss->beacon,
-			     b67_timbpos_others(wl, &bss->beacon), 0);
+			     b67_timbpos_others(wl, &bss->beacon), tbtt);
 	if (!err)
 		err = b67_mac_suspend(wl);
 	if (err) {
@@ -2064,24 +2497,34 @@ static void b67_ap_new_beacons(struct b67_wl *wl)
 			wl->chanspec, err);
 		return;
 	}
-	b67_bss_new_beacon(wl, bss);
+	b67_bss_new_beacon(wl, bss, tbtt);
 	for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++) {
 		clear_bit(B67_AP_BEACON, &bss->dirty);
 		if (b67_beacon_get(wl, bss->vif, &bss->beacon,
-				   b67_timbpos_others(wl, &bss->beacon), 0)) {
+				   b67_timbpos_others(wl, &bss->beacon),
+				   tbtt)) {
 			b67_bss_beacon_dirty(bss);
 			continue;
 		}
-		b67_bss_new_beacon(wl, bss);
+		b67_bss_new_beacon(wl, bss, tbtt);
 	}
 	b67_ap_arrive(wl);
 	b67_mac_resume(wl);
 }
 
-/* Once the last BSS of a channel switch has its beacon of the new channel */
+/*
+ * Once the last BSS of a channel switch has its beacon of the new channel. If
+ * mac80211 did not give it then, its next change of the beacons has it, be it
+ * the start of the next switch.
+ */
 static void b67_ap_csa_done(struct b67_wl *wl)
 {
-	if (wl->ap.moved && wl->tuned && !b67_ap_csa(&wl->ap))
+	struct b67_ap *ap = &wl->ap;
+
+	if (!ap->moved || !wl->tuned)
+		return;
+	ap->csa_over |= !b67_ap_csa(ap);
+	if (ap->csa_over)
 		b67_ap_new_beacons(wl);
 }
 
@@ -2111,6 +2554,7 @@ static void b67_color_given(struct b67_wl *wl, struct ieee80211_vif *vif,
 	if (wl->chip->be)
 		return;
 	WRITE_ONCE(wl->ap.due, true);
+	wl->ap.at = wl->ap.free;
 	b67_tsf_read(wl, &tsf);
 	b67_free_timer(wl, tsf);
 }
@@ -2129,6 +2573,14 @@ static void b67_color_given(struct b67_wl *wl, struct ieee80211_vif *vif,
 static int b67_ap_color(const struct b67_wl *wl, u8 color)
 {
 	return color == wl->ax.color ? -1 : color;
+}
+
+/* The same of the colour that @conf has, -1 without one too */
+static int b67_conf_color(const struct b67_wl *wl,
+			  const struct ieee80211_bss_conf *conf)
+{
+	return b67_own_color(conf) ?
+	       b67_ap_color(wl, conf->he_bss_color.color) : -1;
 }
 
 /*
@@ -2182,23 +2634,18 @@ void b67_ap_changed(struct b67_wl *wl, struct ieee80211_bss_conf *conf,
 	    conf->beacon_int != ap->beacon_int)
 		b67_beacon_int(wl, conf->beacon_int);
 	if (changed & BSS_CHANGED_BASIC_RATES &&
-	    conf->basic_rates != ap->basic_rates &&
-	    wl->tuned && !b67_mac_suspend(wl)) {
+	    conf->basic_rates != ap->basic_rates && b67_mac_hold(wl)) {
 		b67_basic_rates_now(wl, conf->basic_rates);
 		b67_mac_resume(wl);
 	}
 	if (changed & BSS_CHANGED_ERP_SLOT && b67_band_2g(wl) &&
-	    conf->use_short_slot != ap->short_slot &&
-	    wl->tuned && !b67_mac_suspend(wl)) {
+	    conf->use_short_slot != ap->short_slot && b67_mac_hold(wl)) {
 		b67_slot_time(wl, conf->use_short_slot);
 		b67_mac_resume(wl);
 	}
 	if (changed & BSS_CHANGED_HE_BSS_COLOR &&
-	    b67_color_other(bss->vif, &bss->beacon) && wl->tuned) {
-		b67_stas_color(wl, b67_own_color(conf) ?
-				   b67_ap_color(wl, conf->he_bss_color.color) :
-				   -1);
-	}
+	    b67_color_other(bss->vif, &bss->beacon) && wl->tuned)
+		b67_stas_color(wl, b67_conf_color(wl, conf));
 	if (changed & BSS_CHANGED_HE_OBSS_PD)
 		b67_sr_update(wl);
 	if (changed & B67_ERP_CHANGED && wl->tuned)
@@ -2251,7 +2698,14 @@ static const char *b67_mbss_refusal(struct b67_wl *wl,
 	 */
 	if (conf->beacon_int != ap->beacon_int)
 		return "its beacon interval is not the first BSS's: one TBTT serves all BSSes";
-	if (conf->dtim_period != ap->dtim_period)
+	/*
+	 * That is of the microcode's count, its DTIM_TBTT interrupts, the TIMs
+	 * of the templates it sends and the release of 0x24. A nontransmitted
+	 * BSS has no template and no frames there (b67_nontx_start()): its
+	 * count is the host's (b67_nontx_counts())
+	 */
+	if (conf->dtim_period != ap->dtim_period &&
+	    !(B67_HAVE_DTIM_COUNT && conf->nontransmitted))
 		return "its DTIM period is not the first BSS's: SHM 0x12 holds one for all BSSes";
 	/*
 	 * One PHY control of the beacons, the first BSS's, for all BSSes (ap.md
@@ -2288,15 +2742,62 @@ static bool b67_nontx_order(const struct b67_ap *ap, u8 idx, bool nontx)
 }
 
 /*
+ * The words of a BSS in addition to the first one and the link record of its
+ * slot; it ends again on an error. LEN is the length of its beacon, 0 without
+ * one of its own (b67_nontx_start()).
+ */
+static int b67_mbss_words(struct b67_wl *wl, struct b67_bss *bss, u16 len)
+{
+	const struct ieee80211_vif *vif = bss->vif;
+	struct b67_ap *ap = &wl->ap;
+	int err;
+
+	b67_write_ssid(wl, bss->idx, vif->cfg.ssid, vif->cfg.ssid_len);
+	b67_bss_words(wl, bss->idx, b67_bss_own(bss) ?
+			b67_bss_other(ap, bss, false)->vif->addr : vif->addr,
+		      false);
+	if (b67_bss_own(bss))
+		b67_write_addr(wl, B67_SHM_SH_MACADDR, vif->addr);
+	err = b67_mac_suspend(wl);
+	if (!err) {
+		if (len) {
+			/* The last-started BSS's, as the stock driver; kept at a stop */
+			ap->beacus = b67_beacon_us(wl, len);
+			ap->beacus_len = len;
+			b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_BEACUS,
+					ap->beacus);
+		}
+		err = b67_bss_record(wl, bss, bss->key, true);
+		if (b67_bss_own(bss)) {
+			b67_bssid_write(wl, vif->addr);
+			b67_amt_write(wl, B67_AMT_SELF, vif->addr,
+				      B67_AMT_F_SELF);
+		}
+		if (!err)
+			err = b67_bss_record(wl, bss, bss->key, false);
+		b67_mac_resume(wl);
+	}
+	if (err) {
+		dev_err(&wl->core->dev, "no BSS %u (%d)\n", bss->idx, err);
+		b67_mbss_end(wl, bss);
+	}
+	return err;
+}
+
+/*
  * A BSS in addition to the first one, in the stock driver's order: its words
  * and the link record of its slot now, its template and the number of BSSes at
- * the next TBTT. The TBTT is set again, as by the stock driver; not on the
- * 802.11be cores, where it runs. That 0x308 has the address of the others with
- * the low nibble cleared, and 0x314 the bits of the index, is inferred on AX;
- * the 802.11be cores have the same two words by stock's code, and by its own
- * their microcode takes any low nibble there for the core's own address. A
- * BSS there that starts with the own address's set, after those in addition,
- * leaves their block as it is.
+ * the next TBTT. That 0x308 has the address of the others with the low nibble
+ * cleared, and 0x314 the bits of the index, is inferred on AX; the 802.11be
+ * cores have the same two words by stock's code, and by its own their microcode
+ * takes any low nibble there for the core's own address. A BSS there that
+ * starts with the own address's set, after those in addition, leaves their
+ * block as it is.
+ *
+ * The TBTT, of the same interval (b67_mbss_refusal()), stays as it is. The
+ * stock driver writes the same one again (ap.md 2.7.1 q11 [M]); b67 did, and
+ * some starts left the DTIM count one less than the TSF's [hw], as of a TBTT
+ * that is counted twice: that of a write in the pre-TBTT time before it [I].
  */
 static int b67_mbss_start(struct b67_wl *wl, struct b67_bss *bss,
 			  const struct ieee80211_bss_conf *conf)
@@ -2326,43 +2827,19 @@ static int b67_mbss_start(struct b67_wl *wl, struct b67_bss *bss,
 	/* Its group frames go on 0x24, after a nontransmitted BSS's hold */
 	b67_bss_hold(wl, bss, false);
 	err = b67_beacon_get(wl, vif, &bss->beacon,
-			     b67_timbpos_others(wl, &bss->beacon), 0);
+			     b67_timbpos_others(wl, &bss->beacon),
+			     b67_tbtt_last(wl) + 1);
 	if (err)
 		goto out;
 	bss->key = b67_beacon_key(&bss->beacon);
 
-	b67_write_ssid(wl, bss->idx, vif->cfg.ssid, vif->cfg.ssid_len);
-	b67_bss_words(wl, bss->idx, b67_bss_own(bss) ?
-			b67_bss_other(ap, bss, false)->vif->addr : vif->addr,
-		      false);
-	if (b67_bss_own(bss))
-		b67_write_addr(wl, B67_SHM_SH_MACADDR, vif->addr);
-	err = b67_mac_suspend(wl);
-	if (!err) {
-		/* The last-started BSS's, as the stock driver; kept at a stop */
-		ap->beacus = b67_beacon_us(wl, bss->beacon.len);
-		ap->beacus_len = bss->beacon.len;
-		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_BEACUS,
-				ap->beacus);
-		err = b67_bss_record(wl, bss, bss->key, true);
-		if (b67_bss_own(bss)) {
-			b67_bssid_write(wl, vif->addr);
-			b67_amt_write(wl, B67_AMT_SELF, vif->addr,
-				      B67_AMT_F_SELF);
-		}
-		if (!err)
-			err = b67_bss_record(wl, bss, bss->key, false);
-		b67_mac_resume(wl);
-	}
-	if (err) {
-		dev_err(&wl->core->dev, "no BSS %u (%d)\n", bss->idx, err);
-		b67_mbss_end(wl, bss);
+	err = b67_mbss_words(wl, bss, bss->beacon.len);
+	if (err)
 		goto out;
-	}
-	if (!wl->chip->be)
-		b67_beacon_int(wl, ap->beacon_int);
 	b67_tx_bss(wl->tx, bss->idx, bss->slot);
 	WRITE_ONCE(bss->on, true);
+	if (wl->chip->be)
+		b67_key_group_sync(wl, bss->slot);
 	b67_bss_beacon_dirty(bss);
 	b67_sr_update(wl);
 	dev_info(&wl->core->dev, "BSS %u with BSS %u: slot 0x%02x, template at 0x%04x, %u bytes, TIM at %u\n",
@@ -2374,53 +2851,70 @@ out:
 }
 
 /*
- * The capability of the profile of BSSID index INDEX in the Multiple BSSID
- * elements of the image of B (b67_profile()). False if no profile has that
- * index.
+ * Why BSS, a nontransmitted one with CONF, cannot be in the beacons of TX for
+ * their profiles, or NULL; *CAPAB is then its profile's capability, and its
+ * DTIMs are at the beacons with that (b67_nontx_phase()). mac80211's beacon of now
+ * counts, not the image, which is that of the last write: hostapd can put the
+ * profile in and start the BSS at once, before the next pass
+ * (b67_bss_update()), which then writes the beacon with it, so that no image
+ * taken after the start is without. Until then no group frames go for the BSS:
+ * they follow a beacon with its bit, or one taken after the start
+ * (b67_group_arm()).
+ *
+ * The image is mac80211's beacon as long as no change waits (B67_AP_BEACON).
+ * Else it is a template more: no countdown steps, but a protected one uses up
+ * an IPN, which the next beacon then skips; receivers take any higher one
+ * (802.11-2020 12.5.4).
+ *
+ * EMA (b67_ema()): the profile may be in any beacon of the set, so it is always
+ * looked for in mac80211's beacon of all of them
+ * (ieee80211_beacon_get_template(), which puts in the Multiple BSSID elements
+ * only for a caller with the offsets), and so is the periodicity. hostapd
+ * gives each profile a DTIM count of 0 (hostapd_eid_mbssid_elem()) and the BSS
+ * a DTIM period of the periodicity where it is not a multiple of it. Where
+ * mac80211 doesn't take the counts (B67_HAVE_DTIM_COUNT), that 0 stays: each
+ * beacon with its profile is then its DTIM, with that period only. Else any
+ * period goes, also one that is no multiple (b67_nontx_phase()), as of a BSS
+ * that is on while its set grows, then starts again at a restart's replay.
  */
-static bool b67_nontx_profile(const struct b67_beacon *b, u8 index,
-			      u16 *capab)
+static const char *b67_profile_refusal(struct b67_wl *wl, struct b67_bss *bss,
+				       struct b67_bss *tx,
+				       const struct ieee80211_bss_conf *conf,
+				       u16 *capab)
 {
 	const unsigned int ies = offsetof(struct ieee80211_mgmt,
 					  u.beacon.variable);
-
-	return b->len > ies &&
-	       b67_profile(b->tpl + B67_TPL_HDR + ies, b->len - ies, index,
-			   capab);
-}
-
-/*
- * EMA (b67_ema()) of the set of TX: why a nontransmitted BSS of it cannot be,
- * or NULL; *CAPAB its profile's capability. Its profile may be in a beacon of
- * the set other than the image's: it is looked for in mac80211's beacon of
- * all of them (ieee80211_beacon_get_template(), which puts in the Multiple
- * BSSID elements only for a caller with the offsets). hostapd gives each
- * profile a DTIM count of 0 (hostapd_eid_mbssid_elem()) and the BSS a DTIM
- * period of the periodicity where it is not a multiple of it: so each beacon
- * with its profile is its DTIM, which the release of its group frames follows
- * (b67_group_arm()), with that period only.
- */
-static const char *b67_ema_refusal(struct b67_wl *wl, struct b67_bss *tx,
-				   const struct ieee80211_bss_conf *conf,
-				   u16 *capab)
-{
-	const unsigned int ies = offsetof(struct ieee80211_mgmt,
-					  u.beacon.variable);
+	const u8 *frame = tx->beacon.tpl + B67_TPL_HDR;
 	struct ieee80211_mutable_offsets offs = { };
-	struct sk_buff *skb;
-	bool found;
+	unsigned int len = tx->beacon.len;
+	struct sk_buff *skb = NULL;
+	bool ema = b67_ema(tx->vif);
+	int found = -ENOENT;
+	u8 period = 1;
 
-	if (conf->dtim_period != max_t(u8, tx->beacon.ema_period, 1))
-		return "its DTIM period is not the profile periodicity of its EMA set";
-	skb = ieee80211_beacon_get_template(wl->hw, tx->vif, &offs, 0);
-	if (!skb)
-		return "its transmitted BSS has no beacon";
-	found = skb->len > ies &&
-		b67_profile(skb->data + ies, skb->len - ies,
-			    conf->bssid_index, capab);
+	if (ema || test_bit(B67_AP_BEACON, &tx->dirty)) {
+		skb = ieee80211_beacon_get_template(wl->hw, tx->vif, &offs, 0);
+		if (!skb)
+			return "its transmitted BSS has no beacon";
+		frame = skb->data;
+		len = skb->len;
+	}
+	if (len > ies)
+		found = b67_profile(frame + ies, len - ies, conf->bssid_index,
+				    capab);
+	if (ema && len > ies)
+		period = b67_ema_period(frame + ies, len - ies);
 	dev_kfree_skb_any(skb);
-	return found ? NULL :
-	       "the beacons of its transmitted BSS have no profile of its index";
+	if (!B67_HAVE_DTIM_COUNT && conf->dtim_period != period)
+		return "its DTIM period is not the profile periodicity of its EMA set";
+	if (found >= 0) {
+		/* Of a start before, maybe with another period */
+		bss->dtim_phase %= max_t(u8, conf->dtim_period, 1);
+		b67_nontx_phase(bss, found % period, period);
+		return NULL;
+	}
+	return ema ? "the beacons of its transmitted BSS have no profile of its index" :
+		     "the beacon of its transmitted BSS has no profile of its index";
 }
 
 /*
@@ -2431,21 +2925,18 @@ static const char *b67_ema_refusal(struct b67_wl *wl, struct b67_bss *tx,
  * mac80211 and hostapd take the addresses as they come, so they are checked
  * here. Gated, as not known:
  * - an index below that of a BSS that beacons (b67_nontx_order());
- * - a DTIM period above 1: hostapd leaves the DTIM count of the profile's
- *   Multiple BSSID-Index element at 0 for the driver to count
- *   (hostapd_eid_mbssid_elem()), which takes a write at each TBTT, and a write
- *   after the TBTT races the beacon (ap.md 2.11 item 3). With EMA, one other
- *   than the periodicity (b67_ema_refusal()).
- * Not with ax_bcnprot: the bits of its group frames, which b67_tim_nontx()
- * puts in the TIM of the beacons, would break the MIC of a protected one.
+ * - with a mac80211 that doesn't take the DTIM count of its profile
+ *   (B67_HAVE_DTIM_COUNT, b67_nontx_counts()), a DTIM period above 1: hostapd
+ *   leaves the count in the profile's Multiple BSSID-Index element at 0 for the
+ *   driver to count (hostapd_eid_mbssid_elem()). With EMA, one other than the
+ *   periodicity (b67_profile_refusal()).
  */
-static const char *b67_nontx_refusal(struct b67_wl *wl,
-				     const struct b67_bss *bss,
+static const char *b67_nontx_refusal(struct b67_wl *wl, struct b67_bss *bss,
 				     const struct ieee80211_bss_conf *conf,
 				     struct b67_bss **txp, u16 *capab)
 {
 	const struct ieee80211_bss_conf *tx_conf;
-	unsigned int ind = conf->bssid_indicator, low;
+	unsigned int ind = conf->bssid_indicator;
 	const struct b67_ap *ap = &wl->ap;
 	const char *refusal;
 	u8 addr[ETH_ALEN];
@@ -2453,8 +2944,6 @@ static const char *b67_nontx_refusal(struct b67_wl *wl,
 
 	if (!b67_modparam_ax_mbssid)
 		return "multiple BSSID sets are off (ax_mbssid)";
-	if (b67_modparam_ax_bcnprot)
-		return "beacon protection (ax_bcnprot): no other BSS's group bits in a TIM";
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 16, 0)
 	tx_conf = wiphy_dereference(wl->hw->wiphy, conf->tx_bss_conf);
 #else
@@ -2463,30 +2952,24 @@ static const char *b67_nontx_refusal(struct b67_wl *wl,
 #endif
 	if (!tx_conf || tx_conf == conf)
 		return "it has no transmitted BSS";
-	tx = (void *)tx_conf->vif->drv_priv;
+	tx = b67_vif_bss(tx_conf->vif);
 	if (bss == ap->first || !ap->on ||
 	    (tx != ap->first && !tx->on) || tx->tx)
 		return "its transmitted BSS does not beacon";
 	if (!ind || ind > BITS_PER_BYTE || !conf->bssid_index ||
 	    conf->bssid_index >= BIT(ind))
 		return "its BSSID index is not one of the set's";
-	low = BIT(ind) - 1;
-	ether_addr_copy(addr, tx->vif->addr);
-	addr[ETH_ALEN - 1] = (addr[ETH_ALEN - 1] & ~low) |
-			     ((addr[ETH_ALEN - 1] + conf->bssid_index) & low);
+	cfg80211_gen_new_bssid(tx->vif->addr, ind, conf->bssid_index, addr);
 	if (!ether_addr_equal(addr, bss->vif->addr))
 		return "its address is not the BSSID of its index in the set";
 	if (!b67_nontx_order(ap, bss->idx, true))
 		return "a BSS that beacons has a higher index, the low nibble of the address";
-	if (b67_ema(tx->vif)) {
-		refusal = b67_ema_refusal(wl, tx, conf, capab);
-		if (refusal)
-			return refusal;
-	} else if (conf->dtim_period != 1) {
+	if (!B67_HAVE_DTIM_COUNT && !b67_ema(tx->vif) &&
+	    conf->dtim_period != 1)
 		return "a DTIM period above 1: the DTIM count of its profile is not counted";
-	} else if (!b67_nontx_profile(&tx->beacon, conf->bssid_index, capab)) {
-		return "the beacon of its transmitted BSS has no profile of its index";
-	}
+	refusal = b67_profile_refusal(wl, bss, tx, conf, capab);
+	if (refusal)
+		return refusal;
 	*txp = tx;
 	return NULL;
 }
@@ -2513,8 +2996,10 @@ static const char *b67_nontx_refusal(struct b67_wl *wl,
  *   beacon (ap.md 2.6, 2.7.1 q6 [M]), and it has none; with its
  *   transmitted BSS's word and bit they did not follow the beacon on
  *   hardware (MBSSID.md 7.1). Its bit in the TIM of its transmitted BSS's
- *   DTIM beacon says that it has some (b67_tim_nontx()); the host posts them
- *   once that beacon is on air (b67_group_release()).
+ *   beacon at its own DTIM (b67_nontx_counts()) says that it has some
+ *   (b67_tim_nontx()); the host posts them once that beacon is on air
+ *   (b67_group_release()). With ax_bcnprot mac80211 holds them first, and sets
+ *   the bit (b67_nontx_take()).
  * - The bits of its stations that doze would be in the transmitted BSS's
  *   TIM, but mac80211 builds it of that BSS's stations only
  *   (__ieee80211_beacon_add_tim()): MBSSID.md, the mac80211 patch.
@@ -2550,24 +3035,19 @@ static int b67_nontx_start(struct b67_wl *wl, struct b67_bss *bss,
 	bss->key = b67_beacon_key(&bss->beacon);
 	bss->bssid_index = conf->bssid_index;
 
-	b67_write_ssid(wl, bss->idx, vif->cfg.ssid, vif->cfg.ssid_len);
-	b67_bss_words(wl, bss->idx, vif->addr, false);
-	err = b67_mac_suspend(wl);
-	if (!err) {
-		err = b67_bss_record(wl, bss, bss->key, true);
-		if (!err)
-			err = b67_bss_record(wl, bss, bss->key, false);
-		b67_mac_resume(wl);
-	}
-	if (err) {
-		dev_err(&wl->core->dev, "no BSS %u (%d)\n", bss->idx, err);
-		b67_mbss_end(wl, bss);
+	err = b67_mbss_words(wl, bss, 0);
+	if (err)
 		goto out;
-	}
 	b67_bss_hold(wl, bss, true);
 	WRITE_ONCE(bss->tx, tx);
 	WRITE_ONCE(bss->on, true);
 	b67_bss_beacon_dirty(tx);
+	/*
+	 * That beacon is of one TBTT from now on (b67_each_tbtt()): with no pass
+	 * set for the next one's yet, as right after the start of TX
+	 */
+	if (wl->ap.at == U64_MAX)
+		b67_ap_watch(wl, b67_tbtt_last(wl));
 	dev_info(&wl->core->dev, "BSS %u nontransmitted, BSSID index %u of BSS %u's set of %lu: slot 0x%02x, no template\n",
 		 bss->idx, bss->bssid_index, tx->idx,
 		 BIT(conf->bssid_indicator), bss->slot);
@@ -2604,7 +3084,11 @@ static void b67_mbss_stop(struct b67_wl *wl, struct b67_bss *bss)
 	mutex_lock(&wl->mutex);
 	if (bss->on) {
 		b67_nontx_end(wl, bss);
+		if (wl->chip->be)
+			b67_key_group_keep(wl, bss->slot);
 		b67_mbss_end(wl, bss);
+		if (wl->chip->be)
+			b67_key_group_sync(wl, bss->slot);
 		dev_info(&wl->core->dev, "BSS %u stopped: %u template updates, %u put off, %u counts written alone\n",
 			 bss->idx, bss->updates, bss->late, bss->counts);
 		b67_ap_csa_done(wl);
@@ -2634,15 +3118,15 @@ static void b67_mbss_changed(struct b67_wl *wl, struct b67_bss *bss,
 }
 
 /* No rate masked out: of a new AP or station interface, before its mask */
-static void b67_mask_none(struct b67_wl *wl)
+static void b67_mask_none(struct b67_rc_mask *mask)
 {
-	memset(&wl->ap.mask, 0xFF, sizeof(wl->ap.mask));
+	memset(mask, 0xFF, sizeof(*mask));
 }
 
 /* With the mutex held: the BSS of @vif in addition, off, at mbss[@n] */
 static void b67_mbss_add(struct b67_wl *wl, struct ieee80211_vif *vif, u8 n)
 {
-	struct b67_bss *bss = (void *)vif->drv_priv;
+	struct b67_bss *bss = b67_vif_bss(vif);
 
 	bss->vif = vif;
 	bss->n = n;
@@ -2660,7 +3144,6 @@ static void b67_vif_first(struct b67_wl *wl, struct b67_bss *bss)
 
 	wl->ap.mbss[n] = NULL;
 	wl->ap.first = bss;
-	b67_mask_none(wl);
 	if (first)
 		b67_mbss_add(wl, first->vif, n);
 }
@@ -2718,10 +3201,8 @@ static void b67_ap_end(struct b67_wl *wl, struct b67_bss *stopping)
 		others = true;
 	}
 	/* As the next TBTT would have it */
-	if (others) {
-		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS, 1);
-		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS2, 1);
-	}
+	if (others)
+		b67_n_bss_write(wl, 1);
 	WRITE_ONCE(ap->on, false);
 	b67_irq_set(wl, B67_IRQ_AP, false);
 	b67_bss_end(wl);
@@ -2773,23 +3254,23 @@ static void b67_ap_end(struct b67_wl *wl, struct b67_bss *stopping)
  *   others are above the first, as in every run with several BSSes (MBSS.md:
  *   4 first, 5 and 6 in addition [hw]); whether the microcode needs that is
  *   not known [U]. Its nontransmitted BSSes stay, above it (b67_nontx_order()).
- * Its template is not written again: it is at the address of its index. Its
+ * Its template is not written again, as it is at the address of its index,
+ * unless its first pre-TBTT pass is still to come (b67_beacon_start()). Its
  * group key stays with mac80211 (b67_key_set()) until the next one, which
  * goes to the hardware as the first BSS's; the key word of its record is
- * that of a BSS whose group key is not in the hardware (b67_beacon_key()).
- * The PHY's colour becomes BSS's, as at a change (b67_stas_color()); the
- * rate mask, the first BSS's, is none (b67_vif_first()). DL OFDMA, of the
- * first BSS's stations, looks at those of BSS after it, as after any stop
- * (b67_bss_down()). Not with the MAC that a failed channel switch has left
- * suspended (the old way then, b67_ap_end()). With the mutex held; not 0 if
- * it did not end in order.
+ * that of a BSS whose group key is not in the hardware (b67_beacon_key()),
+ * unless it was the first before and has its keys of then.
+ * The PHY's colour becomes BSS's, as at a change (b67_stas_color()). The users
+ * of DL and UL OFDMA stay (b67_stas_rebss()): the old first has no stations any
+ * more. Not with the MAC that a failed channel switch has left suspended (the
+ * old way then, b67_ap_end()). With the mutex held; not 0 if it did not end in
+ * order.
  */
 static int b67_ap_takeover(struct b67_wl *wl, struct b67_bss *bss)
 {
 	const struct ieee80211_bss_conf *conf = &bss->vif->bss_conf;
 	struct b67_ap *ap = &wl->ap;
 	struct b67_bss *old = ap->first;
-	struct b67_rc_mask mask = ap->mask;
 	bool hold = !wl->visit && !ap->moved;
 	u8 idx = old->idx, slot = bss->slot;
 	u64 start = ktime_get_ns(), us;
@@ -2797,8 +3278,10 @@ static int b67_ap_takeover(struct b67_wl *wl, struct b67_bss *bss)
 
 	if (!wl->tuned)
 		return -ENETDOWN;
-	if (hold)
+	if (hold) {
 		b67_ap_hold(wl, true);
+		b67_dtim_room(wl);
+	}
 	err = b67_mac_suspend(wl);
 	if (err)
 		return err;
@@ -2806,22 +3289,21 @@ static int b67_ap_takeover(struct b67_wl *wl, struct b67_bss *bss)
 	b67_vif_first(wl, bss);
 	WRITE_ONCE(bss->on, false);
 	bss->slot = B67_TXH_SLOT_SELF;
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_MCASTCOOKIE(idx),
-			B67_MCASTCOOKIE_NONE);
+	bss->key = *b67_group_kept(ap, bss->slot) ?: bss->key;
+	b67_cookie_write(wl, idx, B67_MCASTCOOKIE_NONE);
 	b67_ssid_len(wl, idx, 0, 0);
 	b67_write_addr(wl, B67_SHM_SH_MACADDR, bss->vif->addr);
 	b67_bssid_write(wl, bss->vif->addr);
 	err = b67_txrec_bss(wl->txrec, bss->idx, bss->key, true);
 	b67_amt_write(wl, B67_AMT_SELF, bss->vif->addr, B67_AMT_F_SELF);
-	b67_basic_rates_now(wl, conf->basic_rates);
-	if (b67_band_2g(wl))
-		b67_slot_time(wl, conf->use_short_slot);
+	b67_bss_rates(wl, conf);
 	stas = err ?: b67_stas_rebss(wl, bss);
 	/* After an error too: the AP stops then, BSS with it */
 	err = b67_txrec_sta_free(wl->txrec, slot);
 	ap->bsses = b67_bsses(wl);
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS, ap->bsses);
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS2, ap->bsses);
+	b67_n_bss_write(wl, ap->bsses);
+	if (!bss->beacon.written)
+		b67_beacon_start(wl, bss, b67_tbtt_last(wl) + 1);
 	if (hold)
 		b67_ap_arrive(wl);
 	if (stas >= 0 && !err)
@@ -2835,12 +3317,9 @@ static int b67_ap_takeover(struct b67_wl *wl, struct b67_bss *bss)
 		return stas < 0 ? stas : err;
 	}
 
-	color = b67_own_color(conf) ?
-		b67_ap_color(wl, conf->he_bss_color.color) : -1;
+	color = b67_conf_color(wl, conf);
 	if (color >= 0)
 		b67_stas_color(wl, color);
-	if (memcmp(&mask, &ap->mask, sizeof(mask)))
-		b67_stas_rates(wl);
 	b67_ap_csa_done(wl);
 	b67_sr_update(wl);
 	dev_info(&wl->core->dev, "BSS %u stopped: %u template updates, %u put off, %u counts written alone; BSS %u is the first now, with %d stations, %u BSSes beaconing, in %llu us\n",
@@ -2850,8 +3329,8 @@ static int b67_ap_takeover(struct b67_wl *wl, struct b67_bss *bss)
 }
 
 /*
- * b67_ap_takeover() of the 802.11be cores: BSS becomes the one whose rates,
- * mask and colour count, and keeps its words, its link record and those of its
+ * b67_ap_takeover() of the 802.11be cores: BSS becomes the one whose rates and
+ * colour count, and keeps its words, its link record and those of its
  * stations, as each BSS there has the form it started with (b67_bss_slot()).
  * So neither its beacons nor its frames stop. The old first ends as any other
  * BSS does.
@@ -2861,22 +3340,16 @@ static void b67_ap_pass(struct b67_wl *wl, struct b67_bss *bss)
 	const struct ieee80211_bss_conf *conf = &bss->vif->bss_conf;
 	struct b67_ap *ap = &wl->ap;
 	struct b67_bss *old = ap->first;
-	struct b67_rc_mask mask = ap->mask;
 
 	b67_vif_first(wl, bss);
 	b67_mbss_end(wl, old);
 	WRITE_ONCE(bss->on, false);
 	ap->bsses = b67_bsses(wl);
 	if (wl->tuned && !b67_mac_suspend(wl)) {
-		b67_basic_rates_now(wl, conf->basic_rates);
-		if (b67_band_2g(wl))
-			b67_slot_time(wl, conf->use_short_slot);
+		b67_bss_rates(wl, conf);
 		b67_mac_resume(wl);
 		if (b67_own_color(conf))
-			b67_stas_color(wl, b67_ap_color(wl,
-						conf->he_bss_color.color));
-		if (memcmp(&mask, &ap->mask, sizeof(mask)))
-			b67_stas_rates(wl);
+			b67_stas_color(wl, b67_conf_color(wl, conf));
 	}
 	b67_ap_csa_done(wl);
 	dev_info(&wl->core->dev, "BSS %u stopped: %u template updates, %u put off, %u counts written alone; BSS %u is the first now, %u BSSes beaconing\n",
@@ -2894,16 +3367,20 @@ static void b67_ap_stop(struct b67_wl *wl)
 {
 	struct b67_ap *ap = &wl->ap;
 	struct b67_bss *first, *next;
+	u8 slot;
 
 	mutex_lock(&wl->mutex);
 	if (ap->on) {
 		first = ap->first;
+		slot = first->slot;
+		b67_key_group_keep(wl, slot);
 		b67_nontx_end(wl, first);
 		next = b67_bss_next_first(ap);
 		if (next && wl->chip->be)
 			b67_ap_pass(wl, next);
 		else if (!next || b67_ap_takeover(wl, next))
 			b67_ap_end(wl, first);
+		b67_key_group_sync(wl, slot);
 	}
 	mutex_unlock(&wl->mutex);
 }
@@ -2911,7 +3388,7 @@ static void b67_ap_stop(struct b67_wl *wl)
 /* The first AP interface is that of the first BSS, the others are in addition */
 int b67_vif_add(struct b67_wl *wl, struct ieee80211_vif *vif)
 {
-	struct b67_bss *bss = (void *)vif->drv_priv;
+	struct b67_bss *bss = b67_vif_bss(vif);
 	unsigned int n;
 	int err = -EBUSY;
 
@@ -2921,11 +3398,11 @@ int b67_vif_add(struct b67_wl *wl, struct ieee80211_vif *vif)
 		goto out;
 	/* Of a restart's replay too: b67_tx_init() has cleared the holds */
 	bss->held = false;
+	b67_mask_none(&bss->mask);
 	err = 0;
 	if (!wl->ap.first) {
 		bss->vif = vif;
 		wl->ap.first = bss;
-		b67_mask_none(wl);
 		goto out;
 	}
 	for (n = 0; n < wl->mbss && wl->ap.mbss[n]; n++)
@@ -2943,14 +3420,13 @@ out:
 /* mac80211 has stopped it: another one that is off becomes the first */
 void b67_vif_remove(struct b67_wl *wl, struct ieee80211_vif *vif)
 {
-	struct b67_bss *bss = (void *)vif->drv_priv;
+	struct b67_bss *bss = b67_vif_bss(vif);
 	unsigned int n;
 
 	mutex_lock(&wl->mutex);
 	b67_bss_hold(wl, bss, false);
 	if (wl->ap.first == bss) {
 		wl->ap.first = NULL;
-		wl->ap.key_early = NULL;
 		for (n = 0; n < B67_MBSS; n++) {
 			if (wl->ap.mbss[n] && !wl->ap.mbss[n]->on) {
 				b67_vif_first(wl, wl->ap.mbss[n]);
@@ -2967,31 +3443,30 @@ void b67_vif_remove(struct b67_wl *wl, struct ieee80211_vif *vif)
 int b67_vif_start(struct b67_wl *wl, struct ieee80211_vif *vif,
 		  struct ieee80211_bss_conf *conf)
 {
-	struct b67_bss *bss = (void *)vif->drv_priv;
+	struct b67_bss *bss = b67_vif_bss(vif);
+	int err;
 
-	if (conf->nontransmitted)
-		return b67_nontx_start(wl, bss, conf);
-	mutex_lock(&wl->mutex);
-	/*
-	 * Not while the first has a group key of before its start
-	 * (b67_key_group_early()), which is of that BSS: b67_mbss_start()
-	 * refuses it
-	 */
-	if (bss != wl->ap.first && !wl->ap.on && !wl->ap.key_early)
-		b67_vif_first(wl, bss);
-	else if (bss != wl->ap.first && !wl->ap.on)
-		dev_err(&wl->core->dev, "no BSS %pM before the first, %pM, which has a group key\n",
-			vif->addr, wl->ap.first->vif->addr);
-	mutex_unlock(&wl->mutex);
-	if (bss == wl->ap.first)
-		return b67_ap_start(wl, conf);
-	return b67_mbss_start(wl, bss, conf);
+	if (conf->nontransmitted) {
+		err = b67_nontx_start(wl, bss, conf);
+	} else {
+		mutex_lock(&wl->mutex);
+		if (bss != wl->ap.first && !wl->ap.on)
+			b67_vif_first(wl, bss);
+		mutex_unlock(&wl->mutex);
+		if (bss == wl->ap.first)
+			return b67_ap_start(wl, conf);
+		err = b67_mbss_start(wl, bss, conf);
+	}
+	if (!err && !wl->chip->be && (bss->gtk[0] || bss->gtk[1]))
+		dev_warn(&wl->core->dev, "BSS %u: no group data until its next group key: that of now was for the hardware's first BSS\n",
+			 bss->idx);
+	return err;
 }
 
 /* Whether the BSS of @vif is on: the first's or another's */
 bool b67_vif_on(struct b67_wl *wl, struct ieee80211_vif *vif)
 {
-	const struct b67_bss *bss = (void *)vif->drv_priv;
+	const struct b67_bss *bss = b67_vif_bss(vif);
 	bool on;
 
 	mutex_lock(&wl->mutex);
@@ -3002,19 +3477,19 @@ bool b67_vif_on(struct b67_wl *wl, struct ieee80211_vif *vif)
 
 void b67_vif_stop(struct b67_wl *wl, struct ieee80211_vif *vif)
 {
-	if ((void *)vif->drv_priv == wl->ap.first)
+	if (b67_vif_bss(vif) == wl->ap.first)
 		b67_ap_stop(wl);
 	else
-		b67_mbss_stop(wl, (void *)vif->drv_priv);
+		b67_mbss_stop(wl, b67_vif_bss(vif));
 }
 
 void b67_vif_changed(struct b67_wl *wl, struct ieee80211_vif *vif,
 		     struct ieee80211_bss_conf *conf, u64 changed)
 {
-	if ((void *)vif->drv_priv == wl->ap.first)
+	if (b67_vif_bss(vif) == wl->ap.first)
 		b67_ap_changed(wl, conf, changed);
 	else
-		b67_mbss_changed(wl, (void *)vif->drv_priv, changed);
+		b67_mbss_changed(wl, b67_vif_bss(vif), changed);
 }
 
 /*
@@ -3082,7 +3557,7 @@ static void b67_mgd_bssid(struct b67_wl *wl, const u8 *bssid)
 
 /*
  * The own address, if not NULL, and the BSSID, of a core that is up; with the
- * mutex held. A MAC that a failed switch has left suspended stays so.
+ * mutex held
  */
 static void b67_mgd_write(struct b67_wl *wl, const u8 *addr,
 			  const u8 *bssid)
@@ -3091,7 +3566,7 @@ static void b67_mgd_write(struct b67_wl *wl, const u8 *addr,
 
 	if (!wl->up)
 		return;
-	suspended = wl->tuned && !b67_mac_suspend(wl);
+	suspended = b67_mac_hold(wl);
 	if (addr)
 		b67_mgd_addr(wl, addr);
 	b67_mgd_bssid(wl, bssid);
@@ -3141,23 +3616,24 @@ u32 b67_mgd_filter(const struct b67_wl *wl)
  * with the AP's BEACPROMISC, and its other frames with ax_sta_promisc.
  */
 
-/* The block of SHM 0x308: @addr without its low nibble, as b67_mbss_start() */
+/* The block of SHM 0x308, as b67_mbss_words() */
 static void b67_mgd_block(struct b67_wl *wl, const u8 *addr)
 {
 	u8 block[ETH_ALEN];
 
 	if (!wl->up)
 		return;
-	ether_addr_copy(block, addr);
-	block[ETH_ALEN - 1] &= ~(B67_BSSES - 1);
+	b67_bss_block(block, addr);
 	b67_write_addr(wl, B67_SHM_SH_BSS_ADDR, block);
 }
 
 /*
  * Why the station interface of address @addr cannot be with the AP
  * interfaces, or NULL; with the mutex held. Its index is not the first BSS's,
- * and its address is in the block of the BSSes in addition that are on, of
- * another index (b67_mbss_refusal() for those that start after it).
+ * and its address is in the block of the BSSes in addition, of another index.
+ * Of those that are on: one that starts after it is refused then
+ * (b67_ap_start(), b67_mbss_refusal()), so that a restart's replay, which adds
+ * the interfaces before the BSSes start, takes what was taken before it.
  */
 static const char *b67_apsta_refusal(const struct b67_wl *wl, const u8 *addr)
 {
@@ -3165,7 +3641,7 @@ static const char *b67_apsta_refusal(const struct b67_wl *wl, const u8 *addr)
 	const struct b67_bss *bss;
 	unsigned int n;
 
-	if (b67_bss_idx(addr) == b67_bss_idx(ap->first->vif->addr))
+	if (ap->on && b67_bss_idx(addr) == ap->first->idx)
 		return "the first BSS has its index, the low nibble of the address";
 	for (n = 0; (bss = b67_bss_next_on(ap, &n)); n++) {
 		if (b67_bss_idx(addr) == bss->idx)
@@ -3179,10 +3655,9 @@ static const char *b67_apsta_refusal(const struct b67_wl *wl, const u8 *addr)
 
 /*
  * The station interface's words as alone (b67_mgd_add(), b67_mgd_changed()),
- * after the BSSes' stop in AP+STA; with the mutex held. A MAC that a failed
- * switch has left suspended stays so. With ax_staps the TBTTs are the
- * BSS's: the next IEEE80211_CONF_PS writes them anew (b67_mgd_tbtt()), and
- * the ticks wait for that.
+ * after the BSSes' stop in AP+STA; with the mutex held. With ax_staps the
+ * TBTTs are the BSS's: the next IEEE80211_CONF_PS writes them anew
+ * (b67_mgd_tbtt()), and the ticks wait for that.
  */
 static void b67_mgd_alone(struct b67_wl *wl)
 {
@@ -3196,10 +3671,10 @@ static void b67_mgd_alone(struct b67_wl *wl)
 	if (!wl->up)
 		return;
 	b67_mgd_write(wl, vif->addr, conf->bssid);
-	if (wl->tuned && !b67_mac_suspend(wl)) {
-		b67_basic_rates_now(wl, conf->basic_rates);
-		if (b67_band_2g(wl))
-			b67_slot_time(wl, conf->use_short_slot);
+	if (b67_mac_hold(wl)) {
+		b67_bss_rates(wl, conf);
+		if (vif->cfg.assoc)
+			b67_phy_ax_sta_aid(wl, vif->cfg.aid);
 		if (vif->cfg.assoc && b67_own_color(conf))
 			wl->phy->sta_color(wl, conf->he_bss_color.color);
 		b67_mac_resume(wl);
@@ -3248,19 +3723,19 @@ static void b67_mgd_alone(struct b67_wl *wl)
  * TDLS peer: mac80211 keeps no TDLS peer from its power save, and a peer
  * cannot know that it dozes. Not known [U]: the IndQSel walk of the stock
  * driver at PM 1 and PM 0; what more of its set-up the microcode needs for
- * the group frames after a DTIM without a WAKE (v1 of this, without the
- * wake from the tick, lost some with an AP of DTIM period 1); whether it
- * dozes between the beacons; what the STA tick's words are for, and HOSTF1
- * bit 2 of a STA.
+ * the group frames after a DTIM without a WAKE (without the wake from the
+ * tick some were lost with an AP of DTIM period 1); whether it dozes between
+ * the beacons; what the STA tick's words are for, and HOSTF1 bit 2 of a STA.
  */
 
 /* Whether the station interface has a TDLS peer; with the mutex held */
 static bool b67_mgd_tdls(const struct b67_wl *wl)
 {
+	struct b67_sta *s;
 	unsigned int slot;
 
-	for (slot = 0; slot < B67_STAS; slot++)
-		if (wl->ap.sta[slot] && wl->ap.sta[slot]->tdls)
+	b67_for_each_sta(&wl->ap, s, slot)
+		if (s->tdls)
 			return true;
 	return false;
 }
@@ -3290,7 +3765,7 @@ bool b67_mgd_ps_doze(const struct b67_wl *wl)
 }
 
 /* HPS and WAKE as they are to be; with the mutex held */
-static void b67_mgd_ps_apply(struct b67_wl *wl)
+void b67_mgd_ps_apply(struct b67_wl *wl)
 {
 	struct b67_mgd_ps *ps = &wl->mgd.ps;
 	u32 macctl, bits = 0;
@@ -3308,11 +3783,6 @@ static void b67_mgd_ps_apply(struct b67_wl *wl)
 		ps->dozes++;
 	b67_write32(wl, B67_MMIO_MACCTL,
 		    (macctl & ~(B67_MACCTL_HPS | B67_MACCTL_AWAKE)) | bits);
-}
-
-void b67_mgd_ps_update(struct b67_wl *wl)
-{
-	b67_mgd_ps_apply(wl);
 }
 
 /*
@@ -3384,25 +3854,26 @@ static void b67_mgd_ps_reset(struct b67_wl *wl)
 	clear_bit(B67_PS_POLL, &ps->flags);
 	clear_bit(B67_PS_REVERT, &ps->flags);
 	clear_bit(B67_PS_TBTT, &ps->flags);
-	ps->nulls[0] = 0;
-	ps->nulls[1] = 0;
-	ps->polls = 0;
-	ps->reverts = 0;
-	ps->dozes = 0;
+	memset(&ps->stats, 0, sizeof(ps->stats));
 	spin_lock_bh(&ps->lock);
 	clear_bit(B67_PS_BEACON, &ps->flags);
 	clear_bit(B67_PS_CAB, &ps->flags);
 	ps->dtim_period = 0;
-	ps->ticks = 0;
-	ps->ticks_late = 0;
-	ps->sta_ticks = 0;
-	ps->waits = 0;
-	ps->unseen = 0;
-	ps->cabs = 0;
-	ps->cab_frames = 0;
-	ps->cab_timeouts = 0;
+	memset(&ps->rx_stats, 0, sizeof(ps->rx_stats));
 	spin_unlock_bh(&ps->lock);
 	b67_mgd_ps_apply(wl);
+}
+
+/*
+ * The frames that wait for the work are dropped, under the list's lock:
+ * mac80211's TX adds to them meanwhile (b67_mgd_ps_hold())
+ */
+void b67_mgd_ps_drop(struct b67_wl *wl)
+{
+	struct sk_buff *skb;
+
+	while ((skb = skb_dequeue(&wl->mgd.ps.held)))
+		ieee80211_free_txskb(wl->hw, skb);
 }
 
 /* At the stop, with the mutex held and the work cancelled */
@@ -3410,7 +3881,7 @@ void b67_mgd_ps_stop(struct b67_wl *wl)
 {
 	struct b67_mgd_ps *ps = &wl->mgd.ps;
 
-	ieee80211_purge_tx_queue(wl->hw, &ps->held);
+	b67_mgd_ps_drop(wl);
 	ps->tbtt = false;
 	ps->hps = false;
 	ps->flags = 0;
@@ -3433,7 +3904,7 @@ void b67_mgd_ps_config(struct b67_wl *wl, bool on)
 	ps->hps = on;
 	if (!on) {
 		clear_bit(B67_PS_POLL, &ps->flags);
-	} else if (!ps->tbtt && mgd->vif && mgd->on && wl->up && wl->tuned &&
+	} else if (!ps->tbtt && mgd->vif && mgd->on && wl->tuned &&
 		   !wl->ap.on) {
 		/* After a beacon of the association (b67_mgd_tbtt()) */
 		set_bit(B67_PS_TBTT, &ps->flags);
@@ -3493,8 +3964,7 @@ void b67_mgd_ps_work(struct work_struct *work)
 	}
 	if (READ_ONCE(wl->mgd.beacons) &&
 	    test_and_clear_bit(B67_PS_TBTT, &ps->flags) && ps->conf &&
-	    !ps->tbtt && wl->mgd.vif && wl->mgd.on && wl->up && wl->tuned &&
-	    !wl->ap.on)
+	    !ps->tbtt && wl->mgd.vif && wl->mgd.on && wl->tuned && !wl->ap.on)
 		b67_mgd_tbtt(wl);
 	if (test_and_clear_bit(B67_PS_PERIOD, &ps->flags) && ps->tbtt &&
 	    wl->up && !wl->ap.on)
@@ -3589,14 +4059,13 @@ void b67_mgd_ps_tick(struct b67_wl *wl, u32 reason)
 	mutex_lock(&wl->mutex);
 	if (!mgd->vif || !mgd->on || !ps->tbtt || wl->ap.on || !wl->up)
 		goto out;
-	us = mgd->vif->bss_conf.beacon_int * 1024;
+	us = ieee80211_tu_to_usec(mgd->vif->bss_conf.beacon_int);
 	if (!us)
 		goto out;
 	b67_tsf_read(wl, &tsf);
 	n = div_u64_rem(tsf, us, &pos) + (pos >= us / 2);
 	if (reason & B67_IRQ_DTIM_TBTT) {
-		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS, 0);
-		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS2, 0);
+		b67_n_bss_write(wl, 0);
 		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_GROUP, 0);
 	}
 	spin_lock_bh(&ps->lock);
@@ -3682,7 +4151,7 @@ static void b67_mgd_ps_rx(struct b67_wl *wl, const struct ieee80211_vif *vif,
 	struct b67_mgd_ps *ps = &wl->mgd.ps;
 	unsigned int ies = off + offsetof(struct ieee80211_mgmt,
 					  u.beacon.variable);
-	u32 us = vif->bss_conf.beacon_int * 1024;
+	u32 us = ieee80211_tu_to_usec(vif->bss_conf.beacon_int);
 	unsigned long flags, was = READ_ONCE(ps->flags);
 	__le16 fc = hdr->frame_control;
 	const struct element *elem;
@@ -3730,13 +4199,9 @@ static void b67_mgd_ps_rx(struct b67_wl *wl, const struct ieee80211_vif *vif,
  */
 static void b67_mgd_hostf1(struct b67_wl *wl, bool on)
 {
-	u16 v;
-
-	if (!wl->up)
-		return;
-	v = b67_shm_read16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF1);
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF1,
-			on ? v | B67_HOSTF1_BSS : v & ~B67_HOSTF1_BSS);
+	if (wl->up)
+		b67_shm_maskset16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF1,
+				  (u16)~B67_HOSTF1_BSS, on ? B67_HOSTF1_BSS : 0);
 }
 
 /*
@@ -3771,9 +4236,7 @@ int b67_mgd_add(struct b67_wl *wl, struct ieee80211_vif *vif)
 	mgd->beacons = 0;
 	if (b67_modparam_ax_staps)
 		b67_mgd_ps_reset(wl);
-	/* The first BSS's mask stays (b67_op_set_bitrate_mask()) */
-	if (!wl->ap.first)
-		b67_mask_none(wl);
+	b67_mask_none(&mgd->mask);
 	if (wl->ap.on)
 		b67_mgd_block(wl, vif->addr);
 	else
@@ -3804,11 +4267,11 @@ void b67_mgd_remove(struct b67_wl *wl, struct ieee80211_vif *vif)
 	WRITE_ONCE(mgd->vif, NULL);
 	WRITE_ONCE(mgd->on, false);
 	if (b67_modparam_ax_staps) {
-		ieee80211_purge_tx_queue(wl->hw, &mgd->ps.held);
+		b67_mgd_ps_drop(wl);
 		b67_mgd_ps_reset(wl);
 	}
 	if (wl->up && !wl->ap.on) {
-		suspended = wl->tuned && !b67_mac_suspend(wl);
+		suspended = b67_mac_hold(wl);
 		b67_mgd_bssid(wl, NULL);
 		b67_amt_write(wl, B67_AMT_SELF, wl->addr, B67_AMT_F_SELF);
 		b67_write_addr(wl, B67_SHM_SH_MACADDR, wl->addr);
@@ -3840,7 +4303,7 @@ static void b67_mgd_color(struct b67_wl *wl, struct ieee80211_vif *vif)
 		color = -1;
 	else
 		return;
-	if (!wl->tuned || b67_mac_suspend(wl))
+	if (!b67_mac_hold(wl))
 		return;
 	wl->phy->sta_color(wl, color);
 	b67_mac_resume(wl);
@@ -3915,11 +4378,11 @@ void b67_mgd_changed(struct b67_wl *wl, struct ieee80211_vif *vif,
 		b67_shm_write32(wl, B67_SHM_SHARED, B67_SHM_SH_PS_UNK_1BEC, 0);
 	}
 	if (changed & (BSS_CHANGED_ASSOC | BSS_CHANGED_BASIC_RATES |
-		       BSS_CHANGED_ERP_SLOT) &&
-	    alone && wl->tuned && !b67_mac_suspend(wl)) {
-		b67_basic_rates_now(wl, conf->basic_rates);
-		if (b67_band_2g(wl))
-			b67_slot_time(wl, conf->use_short_slot);
+		       BSS_CHANGED_ERP_SLOT) && alone && b67_mac_hold(wl)) {
+		b67_bss_rates(wl, conf);
+		/* Not in AP+STA, where the PHY is the BSS's */
+		if (changed & BSS_CHANGED_ASSOC && vif->cfg.assoc)
+			b67_phy_ax_sta_aid(wl, vif->cfg.aid);
 		b67_mac_resume(wl);
 	}
 	/*
@@ -4008,17 +4471,52 @@ void b67_mgd_rx(struct b67_wl *wl, struct sk_buff *skb)
 }
 
 /*
+ * A pass of the control thread (b67_ap_irq()): the TSF that it read, and where
+ * that is in the beacon interval
+ */
+struct b67_pass {
+	u64 tsf;
+	u64 last;			/* The number of the last TBTT */
+	u32 pos;			/* The time since that one, in us */
+	u32 interval;			/* In us */
+	bool tbtt;			/* At a pre-TBTT interrupt */
+};
+
+/*
+ * A pass of now, and the last pre-TBTT interrupt (ap->pre), never earlier than
+ * it was: the hard handler's TSF of it, or now where one is still in the status
+ * register, as the handler leaves it there while the thread has a pass, which
+ * may wait for the mutex
+ */
+static void b67_pass_now(struct b67_wl *wl, struct b67_pass *p)
+{
+	u32 waits;
+
+	spin_lock_irq(&wl->irq_lock);
+	wl->ap.pre = wl->pretbtt;
+	waits = b67_read32(wl, B67_MMIO_GEN_IRQ_REASON) &
+		(B67_IRQ_TBTT_INDI | B67_IRQ_DTIM_TBTT);
+	spin_unlock_irq(&wl->irq_lock);
+	b67_tsf_read(wl, &p->tsf);
+	if (waits)
+		wl->ap.pre = p->tsf;
+	p->interval = b67_beacon_int_us(&wl->ap);
+	p->last = div_u64_rem(p->tsf, p->interval, &p->pos);
+}
+
+/*
  * Of the last beacon of a TBTT: the longest, as the order of the BSSes'
  * beacons is not known
  */
 static u32 b67_last_beacon_us(struct b67_wl *wl)
 {
-	u16 len = wl->ap.first->beacon.len;
+	const struct b67_ap *ap = &wl->ap;
 	const struct b67_bss *bss;
 	unsigned int n;
+	u16 len = 0;
 
-	for (n = 0; (bss = b67_bss_next_beacons(&wl->ap, &n)); n++)
-		if (bss->beacon.written)
+	b67_for_each_bss_beacons(ap, bss, n)
+		if (b67_bss_written(wl, bss))
 			len = max(len, bss->beacon.len);
 	return b67_beacon_us(wl, len);
 }
@@ -4034,50 +4532,70 @@ static bool b67_tpl_sent(const struct b67_ap *ap, u64 n)
 }
 
 /*
- * Whether the templates may be written at TSF T, POS after TBTT N: once the
- * beacons of N are sent (b67_tpl_sent()) and the last has had its time on
- * air (ap->free). One may have waited for the medium a long time (12 ms seen
- * under load): until then they are left alone up to the middle of the
- * interval, as are those of passes that came together.
+ * Whether the pre-TBTT interrupt of TBTT N has come, the last one (ap->pre) its
+ * or a later: from the middle of the interval before. But as long after an AP's
+ * start as a beacon of the TBTT before it may come (b67_beacon_last()) it is
+ * that one's, as the start is: a replay's can be past the middle
+ * (b67_beacon_first()).
  */
-static bool b67_tpl_free(const struct b67_wl *wl, u64 t, u64 n, u32 pos)
+static bool b67_pretbtt_of(const struct b67_ap *ap, u64 n)
 {
-	const struct b67_ap *ap = &wl->ap;
-	u32 interval = b67_beacon_int_us(ap);
+	u32 us = b67_beacon_int_us(ap);
 
-	if (pos + B67_TPL_GUARD_BEFORE_US > interval)
-		return false;
-	if (b67_tpl_sent(ap, n))
-		return t >= ap->free;
-	return pos >= interval / 2;
+	if (ap->pre < ap->start + B67_BEACON_WAIT_US)
+		return ap->start >= n * us;
+	return ap->pre + us / 2 >= n * us;
 }
 
 /*
- * The TBTT whose beacon a template written POS after TBTT N goes out with:
- * the next, but N itself while its beacon may still wait for the medium (N's
- * beacons not all sent, before the middle), as the hardware reads the
- * template when it sends (b67_cntdwn_late())
+ * Whether no beacon of the last TBTT is waited for at a pass that has no
+ * BEACON_TX_OK of each: from the middle of the interval on, but not while one
+ * may still come after a late pre-TBTT interrupt (B67_BEACON_WAIT_US). That of
+ * the next TBTT says too that they are over.
  */
-static u64 b67_tpl_tbtt(const struct b67_wl *wl, u64 n, u32 pos)
+static bool b67_tpl_over(const struct b67_ap *ap, const struct b67_pass *p)
 {
-	const struct b67_ap *ap = &wl->ap;
+	return p->pos >= p->interval / 2 &&
+	       (p->tsf >= ap->pre + B67_BEACON_WAIT_US ||
+		b67_pretbtt_of(ap, p->last + 1));
+}
 
-	if (!b67_tpl_sent(ap, n) && pos < b67_beacon_int_us(ap) / 2)
-		return n;
-	return n + 1;
+/*
+ * Whether the templates may be written at a pass: once the beacons of the last
+ * TBTT are sent (b67_tpl_sent()) and the last has had its time on air
+ * (ap->free). One may have waited for the medium a long time (12 ms seen
+ * under load): until then they are left alone up to the middle of the
+ * interval (b67_tpl_over()), as are those of passes that came together.
+ */
+static bool b67_tpl_free(const struct b67_ap *ap, const struct b67_pass *p)
+{
+	if (p->pos + B67_TPL_GUARD_BEFORE_US > p->interval)
+		return false;
+	if (b67_tpl_sent(ap, p->last))
+		return p->tsf >= ap->free;
+	return b67_tpl_over(ap, p);
+}
+
+/*
+ * The TBTT whose beacon a template written at a pass goes out with: the next,
+ * but the last itself while its beacon may still wait for the medium (its
+ * beacons not all sent, and not over (b67_tpl_over())), as the hardware reads
+ * the template when it sends (b67_cntdwn_late())
+ */
+static u64 b67_tpl_tbtt(const struct b67_ap *ap, const struct b67_pass *p)
+{
+	return p->last + (b67_tpl_sent(ap, p->last) || b67_tpl_over(ap, p));
 }
 
 /*
  * Whether the count alone may be written where the templates are not free:
- * in the guard before TBTT N + 1, or after TBTT N before its first
+ * in the guard before the next TBTT, or after the last one before its first
  * BEACON_TX_OK; not from that on, while one of its beacons may be on air
  */
-static bool b67_tpl_count(const struct b67_wl *wl, u64 n, u32 pos)
+static bool b67_tpl_count(const struct b67_ap *ap, const struct b67_pass *p)
 {
-	const struct b67_ap *ap = &wl->ap;
-
-	return pos + B67_TPL_GUARD_BEFORE_US > b67_beacon_int_us(ap) ||
-	       ap->sent != n;
+	return p->pos + B67_TPL_GUARD_BEFORE_US > p->interval ||
+	       ap->sent != p->last;
 }
 
 /* The countdown that mac80211 has for the BSS: of a switch, of a color change */
@@ -4102,7 +4620,9 @@ static enum b67_cntdwn b67_vif_cntdwn(const struct ieee80211_vif *vif)
  * else alone (b67_cntdwn_late()), as under load where that interrupt comes in
  * the guard before the TBTT or after it. A template has one less for each
  * TBTT since the one before, so the count keeps to the TBTTs announced, down
- * to 1, below which mac80211 does not count (tx.c).
+ * to 1, below which mac80211 does not count (tx.c). A count whose image
+ * mac80211 did not give, or that no template has room for, is counted too
+ * (b67_bss_update()), as the stations count from those before.
  * After the TBTT of the one of count 1 the switch or change is due: once
  * that TBTT's beacons are all sent (b67_tpl_sent()), or else at the next
  * update. A write that may have missed that beacon makes the end wait for the
@@ -4123,10 +4643,10 @@ static unsigned int b67_cntdwn(struct ieee80211_vif *vif,
 
 	if (*cntdwn != now)
 		*cntdwn = B67_CNTDWN_NONE;
-	if (!*cntdwn || b->tbtt >= tbtt)
+	if (!*cntdwn || b->counted >= tbtt)
 		return 0;
 	if (!ieee80211_beacon_cntdwn_is_complete(vif, 0))
-		return tbtt - b->tbtt;
+		return tbtt - b->counted;
 	if (b->first >= tbtt)
 		return 0;
 	*cntdwn = B67_CNTDWN_NONE;
@@ -4152,8 +4672,8 @@ static u8 b67_cntdwn_step(struct ieee80211_vif *vif, unsigned int steps)
 
 /*
  * The count of TBTT TO alone, in the template of the BSS with that index, at
- * a pass POS after TBTT N where the templates are not free: in the guard, or
- * after the TBTT before its BEACON_TX_OK (b67_tpl_count()). Under load the
+ * a pass where the templates are not free: in the guard, or after the TBTT
+ * before its BEACON_TX_OK (b67_tpl_count()). Under load the
  * hardware reads the template when it sends the beacon, after contention,
  * not at the TBTT [I]: stock's template written 279 us after its TBTT, and
  * one that ended 23 us after it, still went out with their own beacons, 5.8
@@ -4168,20 +4688,27 @@ static u8 b67_cntdwn_step(struct ieee80211_vif *vif, unsigned int steps)
  * BEACON_TX_OK that has come in since the hard handler read the reasons (it
  * waits in the reason register while they are masked, dma/interrupts.md 6)
  * is of a beacon that may have had the count before: then the end waits for
- * the TBTT after. Returns whether written.
+ * the TBTT after. Not in a protected image, whose MIC covers the count: the
+ * beacon before goes out again whole, which protected receivers drop by its IPN,
+ * mac80211 counts all the same, so that the end comes at the TBTT announced,
+ * and the next whole write has its own count. Returns whether written.
  */
 static bool b67_cntdwn_late(struct b67_wl *wl, struct ieee80211_vif *vif,
-			    u8 idx, struct b67_beacon *b, u64 n, u32 pos,
-			    u64 to)
+			    u8 idx, struct b67_beacon *b,
+			    const struct b67_pass *p, u64 to)
 {
 	u16 at, word = U16_MAX;
 	unsigned int i;
 	u8 count;
 
-	if (!b67_tpl_count(wl, n, pos) || !b->cntdwn[0])
+	if (!b67_tpl_count(&wl->ap, p) || !b->cntdwn[0])
 		return false;
-	count = b67_cntdwn_step(vif, to - b->tbtt);
+	count = b67_cntdwn_step(vif, to - b->counted);
 	dev_kfree_skb_any(ieee80211_beacon_get_template(wl->hw, vif, NULL, 0));
+	b->counted = to;
+	b->first = to;
+	if (b->mme)
+		return false;
 	for (i = 0; i < ARRAY_SIZE(b->cntdwn); i++)
 		if (b->cntdwn[i])
 			b->tpl[B67_TPL_HDR + b->cntdwn[i]] = count;
@@ -4193,7 +4720,6 @@ static bool b67_cntdwn_late(struct b67_wl *wl, struct ieee80211_vif *vif,
 		word = at;
 	}
 	b->tbtt = to;
-	b->first = to;
 	if (b67_read32(wl, B67_MMIO_GEN_IRQ_REASON) & B67_IRQ_BEACON_TX_OK)
 		b->first++;
 	return true;
@@ -4232,14 +4758,14 @@ static bool b67_color_due(struct b67_beacon *b, u64 to)
  * stock driver wrote a countdown's whole template for each TBTT, and its late
  * writes still went out with their beacon (ap.md 2.10 [M]). A write that is
  * put off (late) leaves a beacon with the IPN of the one before, which
- * protected receivers drop; a count written alone in it (b67_cntdwn_late())
- * is for the others. The IPN steps by more than one where mac80211 gives a
- * beacon in between. Bytes of the microcode's are in the MIC: the DTIM count,
- * which it writes for each TBTT (BCNPROT.md R6b [M]), so each image has the
- * count of its TBTT (b67_beacon_take()), or no MME (b67_beacon_dtim()); and
- * the group bit of a DTIM beacon with group frames, from SHM 0x322 (ap.md
- * 2.3, 13.2 [M on air]), which is that of mac80211's image
- * (HOST_BROADCAST_PS_BUFFERING, b67_bss_decide()).
+ * protected receivers drop; no count is written alone in it
+ * (b67_cntdwn_late()), which would break its MIC. The IPN steps by more than
+ * one where mac80211 gives a beacon in between. Bytes of the microcode's are in
+ * the MIC: the DTIM count, which it writes for each TBTT (BCNPROT.md R6b [M]),
+ * so each image has the count of its TBTT (b67_beacon_take()), or no MME
+ * (b67_beacon_dtim()); and the group bit of a DTIM beacon with group frames,
+ * from SHM 0x322 (ap.md 2.3, 13.2 [M on air]), which is that of mac80211's
+ * image (HOST_BROADCAST_PS_BUFFERING, b67_bss_decide()).
  */
 static bool b67_bcnprot(const struct b67_beacon *b)
 {
@@ -4247,128 +4773,134 @@ static bool b67_bcnprot(const struct b67_beacon *b)
 }
 
 /*
- * Whether the template of a BSS is written again for each TBTT, in the timing
- * of b67_bcnprot()'s: protected, or with the profiles of its EMA set taking
- * turns (b67_beacon_ema()). That a template so written goes out at its TBTT
- * rests on beacon protection's router result [I: BCNPROT.md Router result 5b,
- * 2428 template updates for 2406 beacons, every MIC good]; the window of a
- * write before its TBTT is not known (ap.md 13.3 Q4 [U]).
+ * Whether the group frames of the nontransmitted BSSes of BSS follow each
+ * write of its template, one for each TBTT, not the pre-TBTT passes: where the
+ * profiles of its EMA set take turns (b67_beacon_ema()); with
+ * HOST_BROADCAST_PS_BUFFERING, where mac80211 tells of the frames in its
+ * beacons alone (b67_nontx_take()); and where a DTIM period is above 1, that of
+ * one, whose DTIM count is another in each beacon (b67_nontx_counts()), or that
+ * of BSS, whose DTIM passes are not theirs. With periods of 1 alone each TBTT
+ * is the DTIM of all, and the template is written where a bit changes.
  */
-static bool b67_each_tbtt(const struct b67_beacon *b)
+static bool b67_nontx_writes(const struct b67_wl *wl,
+			     const struct b67_bss *bss)
 {
-	return b67_bcnprot(b) || b67_ema_turns(b);
-}
-
-static void b67_group_arm(struct b67_ap *ap, u64 to);
-static void b67_group_release(struct b67_wl *wl, bool late);
-
-/*
- * EMA's turns, at the write of a transmitted BSS's image for TBTT TO, the
- * group frames of its nontransmitted BSSes as at a DTIM pass without EMA
- * (b67_ap_irq()), which leaves them to this: first (ARM false) the release of
- * a TBTT before that had no pass of its own, late; after the write (ARM) the
- * BSSes whose bits the image has are armed for its beacon (b67_group_arm()),
- * the DTIM of theirs (b67_beacon_get()). A set with nontransmitted BSSes is
- * one at most: three BSSes in all.
- */
-static void b67_ema_groups(struct b67_wl *wl, u64 to, bool arm)
-{
-	struct b67_ap *ap = &wl->ap;
-
-	if (!b67_nontx_on(ap))
-		return;
-	if (!arm && ap->group_tbtt < to)
-		b67_group_release(wl, true);
-	if (arm)
-		b67_group_arm(ap, to);
-}
-
-/*
- * Whether a set's profiles take turns in its beacons, whose group frames
- * follow each write (b67_ema_groups())
- */
-static bool b67_ema_rotates(const struct b67_ap *ap)
-{
-	const struct b67_bss *bss;
+	const struct b67_bss *other;
 	unsigned int n;
 
-	if (b67_ema_turns(&ap->first->beacon))
+	if (b67_ema_turns(&bss->beacon))
 		return true;
-	for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++)
-		if (b67_ema_turns(&bss->beacon))
+	for (n = 0; (other = b67_bss_next_on(&wl->ap, &n)); n++)
+		if (other->tx == bss &&
+		    (b67_ps_buffering(wl) || wl->ap.dtim_period > 1 ||
+		     other->vif->bss_conf.dtim_period > 1))
 			return true;
 	return false;
 }
 
 /*
- * Of a BSS, at TSF T, POS after TBTT N: at a pre-TBTT interrupt (TBTT) the
- * update and the count, at another pass the count and the writes with and
- * without the announcement of count 0; at both the write of a protected
- * beacon. One of a BSS in addition to the first is written the first time
- * while it is not in use. After a move they wait for the new channel's.
+ * Whether the template of a BSS is written again for each TBTT, in the timing
+ * of b67_bcnprot()'s: protected, or for its set (b67_nontx_writes()). That a
+ * template so written goes out at its TBTT rests on beacon protection's router
+ * result [I: BCNPROT.md Router result 5b, 2428 template updates for 2406
+ * beacons, every MIC good]; the window of a write before its TBTT is not known
+ * (ap.md 13.3 Q4 [U]).
+ */
+static bool b67_each_tbtt(const struct b67_wl *wl, const struct b67_bss *bss)
+{
+	return b67_bcnprot(&bss->beacon) || b67_nontx_writes(wl, bss);
+}
+
+static void b67_group_release(struct b67_wl *wl, bool late);
+
+/*
+ * Of a BSS, at a pass: at a pre-TBTT interrupt the update and the count, at
+ * another pass the count and the writes with and without the announcement of
+ * count 0; at both the write of a protected beacon. One of a BSS in addition to
+ * the first is written the first time while it is not in use. After a move they
+ * wait for the new channel's. Without an image the template stays, and
+ * mac80211's count is of the TBTT all the same. One that mac80211 did not give,
+ * as without memory, is asked for again at the next pre-TBTT interrupt; one
+ * that no template has room for would be the same until mac80211's next change.
  */
 static void b67_bss_update(struct b67_wl *wl, struct b67_bss *bss,
-			   u64 t, u64 n, u32 pos, bool tbtt)
+			   const struct b67_pass *p)
 {
-	u64 to = b67_tpl_tbtt(wl, n, pos);
+	u64 to = b67_tpl_tbtt(&wl->ap, p), next = p->last + 1;
 	enum b67_cntdwn cntdwn;
 	unsigned int steps;
 	bool end, prot;
+	int err;
 
 	if (wl->ap.moved)
 		return;
 	steps = b67_cntdwn(bss->vif, &bss->cntdwn, &bss->beacon, to);
 	end = b67_color_due(&bss->beacon, to);
-	prot = b67_each_tbtt(&bss->beacon) && bss->beacon.tbtt < to;
+	prot = b67_each_tbtt(wl, bss) && bss->beacon.tbtt < to;
 	if (!steps && !end && !prot &&
-	    (!tbtt || !test_bit(B67_AP_BEACON, &bss->dirty)))
+	    (!p->tbtt || !test_bit(B67_AP_BEACON, &bss->dirty)))
 		return;
 	if (b67_beacon_kept(&bss->beacon, to)) {
 		wl->ap.dtim_kept++;
 		return;
 	}
-	if (bss->beacon.written && !b67_tpl_free(wl, t, n, pos)) {
+	if (bss->beacon.written && !b67_tpl_free(&wl->ap, p)) {
 		if (steps && b67_cntdwn_late(wl, bss->vif, bss->idx,
-					     &bss->beacon, n, pos, to)) {
+					     &bss->beacon, p, to)) {
 			bss->counts++;
 			steps = 0;
 		}
-		if (tbtt && (steps || end || prot ||
-			     test_bit(B67_AP_BEACON, &bss->dirty)))
+		if (p->tbtt && (steps || end || prot ||
+				test_bit(B67_AP_BEACON, &bss->dirty)))
 			bss->late++;
 		return;
 	}
 	b67_cntdwn_step(bss->vif, steps);
-	if (b67_ema_turns(&bss->beacon))
-		b67_ema_groups(wl, n + 1, false);
+	/* Of a TBTT before that had no pass of its own */
+	if (b67_nontx_writes(wl, bss) && wl->ap.group_tbtt < next)
+		b67_group_release(wl, true);
 	/* Full order: a change that comes now is for the next update */
 	test_and_clear_bit(B67_AP_BEACON, &bss->dirty);
 	cntdwn = b67_vif_cntdwn(bss->vif);
-	if (b67_beacon_get(wl, bss->vif, &bss->beacon,
-			   b67_timbpos_others(wl, &bss->beacon), n + 1))
-		return;
-	b67_beacon_write(wl, bss->idx, &bss->beacon);
-	b67_beacon_in(wl, &bss->beacon, n + 1);
-	bss->updates++;
+	err = b67_beacon_get(wl, bss->vif, &bss->beacon,
+			     b67_timbpos_others(wl, &bss->beacon), next);
 	bss->cntdwn = cntdwn;
-	if (b67_ema_turns(&bss->beacon))
-		b67_ema_groups(wl, n + 1, true);
+	if (err) {
+		bss->beacon.counted = next;
+		if (err == -ENOENT)
+			set_bit(B67_AP_BEACON, &bss->dirty);
+		return;
+	}
+	b67_beacon_write(wl, bss->idx, &bss->beacon);
+	b67_beacon_in(wl, &bss->beacon, next);
+	bss->updates++;
+	if (b67_nontx_writes(wl, bss))
+		b67_group_arm(wl, next);
 }
 
 /*
  * HOST_BROADCAST_PS_BUFFERING, at a DTIM pass: of a BSS whose image in the
  * hardware is not a protected one of that DTIM (b67_beacon_pdtim()), whose
- * bit the microcode puts in from SHM 0x322, mac80211's DTIM count taken to 0
- * (b67_beacon_take()), so that its frames go on 0x24 now. Not in a
- * countdown, which ieee80211_beacon_get_tim() would count too: while
- * mac80211's count is another, they wait with mac80211.
+ * bit the microcode puts in from SHM 0x322, a beacon of mac80211's with the
+ * DTIM count 0 (b67_beacon_take()), so that its frames go on 0x24 now
  */
-static void b67_bss_drain(struct b67_wl *wl, struct b67_bss *bss)
+static void b67_bss_drain(struct b67_wl *wl, struct b67_bss *bss, u64 tbtt)
 {
 	struct ieee80211_mutable_offsets offs = { };
 
-	dev_kfree_skb_any(b67_beacon_take(wl, bss->vif, &offs, 0, true, -1));
+	dev_kfree_skb_any(b67_beacon_take(wl, bss->vif, &offs, tbtt, 0, -1));
 	bss->beacon.drained += b67_tx_buffered_bc(wl, bss->vif);
+}
+
+/*
+ * Of a BSS with group frames after this DTIM, the last on 0x24 with the ID
+ * @id: their cookie. Returns the BSS's bit for SHM 0x322.
+ */
+static u16 b67_bss_group_on(struct b67_wl *wl, struct b67_bss *bss, u16 id)
+{
+	bss->groups++;
+	b67_cookie_write(wl, bss->idx, id);
+	return BIT(bss->idx);
 }
 
 /*
@@ -4395,8 +4927,7 @@ static u16 b67_bss_decide(struct b67_wl *wl, struct b67_bss *bss)
 	if (b->group_in)
 		return b->group_bit ? BIT(bss->idx) : 0;
 	b->group_in = true;
-	b->group_bit = *b67_tim_ctl(b->tpl + B67_TPL_HDR, b->tim) &
-		       B67_TIM_CTL_GROUP;
+	b->group_bit = b67_beacon_group(b);
 	waiting = b67_tx_group(wl->tx, bss->idx, &id);
 	if (!b->group_bit) {
 		b->group_wait += waiting;
@@ -4406,40 +4937,46 @@ static u16 b67_bss_decide(struct b67_wl *wl, struct b67_bss *bss)
 		b->group_none++;
 		return BIT(bss->idx);
 	}
-	bss->groups++;
-	b67_shm_write16(wl, B67_SHM_SHARED,
-			B67_SHM_SH_MCASTCOOKIE(bss->idx), id);
-	return BIT(bss->idx);
+	return b67_bss_group_on(wl, bss, id);
 }
 
 /*
- * Of one BSS at the DTIM of TBTT number TBTT: its bit for SHM 0x322, or 0.
- * The bits of its nontransmitted BSSes whose group frames the host holds
- * (b67_bss_hold()), for its TIM, if other than those of its template, make it
- * due for this TBTT (b67_tim_nontx()). The rest, the frames on 0x24, not at a
- * pass after the TBTT (LATE, b67_dtim_late()): with
+ * At a pre-TBTT pass, without HOST_BROADCAST_PS_BUFFERING: the bits of the
+ * nontransmitted BSSes whose group frames the host holds (b67_bss_hold()), of
+ * those whose DTIM the beacon of the template is, for the TIM of their
+ * transmitted BSS, if other than those of its template, make it due for this
+ * TBTT (b67_tim_nontx())
+ */
+static void b67_nontx_bits(struct b67_wl *wl)
+{
+	struct b67_bss *bss;
+	struct b67_beacon *b;
+	unsigned int n;
+
+	b67_for_each_bss_beacons(&wl->ap, bss, n) {
+		b = &bss->beacon;
+		b->nontx = b67_nontx_held(wl, bss) & b->due;
+		if (b->nontx != b->nontx_in)
+			b67_bss_beacon_dirty(bss);
+	}
+}
+
+/*
+ * Of one BSS at the DTIM of TBTT number TBTT, not at a pass after the TBTT
+ * (b67_dtim_late()): its bit for SHM 0x322, or 0. With
  * HOST_BROADCAST_PS_BUFFERING, of a protected image of this DTIM, its own
  * decision (b67_bss_decide()); else the frames for after the DTIM that
  * mac80211 has go on 0x24 now (b67_bss_drain()), and the microcode's bit is
  * set for them.
  */
-static u16 b67_bss_group(struct b67_wl *wl, struct b67_bss *bss, u64 tbtt,
-			 bool late)
+static u16 b67_bss_group(struct b67_wl *wl, struct b67_bss *bss, u64 tbtt)
 {
-	u16 id, nontx = b67_nontx_held(wl, bss);
+	u16 id;
 
-	/* With EMA's turns, of those in its image (b67_beacon_get()) */
-	if (b67_ema_turns(&bss->beacon))
-		nontx &= bss->beacon.profiles;
-	bss->beacon.nontx = nontx;
-	if (nontx != bss->beacon.nontx_in)
-		b67_bss_beacon_dirty(bss);
-	if (late)
-		return 0;
 	if (b67_ps_buffering(wl)) {
 		if (b67_beacon_dtim_of(&bss->beacon, tbtt))
 			return b67_bss_decide(wl, bss);
-		b67_bss_drain(wl, bss);
+		b67_bss_drain(wl, bss, tbtt);
 	}
 	if (!b67_tx_group(wl->tx, bss->idx, &id)) {
 		/*
@@ -4453,99 +4990,105 @@ static u16 b67_bss_group(struct b67_wl *wl, struct b67_bss *bss, u64 tbtt,
 					B67_MCASTCOOKIE_NONE);
 		return 0;
 	}
-	bss->groups++;
-	b67_shm_write16(wl, B67_SHM_SHARED,
-			B67_SHM_SH_MCASTCOOKIE(bss->idx), id);
-	return BIT(bss->idx);
+	return b67_bss_group_on(wl, bss, id);
 }
 
 /*
  * At the DTIM of TBTT number TBTT: the frame ID of the last group frame of
  * each BSS that has them on 0x24, and their bits for SHM 0x322. That the
  * microcode takes those of the BSSes in the order of the beacons is inferred.
- * With a nontransmitted BSS on, before the templates' writes, for the bits of
- * their TIMs (b67_ap_irq()). At a pass too late for the TBTT (LATE), only
- * those.
  */
-static u16 b67_groups(struct b67_wl *wl, u64 tbtt, bool late)
+static u16 b67_groups(struct b67_wl *wl, u64 tbtt)
 {
 	struct b67_ap *ap = &wl->ap;
 	struct b67_bss *bss;
 	unsigned int n;
-	u16 bits;
+	u16 bits = 0;
 
-	bits = b67_bss_group(wl, ap->first, tbtt, late);
-	for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++)
-		if (bss->beacon.written)
-			bits |= b67_bss_group(wl, bss, tbtt, late);
+	b67_for_each_bss_beacons(ap, bss, n)
+		if (b67_bss_written(wl, bss))
+			bits |= b67_bss_group(wl, bss, tbtt);
 	return bits;
 }
 
 /*
- * Whether a DTIM pass at POS after TBTT LAST is too late for the DTIM of TBTT
- * AT to write SHM 0x322, or to take frames for it from mac80211: after the
- * TBTT, or in the guard before it. The microcode takes 0x322 for the next
- * beacon [I]; when it reads it is not known [U]. The stock driver writes it
- * at the DTIM_TBTT interrupt, 5 ms before the TBTT (ap.md 2.5 [M]); a write
- * 129 us after the TBTT was taken for the beacon after, of DTIM count 1: its
- * group bit set there and 0x24 released after it, the DTIM beacon before sent
- * with the bit of its image cleared (BCNPROT.md Router result 3 [I]). So the
- * bit on air is the microcode's, set or clear (U3 [I]). Here a write waits
- * for the next DTIM, as do the frames; the margin is the templates' guard,
- * the time a beacon may be due before its TBTT.
+ * Whether a pass is too late for the DTIM of TBTT AT to write SHM 0x322, or to
+ * take frames for it from mac80211: after the TBTT, or in the guard before it.
+ * The microcode takes 0x322 for the next beacon [I]; when it reads it is not
+ * known [U]. The stock driver writes it at the DTIM_TBTT interrupt, 5 ms before
+ * the TBTT (ap.md 2.5 [M]); a write 129 us after the TBTT was taken for the
+ * beacon after, of DTIM count 1: its group bit set there and 0x24 released
+ * after it, the DTIM beacon before sent with the bit of its image cleared
+ * (BCNPROT.md Router result 3 [I]). So the bit on air is the microcode's, set
+ * or clear (U3 [I]). Here a write waits for the next DTIM, as do the frames;
+ * the margin is the templates' guard, the time a beacon may be due before its
+ * TBTT.
  */
-static bool b67_dtim_late(const struct b67_ap *ap, u64 last, u32 pos, u64 at)
+static bool b67_dtim_late(const struct b67_pass *p, u64 at)
 {
-	return at == last ||
-	       pos + B67_TPL_GUARD_BEFORE_US > b67_beacon_int_us(ap);
+	return at == p->last ||
+	       p->pos + B67_TPL_GUARD_BEFORE_US > p->interval;
 }
 
 /*
- * Whether no group frames of any BSS are on 0x24: none of the release of a
- * DTIM before, whose statuses come up to 22 ms after its TBTT (ap.md 2.6
- * [M]), which a cookie or a 0x322 written meanwhile could change; the stock
- * driver writes them 5 ms before the TBTT, long after.
+ * SHM 0x322 for the DTIM of TBTT number AT: BITS, of the BSSes with group
+ * frames after its beacons (b67_ap_releases())
  */
-static bool b67_groups_quiet(struct b67_wl *wl)
+static void b67_groups_write(struct b67_wl *wl, u16 bits, u64 at)
+{
+	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_GROUP, bits);
+	if (bits)
+		wl->ap.group_dtim = at;
+}
+
+/*
+ * Whether no group frames of any BSS are on 0x24 but those that came with the
+ * protected images of the DTIM of TBTT AT: none of the release of a DTIM
+ * before, whose statuses come up to 22 ms after its TBTT (ap.md 2.6 [M]), which
+ * a cookie or a 0x322 written meanwhile could change; the stock driver writes
+ * them 5 ms before the TBTT, long after.
+ */
+static bool b67_groups_quiet(struct b67_wl *wl, u64 at)
 {
 	struct b67_ap *ap = &wl->ap;
 	struct b67_bss *bss;
-	unsigned int n;
+	unsigned int n, own;
 	u16 id;
 
-	if (b67_tx_group(wl->tx, ap->first->idx, &id))
-		return false;
-	for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++)
-		if (bss->beacon.written && b67_tx_group(wl->tx, bss->idx, &id))
+	b67_for_each_bss_beacons(ap, bss, n) {
+		own = b67_beacon_dtim_of(&bss->beacon, at) ?
+		      bss->beacon.group_own : 0;
+		if (b67_bss_written(wl, bss) &&
+		    b67_tx_group(wl->tx, bss->idx, &id) > own)
 			return false;
+	}
 	return true;
 }
 
 /*
- * At a DTIM pass too late for TBTT AT (b67_dtim_late()): one more, and the
- * protected images of that DTIM with the group bit whose decision was not
- * taken at their fetch. Their beacons go out with 0x322's bit 0, so with the
- * bit cleared, which their MIC covers (U3 [I]); their frames wait on 0x24.
+ * The protected images of the DTIM of TBTT AT with the group bit whose decision
+ * is not taken yet. After a DTIM pass too late for it (b67_dtim_late()) it is
+ * no more: their beacons go out with 0x322's bit 0, so with the bit cleared,
+ * which their MIC covers (U3 [I]); their frames wait on 0x24.
  */
 static bool b67_bss_missed(struct b67_bss *bss, u64 at)
 {
 	struct b67_beacon *b = &bss->beacon;
 
 	return b67_beacon_dtim_of(b, at) && !b->group_in &&
-	       *b67_tim_ctl(b->tpl + B67_TPL_HDR, b->tim) & B67_TIM_CTL_GROUP;
+	       b67_beacon_group(b);
 }
 
-static void b67_groups_missed(struct b67_wl *wl, u64 at)
+static unsigned int b67_groups_open(const struct b67_wl *wl, u64 at)
 {
-	struct b67_ap *ap = &wl->ap;
+	const struct b67_ap *ap = &wl->ap;
+	unsigned int n, open = 0;
 	struct b67_bss *bss;
-	unsigned int n;
 
-	ap->dtim_late++;
-	ap->group_missed += b67_bss_missed(ap->first, at);
-	for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++)
-		if (bss->beacon.written)
-			ap->group_missed += b67_bss_missed(bss, at);
+	b67_for_each_bss_beacons(ap, bss, n)
+		if (b67_bss_written(wl, bss))
+			open += b67_bss_missed(bss, at);
+	return open;
 }
 
 /* Of one BSS: whether its decision is taken now; its bit in BITS */
@@ -4563,56 +5106,58 @@ static bool b67_bss_early(struct b67_wl *wl, struct b67_bss *bss, u64 tbtt,
 
 /*
  * HOST_BROADCAST_PS_BUFFERING, at a pass of the control thread after TBTT N
- * other than the pre-TBTT interrupt, whose own decisions follow at once, a
- * DTIM's N + 1 on time (b67_dtim_late()), with N's beacons all sent
- * (b67_tpl_sent()), whose updates have taken the protected images of N + 1
- * (QUIET: of b67_groups_quiet() before them): the decisions of those images
- * (b67_bss_decide()), and SHM 0x322 with their bits, now, at their fetch, an
- * interval before the TBTT, which the microcode takes for N + 1, the next
- * beacon (b67_dtim_late()). Else at the DTIM pass, if on time: where one of
- * N's beacons may take 0x322 still, or a release is on 0x24. The bits of the
- * other BSSes are written there.
+ * other than the pre-TBTT interrupt, whose own decisions follow at once, with a
+ * DTIM's N + 1 on time (b67_dtim_late()) and no group frames of a DTIM before
+ * on 0x24 (b67_groups_quiet()): the decisions of the protected images of N + 1
+ * (b67_bss_decide()), and SHM 0x322 with their bits. The microcode takes it for
+ * N + 1, the next beacon (b67_dtim_late()), as an image of N + 1 is only taken
+ * once N's beacons are all sent or no longer waited for (b67_tpl_free()). So at
+ * their fetch, an interval before the TBTT, or where a release is on 0x24 then,
+ * from the middle of the interval on, long after its end (b67_updates()). Else
+ * at the DTIM pass, if on time. The bits of the other BSSes are written there.
  */
-static void b67_groups_early(struct b67_wl *wl, u64 n, bool quiet)
+static void b67_groups_early(struct b67_wl *wl, u64 n)
 {
 	struct b67_ap *ap = &wl->ap;
 	struct b67_bss *bss;
 	unsigned int i;
+	bool due = false;
 	u16 bits = 0;
-	bool due;
 
-	if (!quiet)
-		return;
-	due = b67_bss_early(wl, ap->first, n + 1, &bits);
-	for (i = 0; (bss = b67_bss_next_beacons(ap, &i)); i++)
-		if (bss->beacon.written &&
+	b67_for_each_bss_beacons(ap, bss, i)
+		if (b67_bss_written(wl, bss) &&
 		    b67_bss_early(wl, bss, n + 1, &bits))
 			due = true;
 	if (!due)
 		return;
 	ap->group_early++;
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_GROUP, bits);
+	b67_groups_write(wl, bits, n + 1);
+}
+
+/* The beacons of TBTT N count from none, if it is another than the last one's */
+static void b67_beacons_of(struct b67_ap *ap, u64 n)
+{
+	if (ap->sent == n)
+		return;
+	if (ap->sent != U64_MAX && ap->acks < ap->bsses)
+		ap->merged++;
+	ap->sent = n;
+	ap->acks = 0;
 }
 
 /*
- * At a pass with BEACON_TX_OK, POS after TBTT LAST: one more of the TBTT's
- * beacons, and its time from the TBTT, what it waited for the medium and the
+ * At a pass with BEACON_TX_OK: one more of the last TBTT's beacons, and its
+ * time from the TBTT, what it waited for the medium and the
  * thread's latency. A TBTT left with fewer passes than beacons (merged) had
  * two BEACON_TX_OK in one pass, or a beacon that was not sent.
  */
-static void b67_beacon_sent(struct b67_ap *ap, u64 last, u32 pos)
+static void b67_beacon_sent(struct b67_ap *ap, const struct b67_pass *p)
 {
-	u32 interval = b67_beacon_int_us(ap);
-
-	if (ap->sent != last) {
-		if (ap->sent != U64_MAX && ap->acks < ap->bsses)
-			ap->merged++;
-		ap->sent = last;
-		ap->acks = 0;
-	}
+	b67_beacons_of(ap, p->last);
 	ap->acks++;
 	ap->beacons++;
-	ap->sent_pos = pos < interval / 2 ? pos : (int)pos - (int)interval;
+	ap->sent_pos = p->pos < p->interval / 2 ? p->pos :
+		       (int)p->pos - (int)p->interval;
 	ap->sent_pos_min = min(ap->sent_pos_min, ap->sent_pos);
 	ap->sent_pos_max = max(ap->sent_pos_max, ap->sent_pos);
 }
@@ -4623,11 +5168,13 @@ static void b67_beacon_sent(struct b67_ap *ap, u64 last, u32 pos)
  * beacon after until the write without it (b67_color_due()), or written for
  * each TBTT (b67_each_tbtt())
  */
-static bool b67_waits(enum b67_cntdwn cntdwn, const struct b67_beacon *b)
+static bool b67_waits(const struct b67_wl *wl, const struct b67_bss *bss)
 {
-	return cntdwn || b->color_end == B67_COLOR_END_GIVEN ||
+	const struct b67_beacon *b = &bss->beacon;
+
+	return bss->cntdwn || b->color_end == B67_COLOR_END_GIVEN ||
 	       b->color_end == B67_COLOR_END_IN ||
-	       b->color_end == B67_COLOR_END_OUT || b67_each_tbtt(b);
+	       b->color_end == B67_COLOR_END_OUT || b67_each_tbtt(wl, bss);
 }
 
 /* Of all BSSes */
@@ -4640,10 +5187,8 @@ static bool b67_due(const struct b67_wl *wl)
 	/* Its microcode has the templates until the next pre-TBTT interrupt */
 	if (wl->chip->be)
 		return false;
-	if (b67_waits(ap->first->cntdwn, &ap->first->beacon))
-		return true;
-	for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++)
-		if (b67_waits(bss->cntdwn, &bss->beacon))
+	b67_for_each_bss_beacons(ap, bss, n)
+		if (b67_waits(wl, bss))
 			return true;
 	return false;
 }
@@ -4677,33 +5222,55 @@ static bool b67_color_one(const struct ieee80211_vif *vif,
 }
 
 /*
+ * The templates are those of TBTT number TO, as far as they are of one: the
+ * next are written after the BEACON_TX_OK of its beacons (b67_ap_sent()), or if
+ * none comes, at the pass of the timer from where they are free without one: in
+ * the middle of the interval after it, or later if its pre-TBTT interrupt came
+ * late (b67_tpl_over()). So is a decision taken that a release held up
+ * (b67_groups_early()). Not at the pre-TBTT interrupt alone. That came up to 5.9
+ * ms late on some of 540 ways back from a scan, and the beacon late with it
+ * [hw], probably as the microcode was busy with a frame on air [I]. From 4 ms on
+ * its pass is in the guard before the TBTT or after that, and writes nothing.
+ */
+static void b67_ap_next(struct b67_wl *wl, u64 to)
+{
+	struct b67_ap *ap = &wl->ap;
+	u32 us = b67_beacon_int_us(ap);
+
+	ap->at = U64_MAX;
+	if (b67_due(wl) && !ap->quiet)
+		ap->at = max(to * us + us / 2, ap->pre + B67_BEACON_WAIT_US);
+}
+
+/*
  * Of all BSSes, as b67_bss_update(), and the decisions of a DTIM's group
  * frames at their images' fetch (b67_groups_early()); then, where the
  * templates are free,
  * the new color of a change at its count 1 (b67_color_one()): the stations'
  * records, and the PHY's with the first BSS's (b67_ap_color())
  */
-static void b67_updates(struct b67_wl *wl, u64 t, u64 n, u32 pos, bool tbtt)
+static void b67_updates(struct b67_wl *wl, const struct b67_pass *p)
 {
 	struct b67_ap *ap = &wl->ap;
 	struct b67_bss *first = ap->first, *bss;
-	bool one, early, quiet = false;
+	bool one, early;
 	unsigned int i;
 	int color = -1;
 
-	early = !tbtt && b67_ps_buffering(wl) &&
-		!b67_dtim_count(n + 1, ap->dtim_period) &&
-		b67_tpl_sent(ap, n) && !b67_dtim_late(ap, n, pos, n + 1);
+	early = !p->tbtt && b67_ps_buffering(wl) &&
+		!b67_dtim_count(p->last + 1, ap->dtim_period) &&
+		!b67_dtim_late(p, p->last + 1) &&
+		b67_groups_quiet(wl, p->last + 1);
+	b67_for_each_bss_beacons(ap, bss, i)
+		b67_bss_update(wl, bss, p);
 	if (early)
-		quiet = b67_groups_quiet(wl);
-	b67_bss_update(wl, first, t, n, pos, tbtt);
-	for (i = 0; (bss = b67_bss_next_beacons(ap, &i)); i++)
-		b67_bss_update(wl, bss, t, n, pos, tbtt);
-	if (early)
-		b67_groups_early(wl, n, quiet);
-	if (!b67_tpl_free(wl, t, n, pos))
+		b67_groups_early(wl, p->last);
+	if (!b67_tpl_free(ap, p))
 		return;
 	WRITE_ONCE(ap->due, false);
+	/* A decision that waits for a release: from the middle of this one */
+	b67_ap_next(wl, p->last + (p->pos >= p->interval / 2 ||
+				   !b67_groups_open(wl, p->last + 1)));
 	if (!wl->tuned)
 		return;
 	one = b67_color_one(first->vif, &first->beacon);
@@ -4717,8 +5284,149 @@ static void b67_updates(struct b67_wl *wl, u64 t, u64 n, u32 pos, bool tbtt)
 }
 
 /*
- * While a write waits (due), at TSF T: a pass of the control thread when the
- * templates are free (ap->free), from the general-purpose timer (its unit us,
+ * Whether a template, or a bit in its TIM, is of one TBTT: written for each
+ * (b67_each_tbtt()), or with nontransmitted BSSes (b67_nontx_bits())
+ */
+static bool b67_ap_each(const struct b67_wl *wl)
+{
+	const struct b67_bss *bss;
+	unsigned int n;
+
+	b67_for_each_bss_beacons(&wl->ap, bss, n)
+		if (b67_each_tbtt(wl, bss))
+			return true;
+	return b67_nontx_on(&wl->ap);
+}
+
+/*
+ * Before the beacons start again after a scan's visits, AP still clear, at
+ * least B67_DTIM_ROOM_US before the next TBTT: the templates of the TBTT whose
+ * beacons are the first, as the pre-TBTT pass of it writes them, so that no
+ * pass has to come before them. Returns its number:
+ * - the last TBTT, up to B67_BEACON_WAIT_US after its pre-TBTT interrupt, or
+ *   where that has not come. The microcode sends its beacons if AP is set in
+ *   time, and its pre-TBTT pass waited for the mutex if the way back took it,
+ *   and comes too late. With their BEACON_TX_OK the next are written as ever, or
+ *   without one at the timer's pass (b67_ap_next()). The time since the TBTT does
+ *   not tell: a switch suspends the MAC, and with that over its time the
+ *   interrupt comes at the end, the beacon after that.
+ * - else the next. None of the last one's is waited for: they count as sent.
+ *
+ * A protected image with the transmitter's own group bit goes without the MME:
+ * SHM 0x322 would have to be set for that bit, and the frames be on 0x24. Not
+ * while AP is clear and TX stands still: they stay with mac80211, as do those
+ * of nontransmitted BSSes. The image of the next TBTT that has a bit for either
+ * is taken again with them once TX goes on (b67_ap_returned()); after one of
+ * the last TBTT its own go with the next DTIM, as the next beacon would take
+ * 0x322 if none goes out now. Without its MME too goes one of a TBTT before,
+ * where mac80211 gave no other.
+ *
+ * Nothing is written where a template is of the next TBTT already, as after a
+ * visit that failed: no TBTT came then. Nor where TBTT 0 is the one whose
+ * beacons may still come, right after a start: it is the start's.
+ */
+static u64 b67_ap_back(struct b67_wl *wl)
+{
+	struct b67_ap *ap = &wl->ap;
+	struct b67_pass p = { .tbtt = true };
+	struct b67_beacon *b;
+	struct b67_bss *bss;
+	unsigned int n;
+	bool frames;
+	u64 last, to;
+
+	b67_pass_now(wl, &p);
+	last = p.last;
+	to = last + 1;
+	b67_for_each_bss_beacons(ap, bss, n)
+		if (b67_each_tbtt(wl, bss) && bss->beacon.tbtt > last)
+			return to;
+	if (!b67_pretbtt_of(ap, last) ||
+	    p.tsf < ap->pre + B67_BEACON_WAIT_US) {
+		if (!last)
+			return last;
+		to = last;
+		ap->back = last;
+	} else {
+		b67_beacons_of(ap, last);
+		ap->acks = ap->bsses;
+		ap->free = p.tsf;
+		ap->back = U64_MAX;
+	}
+	p.last = to - 1;
+	p.pos = p.interval - B67_PRETBTT_US;
+	p.tsf = p.last * p.interval + p.pos;
+	/* The bits of a DTIM before are not this one's */
+	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_GROUP, 0);
+	if (!b67_ps_buffering(wl))
+		b67_nontx_bits(wl);
+	b67_updates(wl, &p);
+	b67_for_each_bss_beacons(ap, bss, n) {
+		b = &bss->beacon;
+		/* In before any beacon of TO */
+		b->first = min(b->first, to);
+		frames = b67_ps_buffering(wl) &&
+			 (b67_tim_low(b) & b->due ||
+			  (b->mme && b67_beacon_group(b)));
+		if (b->mme && (b->tbtt != to || b67_beacon_group(b))) {
+			b67_beacon_bare(wl, b);
+			b67_beacon_write(wl, bss->idx, b);
+		}
+		if (frames && to > last)
+			b->tbtt = last;
+	}
+	return to;
+}
+
+/*
+ * After the way back from a scan's visits, once TX goes on (b67_tx_resume()):
+ * the templates of the next TBTT that wait for that (b67_ap_back()), with their
+ * group frames and SHM 0x322 (b67_groups_early()). Where that is a DTIM and
+ * frames of one that had no beacon are still on 0x24, no decision can be taken
+ * now: they wait for its pre-TBTT pass. With the mutex held.
+ */
+void b67_ap_returned(struct b67_wl *wl)
+{
+	struct b67_ap *ap = &wl->ap;
+	struct b67_pass p = { };
+	u64 was = ap->at;
+
+	if (!ap->on || ap->quiet || !b67_ps_buffering(wl))
+		return;
+	b67_pass_now(wl, &p);
+	if (b67_tpl_free(ap, &p) &&
+	    (b67_dtim_count(p.last + 1, ap->dtim_period) ||
+	     b67_groups_quiet(wl, p.last + 1)))
+		b67_updates(wl, &p);
+	if (ap->at != was && ap->at != U64_MAX)
+		b67_free_timer(wl, p.tsf);
+}
+
+/*
+ * The beacons of TBTT ap->back are on air (b67_ap_back()). With
+ * HOST_BROADCAST_PS_BUFFERING mac80211 still has the group frames of the
+ * nontransmitted BSSes that their bits stand for: they go now. Not after a
+ * protected one that went without its MME, which protected stations drop.
+ */
+static void b67_ap_back_sent(struct b67_wl *wl)
+{
+	struct b67_ap *ap = &wl->ap;
+	struct b67_bss *bss;
+	unsigned int n;
+
+	if (b67_ps_buffering(wl)) {
+		b67_for_each_bss_beacons(ap, bss, n)
+			if (bss->beacon.mme || !bss->beacon.prot)
+				b67_nontx_take(wl, bss);
+		b67_group_arm(wl, ap->back);
+	}
+	ap->back = U64_MAX;
+}
+
+/*
+ * At TSF T: a pass of the control thread at ap->at, while a write waits (due)
+ * when the templates are free (ap->free), else where no BEACON_TX_OK has come
+ * (b67_ap_next()); from the general-purpose timer (its unit us,
  * dma/interrupts.md, inferred), whose interrupt the hard handler stops. So
  * the next count is written about an interval before its TBTT, after the
  * beacons' BEACON_TX_OK, as the AX drivers that count on the host do in their
@@ -4731,34 +5439,72 @@ static void b67_updates(struct b67_wl *wl, u64 t, u64 n, u32 pos, bool tbtt)
  */
 static void b67_free_timer(struct b67_wl *wl, u64 t)
 {
-	u64 free = wl->ap.free;
+	u64 at = wl->ap.at;
 
+	/* Or TWT's next step, if sooner: the timer is both's (twt.c) */
+	if (wl->twt)
+		at = min(at, b67_twt_at(wl));
 	b67_irq_set(wl, B67_IRQ_TIMEOUT, true);
-	b67_write32(wl, B67_MMIO_GPTIMER, free > t ? free - t : 1);
+	b67_write32(wl, B67_MMIO_GPTIMER,
+		    at > t ? min_t(u64, at - t, B67_FREE_TIMER_MAX_US) : 1);
+}
+
+/* As the beacons start, the templates in for TBTT number TO: b67_ap_next() */
+static void b67_ap_watch(struct b67_wl *wl, u64 to)
+{
+	struct b67_pass p;
+
+	/* A write that waits comes sooner */
+	if (wl->ap.due)
+		return;
+	b67_pass_now(wl, &p);
+	b67_ap_next(wl, to);
+	if (wl->ap.at != U64_MAX)
+		b67_free_timer(wl, p.tsf);
 }
 
 /*
- * At a DTIM pass with a nontransmitted BSS on, after the templates' writes,
- * or with EMA's turns after the write of the image (b67_ema_groups()):
- * the nontransmitted BSSes whose group frames, held by the host, go after the
- * DTIM beacon of TBTT TO, which the templates in the hardware now go out with
- * (b67_tpl_tbtt()). Those whose bit is in the TIM of their transmitted BSS's
- * template: b67_tim_nontx() comes after every failure of b67_beacon_get(),
- * and a write follows each image, so beacon.nontx_in is what the hardware
- * has. Frames that come after the bits are written go with them: the
- * stations are awake up to the last one, which has no More Data.
+ * Whether the group frames of BSS, a nontransmitted one, go after the beacon of
+ * TBTT TO: with its bit in the TIM of its transmitted BSS's template.
+ * b67_tim_nontx() comes after every failure of b67_beacon_get(), and a write
+ * follows each image, so beacon.nontx_in is what the hardware has. With
+ * HOST_BROADCAST_PS_BUFFERING where it has frames of this DTIM, also without a
+ * bit (b67_nontx_take()). Not where the write ended after TO, which then has the
+ * beacon of before. With a DTIM period of 1 any beacon with its bit does; else
+ * that of the TBTT of its count alone: one put off, or taken for another TBTT
+ * than that of the beacons' start (b67_ap_arrive()), has another count than its
+ * stations. The frames then wait with the host for its next DTIM.
  */
-static void b67_group_arm(struct b67_ap *ap, u64 to)
+static bool b67_nontx_goes(const struct b67_wl *wl, const struct b67_bss *bss,
+			   u64 to)
 {
+	const struct b67_beacon *b = &bss->tx->beacon;
+
+	if (!((b67_ps_buffering(wl) ? b->nontx : b->nontx_in) &
+	      BIT(bss->bssid_index)) || b->first > to)
+		return false;
+	return bss->vif->bss_conf.dtim_period == 1 || b->tbtt == to;
+}
+
+/*
+ * The nontransmitted BSSes whose group frames, held by the host, go after the
+ * DTIM beacon of TBTT TO, which the templates in the hardware now go out with
+ * (b67_tpl_tbtt()): after each write of the image for its TBTT
+ * (b67_nontx_writes()), at each pre-TBTT pass after the templates' writes, and as
+ * the beacons start again. None while there are no beacons (ap->quiet).
+ * Frames that come after the bits are written go with them: the stations are
+ * awake up to the last one, which has no More Data.
+ */
+static void b67_group_arm(struct b67_wl *wl, u64 to)
+{
+	struct b67_ap *ap = &wl->ap;
 	struct b67_bss *bss;
-	unsigned int n;
 	bool armed = false;
+	unsigned int n;
 
 	for (n = 0; (bss = b67_bss_next_on(ap, &n)); n++) {
-		if (!bss->tx)
-			continue;
-		bss->group_armed = bss->tx->beacon.nontx_in &
-				   BIT(bss->bssid_index);
+		bss->group_armed = bss->tx && !ap->quiet &&
+				   b67_nontx_goes(wl, bss, to);
 		armed |= bss->group_armed;
 	}
 	ap->group_tbtt = armed ? to : U64_MAX;
@@ -4780,14 +5526,13 @@ static void b67_group_arm(struct b67_ap *ap, u64 to)
  *   known, as the order of the BSSes' beacons is not: after the last one it is
  *   out.
  * - LATE: at a later pass, of a TBTT whose last BEACON_TX_OK had no pass of its
- *   own (two in one pass, or a beacon not sent). Its beacons leave up to 10 ms
- *   after the TBTT (2.10 [M]), long before.
- * The bit stays in the image up to the next DTIM pass, which writes it again
- * for frames that come in the meantime; an image of before, of a countdown,
- * has it no longer. With a DTIM period above 1 (the transmitted BSS's; the
- * profiles' is 1, b67_nontx_refusal()) the beacons before the next DTIM would
- * have it with no frames after them: out at the next TBTT's write. With EMA's
- * turns (b67_ema_refusal()) each beacon with a profile is a DTIM of its BSS.
+ *   own (two in one pass, or a beacon not sent). Its beacons leave up to 16 ms
+ *   after the TBTT (B67_BEACON_WAIT_US), long before. Not of the TBTT before the
+ *   beacons' return (b67_ap_back()), whose beacons need not go out: the frames
+ *   wait for the next arming.
+ * The bit stays in the image up to its next write: that of the next TBTT
+ * (b67_nontx_writes()), or with DTIM periods of 1 alone the next pre-TBTT
+ * pass's, which leaves it for frames that came in the meantime.
  */
 static void b67_group_release(struct b67_wl *wl, bool late)
 {
@@ -4795,6 +5540,8 @@ static void b67_group_release(struct b67_wl *wl, bool late)
 	struct b67_bss *bss;
 	unsigned int n;
 
+	if (late && ap->group_tbtt == ap->back)
+		return;
 	ap->group_tbtt = U64_MAX;
 	if (late)
 		ap->group_late++;
@@ -4806,27 +5553,59 @@ static void b67_group_release(struct b67_wl *wl, bool late)
 		bss->group_frames += b67_tx_group_release(wl->tx, bss->idx,
 							  wl->chanspec);
 		bss->tx->beacon.nontx &= ~BIT(bss->bssid_index);
-		if (ap->dtim_period > 1)
-			b67_bss_beacon_dirty(bss->tx);
 	}
 }
 
 /*
- * In the control thread: at the AP's interrupts, and at its other passes
- * while a write waits for the templates to be free (due). The time it waited
- * for the mutex, in ns, or 0.
+ * At a pass with BEACON_TX_OK: the group frames of nontransmitted BSSes, when
+ * the templates are free, the countdowns, and the pass for their next writes
+ */
+static void b67_ap_sent(struct b67_wl *wl, const struct b67_pass *p)
+{
+	struct b67_ap *ap = &wl->ap;
+	struct b67_bss *bss;
+	unsigned int n;
+	u64 unsent;
+	bool sent;
+
+	b67_beacon_sent(ap, p);
+	sent = b67_tpl_sent(ap, p->last);
+	if (p->last == ap->back)
+		b67_ap_back_sent(wl);
+	if (ap->group_tbtt < p->last || (ap->group_tbtt == p->last && sent))
+		b67_group_release(wl, ap->group_tbtt < p->last);
+	/*
+	 * Free from the middle, as with no BEACON_TX_OK, until the one of the
+	 * last beacon: then after its time on air. A pass late in the interval,
+	 * as one with the pre-TBTT interrupt, has the BEACON_TX_OK of a beacon
+	 * that started long before: free from the middle at the latest.
+	 */
+	ap->free = p->tsf - p->pos + p->interval / 2;
+	if (sent)
+		ap->free = min_t(u64, ap->free,
+				 p->tsf + b67_last_beacon_us(wl) +
+				 B67_TPL_GUARD_AFTER_US);
+	/* The beacons of the TBTTs before it are all sent */
+	unsent = p->last + sent;
+	b67_for_each_bss_beacons(ap, bss, n)
+		b67_cntdwn(bss->vif, &bss->cntdwn, &bss->beacon, unsent);
+	WRITE_ONCE(ap->due, b67_due(wl));
+	ap->at = ap->due ? ap->free : U64_MAX;
+}
+
+/*
+ * In the control thread: at the AP's interrupts, at the timer's (ap->at), and
+ * at its other passes while a write waits for the templates to be free (due).
+ * The time it waited for the mutex, in ns, or 0.
  */
 u64 b67_ap_irq(struct b67_wl *wl, u32 reason)
 {
 	bool dtim = reason & B67_IRQ_DTIM_TBTT;
-	bool tbtt = dtim || reason & B67_IRQ_TBTT_INDI;
+	struct b67_pass p = { .tbtt = dtim || reason & B67_IRQ_TBTT_INDI };
 	struct b67_ap *ap = &wl->ap;
-	struct b67_bss *bss;
-	u64 tsf, last, unsent, at, to = 0, wait = 0;
+	bool nontx, timer, late = false;
+	u64 at, to, was, wait = 0;
 	u16 groups = 0;
-	unsigned int n;
-	bool sent, nontx, late = false;
-	u32 pos;
 
 	if (!mutex_trylock(&wl->mutex)) {
 		wait = ktime_get_mono_fast_ns();
@@ -4835,115 +5614,91 @@ u64 b67_ap_irq(struct b67_wl *wl, u32 reason)
 	}
 	if (!ap->on)
 		goto out;
-	if (!tbtt && !(reason & B67_IRQ_BEACON_TX_OK) && !ap->due)
+	was = ap->at;
+	timer = reason & B67_IRQ_TIMEOUT && was != U64_MAX;
+	if (!p.tbtt && !(reason & B67_IRQ_BEACON_TX_OK) && !ap->due && !timer)
 		goto out;
 
-	b67_tsf_read(wl, &tsf);
-	last = div_u64_rem(tsf, b67_beacon_int_us(ap), &pos);
-	if (wl->chip->be && tbtt && !ap->tbtt && !ap->dtim_tbtt)
+	b67_pass_now(wl, &p);
+	if (wl->chip->be && p.tbtt && !ap->tbtt && !ap->dtim_tbtt)
 		dev_info(&wl->core->dev, "first pre-TBTT interrupt: 0x%08x at TSF %llu, %u us of the interval\n",
-			 reason, tsf, pos);
-	if (reason & B67_IRQ_BEACON_TX_OK) {
-		if (wl->chip->be && !ap->beacons)
-			dev_info(&wl->core->dev, "first beacon sent, at TSF %llu, %u us of the interval\n",
-				 tsf, pos);
-		b67_beacon_sent(ap, last, pos);
-		sent = b67_tpl_sent(ap, last);
-		if (ap->group_tbtt < last ||
-		    (ap->group_tbtt == last && sent))
-			b67_group_release(wl, ap->group_tbtt < last);
-		/*
-		 * Free from the middle, as with no BEACON_TX_OK, until the one
-		 * of the last beacon: then after its time on air. A pass late
-		 * in the interval, as one with the pre-TBTT interrupt, has the
-		 * BEACON_TX_OK of a beacon that started long before: free from
-		 * the middle at the latest.
-		 */
-		ap->free = tsf - pos + b67_beacon_int_us(ap) / 2;
-		if (sent)
-			ap->free = min_t(u64, ap->free,
-					 tsf + b67_last_beacon_us(wl) +
-					 B67_TPL_GUARD_AFTER_US);
-		/* The beacons of the TBTTs before it are all sent */
-		unsent = last + sent;
-		bss = ap->first;
-		b67_cntdwn(bss->vif, &bss->cntdwn, &bss->beacon, unsent);
-		for (n = 0; (bss = b67_bss_next_beacons(ap, &n)); n++)
-			b67_cntdwn(bss->vif, &bss->cntdwn, &bss->beacon,
-				   unsent);
-		WRITE_ONCE(ap->due, b67_due(wl));
-		if (ap->due)
-			b67_free_timer(wl, tsf);
-	} else if (!tbtt) {
-		if (b67_tpl_free(wl, tsf, last, pos) ||
-		    b67_tpl_count(wl, last, pos))
-			b67_updates(wl, tsf, last, pos, false);
-		else if (reason & B67_IRQ_TIMEOUT)
-			/* Before the time: the TBTT's beacons may not be sent */
-			b67_free_timer(wl, tsf);
-		goto out;
-	}
-	if (!tbtt)
-		goto out;
+			 reason, p.tsf, p.pos);
+	if (wl->chip->be && reason & B67_IRQ_BEACON_TX_OK && !ap->beacons)
+		dev_info(&wl->core->dev, "first beacon sent, at TSF %llu, %u us of the interval\n",
+			 p.tsf, p.pos);
+	if (p.tbtt)
+		ap->tsf_off = p.tsf - b67_clock_us();
+	if (reason & B67_IRQ_BEACON_TX_OK)
+		b67_ap_sent(wl, &p);
+	else if (!p.tbtt && (ap->due || p.tsf >= was) &&
+		 (b67_tpl_free(ap, &p) || b67_tpl_count(ap, &p)))
+		b67_updates(wl, &p);
+	if (!p.tbtt)
+		goto timer;
 
 	/* Of the TBTT after, but one that is past (b67_dtim_count()) */
-	at = last + (pos >= b67_beacon_int_us(ap) / 2);
+	at = p.last + b67_pretbtt_of(ap, p.last + 1);
 	if (ap->dtim_period > 1 &&
 	    dtim != !b67_dtim_count(at, ap->dtim_period))
 		ap->dtim_off++;
 	if (dtim) {
 		ap->dtim_tbtt++;
-		ap->dtim_pos = pos;
-		ap->dtim_pos_min = min(ap->dtim_pos_min, pos);
-		ap->dtim_pos_max = max(ap->dtim_pos_max, pos);
-		late = b67_dtim_late(ap, last, pos, at);
-		if (late)
-			b67_groups_missed(wl, at);
+		ap->dtim_pos = p.pos;
+		ap->dtim_pos_min = min(ap->dtim_pos_min, p.pos);
+		ap->dtim_pos_max = max(ap->dtim_pos_max, p.pos);
+		late = b67_dtim_late(&p, at);
+		if (late) {
+			ap->dtim_late++;
+			ap->group_missed += b67_groups_open(wl, at);
+		}
 	} else {
 		ap->tbtt++;
 	}
-	if (wl->chip->be &&
-	    (b67_dtim_late(ap, last, pos, at) || !b67_tpl_lock(wl))) {
+	if (wl->chip->be && (b67_dtim_late(&p, at) || !b67_tpl_lock(wl))) {
 		if (dtim && !late)
-			b67_groups_missed(wl, at);
+			ap->group_missed += b67_groups_open(wl, at);
 		goto out;
 	}
 	/*
-	 * With a nontransmitted BSS, the group frames first, so that the bits
-	 * of the templates written now are of the frames that the host holds,
-	 * after the release of those of a DTIM beacon that is out (late).
-	 * Stock writes the words before 0x30e/0x320 and 0x322 after them
-	 * (ap.md 2.7.1 q6 [M]); where its template writes fall in that order
-	 * is not known. With EMA's turns the arming follows each write instead
-	 * (b67_ema_groups()): an image put off is of the turn before.
+	 * With a nontransmitted BSS, first the release of the group frames of a
+	 * DTIM beacon that is out (late), while its stations are awake, then
+	 * the bits of the templates written now, of the frames that the host
+	 * holds, and the arming after the writes. With
+	 * HOST_BROADCAST_PS_BUFFERING each write has the bits
+	 * (b67_nontx_take()) and arms.
 	 */
-	nontx = dtim && b67_nontx_on(ap);
-	if (nontx) {
-		to = b67_tpl_tbtt(wl, last, pos);
-		if (ap->group_tbtt < to)
-			b67_group_release(wl, true);
-		groups = b67_groups(wl, at, late);
-	}
-	b67_updates(wl, tsf, last, pos, true);
-	if (dtim && !nontx)
-		groups = b67_groups(wl, at, late);
-	if (nontx && !b67_ema_rotates(ap))
-		b67_group_arm(ap, to);
+	to = b67_tpl_tbtt(ap, &p);
+	if (ap->group_tbtt < to)
+		b67_group_release(wl, true);
+	nontx = b67_nontx_on(ap) && !b67_ps_buffering(wl);
+	if (nontx)
+		b67_nontx_bits(wl);
+	b67_updates(wl, &p);
+	if (dtim && !late)
+		groups = b67_groups(wl, at);
+	if (nontx)
+		b67_group_arm(wl, to);
 	ap->bsses = b67_bsses(wl);
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS, ap->bsses);
+	b67_n_bss_write(wl, ap->bsses);
 	/*
 	 * The microcode of the 802.11be cores has the group frames of a DTIM
-	 * from the cookies alone: the stock driver writes neither SHM 0x320 nor
-	 * 0x322 in any of the five captures, with both APs up, [L]
+	 * from the cookies alone: the stock driver writes no SHM 0x322 either
+	 * (b67_n_bss_write())
 	 */
 	if (wl->chip->be) {
 		b67_tpl_unlock(wl);
 		goto out;
 	}
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_N_BSS2, ap->bsses);
 	if (dtim && !late)
-		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_GROUP,
-				groups);
+		b67_groups_write(wl, groups, at);
+timer:
+	/* Its time is past, but the TBTT's beacons may not be sent */
+	if (timer && ap->at <= p.tsf)
+		b67_ap_next(wl, b67_tpl_tbtt(ap, &p));
+	/* Set again too where it came before the time, as for TWT's step */
+	if (ap->at != U64_MAX &&
+	    (timer || ap->at != was || reason & B67_IRQ_BEACON_TX_OK))
+		b67_free_timer(wl, p.tsf);
 out:
 	mutex_unlock(&wl->mutex);
 	return wait;
@@ -4995,7 +5750,7 @@ void b67_color_dump(struct b67_wl *wl, struct seq_file *s)
 	bool phy;
 
 	mutex_lock(&wl->mutex);
-	phy = wl->up && wl->tuned && !b67_mac_suspend(wl);
+	phy = b67_mac_hold(wl);
 	seq_printf(s, "%s, own colour %u, reset colour %u: ",
 		   ax->color_off ? "off" : "on", ax->color,
 		   B67_PHY_AX_BSS_COLOR_RESET);
@@ -5033,7 +5788,7 @@ int b67_color_switch(struct b67_wl *wl, bool on)
 
 	mutex_lock(&wl->mutex);
 	wl->ax.color_off = !on;
-	if (wl->up && wl->tuned) {
+	if (wl->tuned) {
 		err = b67_mac_suspend(wl);
 		if (!err) {
 			wl->phy->bss_color_write(wl);
@@ -5042,459 +5797,6 @@ int b67_color_switch(struct b67_wl *wl, bool on)
 	}
 	mutex_unlock(&wl->mutex);
 	return err;
-}
-
-/*
- * Spatial reuse (OBSS-PD), with ax_sr (sr-twt.md 2 and 4). The microcode
- * applies it itself [I] from shared memory: a block of thresholds and TX
- * power references at 0x3e4-0x3f0, which stock writes at every up with the
- * values below (2.2), two counters, an options word, and bit 1 of host flags
- * 2 (2.3). The thresholds are signed 16-bit dBm. Of the block, 0x3e6, 0x3e8
- * and 0x3ea are proven by writes (2.2, 2.8, 2.10); the others are inferred by
- * value and order (2.2 [I]). The SRG's two bitmaps alone are in PHY registers
- * (2.10 [M]); no other PHY, radio, table, PSM-X or D11 register write goes
- * with SR (2.4 [M]). Whether the microcode or the PHY tells an SRG PPDU by
- * them is not known [U]. Both cores run the same microcode, whose SHM it is;
- * only the 5 GHz core's was traced (Q-SR6).
- */
-#define B67_SHM_SH_SR_NSRG_PDMIN	0x03E4
-#define B67_SHM_SH_SR_NSRG_PDMAX	0x03E6
-#define B67_SHM_SH_SR_SRG_PDMIN		0x03E8
-#define B67_SHM_SH_SR_SRG_PDMAX		0x03EA
-#define B67_SHM_SH_SR_TXPWRREF		0x03EC
-/* The non-SRG and SRG txpwrref0, in an order that is not known */
-#define B67_SHM_SH_SR_TXPWRREF0		0x03EE
-#define B67_SHM_SH_SR_TXPWRREF0_2	0x03F0
-#define B67_SHM_SH_SR_OPP_CNT		0x03F2	/* sr_opp_cnt */
-#define B67_SHM_SH_SR_TX_CNT		0x03F4	/* sr_tx_cnt */
-#define B67_SHM_SH_SR_OPTIONS		0x03F6
-#define  B67_SR_OPTIONS_HE		0x0005	/* sr_config options 1 */
-#define  B67_SR_OPTIONS_HE_VHT		0x0007	/* options 2: bit 1 VHT [I] */
-#define  B67_SR_OPTIONS_SEEN		0x0007	/* Bits 0 and 2 are [U] */
-#define B67_HOSTF2_SR			0x0002	/* Set by options 1 */
-
-/* The block at stock's up, in dBm; -82 and -62 are 802.11's OBSS_PD min and non-SRG max [std] */
-#define B67_SR_PD_MIN			(-82)
-#define B67_SR_PD_MAX			(-62)
-#define B67_SR_TXPWRREF			25
-#define B67_SR_TXPWRREF0		5
-
-static unsigned int modparam_ax_sr;
-module_param_named(ax_sr, modparam_ax_sr, uint, 0644);
-MODULE_PARM_DESC(ax_sr,
-		 "802.11ax: spatial reuse (OBSS-PD) as mac80211's interfaces ask it, from its next change: 0 off (default), 1 on HE PPDUs, 2 on HE and VHT PPDUs");
-
-/* What the interfaces ask, merged */
-struct b67_sr_want {
-	bool on;
-	int nsrg_max;			/* dBm */
-	u16 options;
-	struct b67_sr_srg srg;
-};
-
-/* No SRG: its thresholds as at the up (sr-twt.md 2.2), no BSS in it */
-static const struct b67_sr_srg b67_sr_srg_none = {
-	.min = B67_SR_PD_MIN,
-	.max = B67_SR_PD_MAX,
-};
-
-/*
- * The non-SRG OBSS-PD max of mac80211's settings, as mt7915's: -82 dBm plus
- * the Non-SRG OBSS PD Max Offset where it is present, -82 if non-SRG OBSS-PD
- * SR is disallowed, else -62, stock's default (sr-twt.md 4 [I]); at most -62
- * [std].
- */
-static int b67_sr_nsrg_max(const struct ieee80211_he_obss_pd *pd)
-{
-	if (pd->sr_ctrl & IEEE80211_HE_SPR_NON_SRG_OBSS_PD_SR_DISALLOWED)
-		return B67_SR_PD_MIN;
-	if (pd->sr_ctrl & IEEE80211_HE_SPR_NON_SRG_OFFSET_PRESENT)
-		return min(B67_SR_PD_MIN + pd->non_srg_max_offset,
-			   B67_SR_PD_MAX);
-	return B67_SR_PD_MAX;
-}
-
-/*
- * The SRG of mac80211's settings, where SRG Information is present: its
- * OBSS-PD min and max, -82 dBm plus their offsets, the max at most -62 dBm
- * (nl80211 takes offsets of 0 to 20) and the min at most the max [std]; its
- * BSS colour and partial BSSID bitmaps, octet 0 with bits 0-7 [std], whole, as
- * mt7915's (mt7915_mcu_set_obss_spr_bitmap()) [I]
- */
-static void b67_sr_srg_of(struct b67_sr_srg *srg,
-			  const struct ieee80211_he_obss_pd *pd)
-{
-	int max;
-
-	if (!(pd->sr_ctrl & IEEE80211_HE_SPR_SRG_INFORMATION_PRESENT)) {
-		*srg = b67_sr_srg_none;
-		return;
-	}
-	max = min(B67_SR_PD_MIN + pd->max_offset, B67_SR_PD_MAX);
-	*srg = (struct b67_sr_srg) {
-		.on = true,
-		.min = min(B67_SR_PD_MIN + pd->min_offset, max),
-		.max = max,
-		.colors = get_unaligned_le64(pd->bss_color_bitmap),
-		.bssids = get_unaligned_le64(pd->partial_bssid_bitmap),
-	};
-}
-
-static bool b67_sr_srg_same(const struct b67_sr_srg *a,
-			    const struct b67_sr_srg *b)
-{
-	return a->on == b->on && a->min == b->min && a->max == b->max &&
-	       a->colors == b->colors && a->bssids == b->bssids;
-}
-
-/*
- * An interface's settings into the merge: SR if each interface asks it, at
- * the lowest of their thresholds; an SRG if each has one, at the lowest of
- * its thresholds, of the BSSes in all of their bitmaps. The radio has one set
- * of words for all its BSSes (sr-twt.md 2.2, 2.10), so it takes what every one
- * of them allows (policy). mac80211 gives an AP's from hostapd's he_spr_*
- * options, a station's from its AP's SR Parameter Set element at the
- * association; an interface that is not HE asks none.
- */
-static void b67_sr_take(struct b67_sr *sr, struct b67_sr_want *w,
-			const struct ieee80211_bss_conf *conf)
-{
-	const struct ieee80211_he_obss_pd *pd = &conf->he_obss_pd;
-	bool on = conf->he_support && pd->enable;
-	struct b67_sr_srg srg;
-
-	b67_sr_srg_of(&srg, pd);
-	if (!sr->sources++) {
-		sr->pd = *pd;
-		w->on = on;
-		w->nsrg_max = b67_sr_nsrg_max(pd);
-		w->srg = srg;
-		return;
-	}
-	if (memcmp(pd, &sr->pd, sizeof(*pd)))
-		sr->differ = true;
-	w->on = w->on && on;
-	w->nsrg_max = min(w->nsrg_max, b67_sr_nsrg_max(pd));
-	if (!w->srg.on || !srg.on) {
-		w->srg = b67_sr_srg_none;
-		return;
-	}
-	w->srg.min = min(w->srg.min, srg.min);
-	w->srg.max = min(w->srg.max, srg.max);
-	w->srg.colors &= srg.colors;
-	w->srg.bssids &= srg.bssids;
-}
-
-/*
- * What the BSSes that are on and the associated station interface ask; in
- * AP+STA (ax_apsta), all of them.
- */
-static void b67_sr_want(struct b67_wl *wl, struct b67_sr_want *w)
-{
-	const struct b67_ap *ap = &wl->ap;
-	struct b67_sr *sr = &wl->sr;
-	const struct b67_bss *bss;
-	unsigned int n;
-
-	memset(w, 0, sizeof(*w));
-	sr->sources = 0;
-	sr->differ = false;
-	if (ap->on) {
-		b67_sr_take(sr, w, &ap->first->vif->bss_conf);
-		for (n = 0; (bss = b67_bss_next_on(ap, &n)); n++)
-			b67_sr_take(sr, w, &bss->vif->bss_conf);
-	}
-	if (wl->mgd.vif && wl->mgd.on)
-		b67_sr_take(sr, w, &wl->mgd.vif->bss_conf);
-	switch (READ_ONCE(modparam_ax_sr)) {
-	case 1:
-		w->options = B67_SR_OPTIONS_HE;
-		break;
-	case 2:
-		w->options = B67_SR_OPTIONS_HE_VHT;
-		break;
-	default:
-		w->on = false;
-	}
-	if (!w->on) {
-		w->nsrg_max = B67_SR_PD_MAX;
-		w->options = 0;
-		w->srg = b67_sr_srg_none;
-	}
-}
-
-static void b67_sr_word(struct b67_wl *wl, u16 offset, int val)
-{
-	b67_shm_write16(wl, B67_SHM_SHARED, offset, (u16)(s16)val);
-}
-
-static void b67_sr_flag(struct b67_wl *wl, bool on)
-{
-	u16 hf2 = b67_shm_read16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF2);
-
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF2,
-			on ? hf2 | B67_HOSTF2_SR : hf2 & ~B67_HOSTF2_SR);
-}
-
-/*
- * The SRG's thresholds (2.8 [M]) and bitmaps (2.10 [M]), at once for the
- * microcode: with the MAC suspended, as every PHY write of b67. A core that is
- * not tuned (a failed switch) or a MAC that does not suspend gets the up's
- * thresholds alone, and the bitmaps stay as they are, as after stock's up;
- * @srg is then none. Stock's up writes neither bitmap, nor does b67's PHY
- * init; whether they survive the core's reset is not known (2.10 [U]): every
- * on after an up writes them (b67_sr_down()).
- */
-static void b67_sr_srg_write(struct b67_wl *wl, struct b67_sr_srg *srg)
-{
-	unsigned int i;
-
-	if (!wl->tuned || b67_mac_suspend(wl)) {
-		*srg = b67_sr_srg_none;
-		b67_sr_word(wl, B67_SHM_SH_SR_SRG_PDMIN, srg->min);
-		b67_sr_word(wl, B67_SHM_SH_SR_SRG_PDMAX, srg->max);
-		return;
-	}
-	b67_sr_word(wl, B67_SHM_SH_SR_SRG_PDMIN, srg->min);
-	b67_sr_word(wl, B67_SHM_SH_SR_SRG_PDMAX, srg->max);
-	for (i = 0; i < B67_PHY_AX_SRG_REGS; i++)
-		b67_phy_write(wl, B67_PHY_AX_SRG_COLORS + i,
-			      (u16)(srg->colors >> (16 * i)));
-	for (i = 0; i < B67_PHY_AX_SRG_REGS; i++)
-		b67_phy_write(wl, B67_PHY_AX_SRG_BSSIDS + i,
-			      (u16)(srg->bssids >> (16 * i)));
-	b67_mac_resume(wl);
-}
-
-/*
- * The words of @w, with the MAC on, as stock's (sr-twt.md 2.1, 2.4). Off, they
- * are as at stock's up and before SR: the flag clear (0x00a1 at the up,
- * mac-bringup.md U5), 0x3f6 = 0 (read 0 before SR, 2.2) and the block's
- * defaults. On, the block has the threshold, 0x3f6 the options word, and the
- * flag is set: both, as stock's options 1 writes both, until it is known
- * whether one alone enables SR (U-SR2). The order keeps the microcode from
- * SR with a block half written: the flag and 0x3f6 last when on, first when
- * off. Stock's order of the two is not known. The SRG's part, in its place in
- * the block, has its bitmaps too; off, none; @w has what was written. The
- * counters are not written: stock's up clears sr_opp_cnt only (2.2, 4-byte
- * word at 0x3f0).
- */
-static void b67_sr_write(struct b67_wl *wl, struct b67_sr_want *w)
-{
-	if (!w->on) {
-		b67_sr_flag(wl, false);
-		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_SR_OPTIONS, 0);
-	}
-	b67_sr_word(wl, B67_SHM_SH_SR_NSRG_PDMIN, B67_SR_PD_MIN);
-	b67_sr_word(wl, B67_SHM_SH_SR_NSRG_PDMAX, w->nsrg_max);
-	b67_sr_srg_write(wl, &w->srg);
-	b67_sr_word(wl, B67_SHM_SH_SR_TXPWRREF, B67_SR_TXPWRREF);
-	b67_sr_word(wl, B67_SHM_SH_SR_TXPWRREF0, B67_SR_TXPWRREF0);
-	b67_sr_word(wl, B67_SHM_SH_SR_TXPWRREF0_2, B67_SR_TXPWRREF0);
-	if (w->on) {
-		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_SR_OPTIONS,
-				w->options);
-		b67_sr_flag(wl, true);
-	}
-}
-
-/*
- * With the mutex held: the radio's SR as its interfaces ask it now, written if
- * it changed and the core is up: at a BSS's start and stop, at the
- * association, at the removal of the station interface, and at mac80211's
- * BSS_CHANGED_HE_OBSS_PD. ax_sr is read here. With it 0 from the load, nothing
- * is ever written. An up starts with SR off (b67_sr_down()).
- */
-void b67_sr_update(struct b67_wl *wl)
-{
-	struct b67_sr *sr = &wl->sr;
-	struct b67_sr_want w;
-
-	/* Its words are not known of the 802.11be cores */
-	if (wl->chip->be)
-		return;
-	b67_sr_want(wl, &w);
-	if (!wl->up)
-		return;
-	if (!w.on && !sr->on)
-		return;
-	if (w.on && sr->on && !sr->test && w.nsrg_max == sr->nsrg_max &&
-	    w.options == sr->options && b67_sr_srg_same(&w.srg, &sr->srg))
-		return;
-	b67_sr_write(wl, &w);
-	sr->test = false;
-	if (!w.on) {
-		sr->on = false;
-		sr->offs++;
-		dev_info(&wl->core->dev, "spatial reuse off\n");
-		return;
-	}
-	if (!sr->on)
-		sr->ons++;
-	sr->on = true;
-	sr->nsrg_max = w.nsrg_max;
-	sr->options = w.options;
-	sr->srg = w.srg;
-	dev_info(&wl->core->dev, "spatial reuse on, of %u interface%s: non-SRG OBSS-PD max %d dBm, SHM 0x%03x 0x%04x, host flags 2 0x%04x\n",
-		 sr->sources, sr->sources == 1 ? "" : "s", w.nsrg_max,
-		 B67_SHM_SH_SR_OPTIONS, w.options,
-		 b67_shm_read16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF2));
-	if (w.srg.on)
-		dev_info(&wl->core->dev, "spatial reuse's SRG: OBSS-PD min %d max %d dBm, BSS colours 0x%016llx, partial BSSIDs 0x%016llx\n",
-			 w.srg.min, w.srg.max, w.srg.colors, w.srg.bssids);
-}
-
-/*
- * At the down, with the mutex held and the core still up: SR off, so that
- * the next up starts without it, whether or not 0x3f6 survives a down (U-SR2).
- * mac80211's stop of the BSSes or the station's removal comes first, but not
- * in a restart; its replay gives them again.
- */
-void b67_sr_down(struct b67_wl *wl)
-{
-	struct b67_sr *sr = &wl->sr;
-	struct b67_sr_want off = {
-		.nsrg_max = B67_SR_PD_MAX,
-		.srg = b67_sr_srg_none,
-	};
-
-	if (!sr->on)
-		return;
-	if (wl->up)
-		b67_sr_write(wl, &off);
-	sr->on = false;
-	sr->test = false;
-	sr->offs++;
-}
-
-/*
- * debugfs: while SR is on, SHM 0x3f6 and the flag as given instead, for the A/B
- * of U-SR2 (sr-twt.md 6); @options -1 for its own again. The next change of
- * SR writes its own. Only the bits of 0x3f6 that stock was seen setting.
- */
-int b67_sr_test(struct b67_wl *wl, int options, int flag)
-{
-	struct b67_sr *sr = &wl->sr;
-	int err = 0;
-
-	if (options < -1 || options > B67_SR_OPTIONS_SEEN || flag < 0 ||
-	    flag > 1)
-		return -EINVAL;
-	mutex_lock(&wl->mutex);
-	if (!wl->up || !sr->on) {
-		err = -EPERM;
-		goto out;
-	}
-	sr->test = options >= 0;
-	sr->test_options = sr->test ? options : sr->options;
-	sr->test_flag = sr->test ? flag : true;
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_SR_OPTIONS,
-			sr->test_options);
-	b67_sr_flag(wl, sr->test_flag);
-	dev_info(&wl->core->dev, "spatial reuse%s: SHM 0x%03x 0x%04x, host flags 2 0x%04x\n",
-		 sr->test ? " test" : "", B67_SHM_SH_SR_OPTIONS,
-		 sr->test_options,
-		 b67_shm_read16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF2));
-out:
-	mutex_unlock(&wl->mutex);
-	return err;
-}
-
-/* Of the dump: the words' names, and whether a value is in dBm or a count */
-static const struct {
-	u16 offset;
-	const char *name;
-	char kind;			/* 'd' dBm, 'n' a count, else none */
-} b67_sr_words[] = {
-	{ B67_SHM_SH_SR_NSRG_PDMIN, "nsrg_pdmin", 'd' },
-	{ B67_SHM_SH_SR_NSRG_PDMAX, "nsrg_pdmax", 'd' },
-	{ B67_SHM_SH_SR_SRG_PDMIN, "srg_pdmin", 'd' },
-	{ B67_SHM_SH_SR_SRG_PDMAX, "srg_pdmax", 'd' },
-	{ B67_SHM_SH_SR_TXPWRREF, "txpwrref", 'd' },
-	{ B67_SHM_SH_SR_TXPWRREF0, "txpwrref0", 'd' },
-	{ B67_SHM_SH_SR_TXPWRREF0_2, "txpwrref0", 'd' },
-	{ B67_SHM_SH_SR_OPP_CNT, "sr_opp_cnt", 'n' },
-	{ B67_SHM_SH_SR_TX_CNT, "sr_tx_cnt", 'n' },
-	{ B67_SHM_SH_SR_OPTIONS, "options", 0 },
-	{ B67_SHM_SH_HOSTF2, "host flags 2", 0 },
-};
-
-/*
- * debugfs: the state, mac80211's settings of the first interface that asks,
- * and the words of a core that is up, read now: the counters are live; the
- * SRG's PHY registers if it is tuned
- */
-void b67_sr_dump(struct b67_wl *wl, struct seq_file *s)
-{
-	const struct b67_sr *sr = &wl->sr;
-	const struct ieee80211_he_obss_pd *pd = &sr->pd;
-	u16 colors[B67_PHY_AX_SRG_REGS], bssids[B67_PHY_AX_SRG_REGS];
-	unsigned int i;
-	u16 val;
-
-	if (wl->chip->be) {
-		seq_puts(s, "no spatial reuse on the 802.11be cores yet\n");
-		return;
-	}
-	mutex_lock(&wl->mutex);
-	seq_printf(s, "ax_sr %u, SR %s", READ_ONCE(modparam_ax_sr),
-		   sr->on ? "on" : "off");
-	if (sr->on)
-		seq_printf(s, ": non-SRG OBSS-PD max %d dBm, options 0x%04x",
-			   sr->nsrg_max, sr->options);
-	if (sr->on && sr->srg.on)
-		seq_printf(s, ", SRG OBSS-PD min %d max %d dBm, BSS colours 0x%016llx, partial BSSIDs 0x%016llx",
-			   sr->srg.min, sr->srg.max, sr->srg.colors,
-			   sr->srg.bssids);
-	if (sr->test)
-		seq_printf(s, ", test options 0x%04x and flag %u",
-			   sr->test_options, sr->test_flag);
-	seq_printf(s, "; %u times on, %u off\n", sr->ons, sr->offs);
-	seq_printf(s, "of %u interface%s", sr->sources,
-		   sr->sources == 1 ? "" : "s");
-	if (sr->sources)
-		seq_printf(s, ", the first's: enable %u, SR Control 0x%02x, non-SRG max offset %u, SRG offsets %u to %u, SRG colours %*phN, SRG partial BSSIDs %*phN%s",
-			   pd->enable, pd->sr_ctrl, pd->non_srg_max_offset,
-			   pd->min_offset, pd->max_offset,
-			   (int)sizeof(pd->bss_color_bitmap),
-			   pd->bss_color_bitmap,
-			   (int)sizeof(pd->partial_bssid_bitmap),
-			   pd->partial_bssid_bitmap,
-			   sr->differ ? "; others differ" : "");
-	seq_putc(s, '\n');
-	if (!wl->up) {
-		seq_puts(s, "SHM not read: the core is down\n");
-		goto out;
-	}
-	for (i = 0; i < ARRAY_SIZE(b67_sr_words); i++) {
-		val = b67_shm_read16(wl, B67_SHM_SHARED,
-				     b67_sr_words[i].offset);
-		seq_printf(s, "SHM 0x%03x %s 0x%04x", b67_sr_words[i].offset,
-			   b67_sr_words[i].name, val);
-		if (b67_sr_words[i].kind == 'd')
-			seq_printf(s, " (%d dBm)", (s16)val);
-		else if (b67_sr_words[i].kind == 'n')
-			seq_printf(s, " (%u)", val);
-		seq_putc(s, '\n');
-	}
-	if (!wl->tuned || b67_mac_suspend(wl)) {
-		seq_puts(s, "PHY not read\n");
-		goto out;
-	}
-	for (i = 0; i < B67_PHY_AX_SRG_REGS; i++) {
-		colors[i] = b67_phy_read(wl, B67_PHY_AX_SRG_COLORS + i);
-		bssids[i] = b67_phy_read(wl, B67_PHY_AX_SRG_BSSIDS + i);
-	}
-	b67_mac_resume(wl);
-	seq_printf(s, "PHY 0x%04x SRG BSS colours", B67_PHY_AX_SRG_COLORS);
-	for (i = 0; i < B67_PHY_AX_SRG_REGS; i++)
-		seq_printf(s, " 0x%04x", colors[i]);
-	seq_printf(s, "\nPHY 0x%04x SRG partial BSSIDs", B67_PHY_AX_SRG_BSSIDS);
-	for (i = 0; i < B67_PHY_AX_SRG_REGS; i++)
-		seq_printf(s, " 0x%04x", bssids[i]);
-	seq_putc(s, '\n');
-out:
-	mutex_unlock(&wl->mutex);
 }
 
 /* The first BSS of the dump without an AP interface: as before a start */
@@ -5550,13 +5852,81 @@ static void b67_mgd_ps_dump(struct b67_wl *wl, struct seq_file *s)
 		   ps->waits, ps->unseen, ps->cab_frames, ps->cab_timeouts);
 }
 
+/* Of a BSS in addition to the first */
+static void b67_mbss_dump(struct b67_wl *wl, struct seq_file *s,
+			  const struct b67_bss *bss)
+{
+	seq_printf(s, "BSS %u in addition %s, slot 0x%02x, frame of %u bytes, TIM at %u, SSID of %u bytes, template %s%s; %u template updates, %u put off, %u counts written alone, %u DTIMs with group frames; key word %04x\n",
+		   b67_bss_idx(bss->vif->addr),
+		   bss->on ? "on" : "off", bss->slot,
+		   bss->beacon.len, bss->beacon.tim,
+		   bss->beacon.ssid_len,
+		   bss->beacon.written ? "written" : "not in use",
+		   test_bit(B67_AP_BEACON, &bss->dirty) ?
+		   ", to be updated" : "",
+		   bss->updates, bss->late, bss->counts, bss->groups,
+		   bss->key);
+	if (b67_bcnprot_on(wl) && !bss->tx)
+		b67_bcnprot_dump(s, bss);
+	if (bss->on && b67_ema(bss->vif))
+		b67_ema_dump(s, bss);
+	if (bss->tx)
+		seq_printf(s, "BSS %u nontransmitted, BSSID index %u of BSS %u: %u group frames held by the host%s, %u posted at %u releases\n",
+			   bss->idx, bss->bssid_index, bss->tx->idx,
+			   b67_tx_group_held(wl->tx, bss->idx),
+			   bss->group_armed ?
+			   ", in the TIM of the next DTIM beacon" : "",
+			   bss->group_frames, bss->groups);
+	if (bss->tx && b67_bcnprot_on(wl))
+		seq_printf(s, "BSS %u: %u group frames from mac80211; beacons of its DTIMs: %u with its bit in the TIM and none held, %u without and some\n",
+			   bss->idx, bss->beacon.drained,
+			   bss->beacon.group_none, bss->beacon.group_wait);
+	if (!bss->tx && bss->on && b67_nontx_on(&wl->ap))
+		seq_printf(s, "BSS %u: group bits of nontransmitted BSSes in its TIM %04x, for the next write %04x\n",
+			   bss->idx, bss->beacon.nontx_in,
+			   bss->beacon.nontx);
+	if (!bss->on)
+		return;
+	if (!wl->chip->be)
+		b67_dump_shm(wl, s, "its template length",
+			     B67_SHM_SH_TPL_LEN(bss->idx), 1);
+	b67_dump_shm(wl, s, "its group frame ID",
+		     B67_SHM_SH_MCASTCOOKIE(bss->idx), 1);
+	b67_dump_shm(wl, s, "its SSID lengths",
+		     B67_SHM_SH_SSIDLEN(bss->idx) & ~1, 1);
+}
+
+/* Of the stations, and of the slots that are kept for their frames */
+static void b67_slots_dump(struct b67_wl *wl, struct seq_file *s)
+{
+	const struct b67_ap *ap = &wl->ap;
+	unsigned int slot;
+
+	for_each_set_bit(slot, ap->kept, B67_STAS)
+		seq_printf(s, "slot %u kept%s: %u frames in flight\n", slot,
+			   test_bit(slot, ap->key_kept) ? " with its key" : "",
+			   b67_tx_slot_pending(wl->tx, slot));
+	for_each_set_bit(slot, ap->slots, B67_STAS) {
+		seq_printf(s, "station slot %u: %u frames in flight%s%s%s\n",
+			   slot, b67_tx_slot_pending(wl->tx, slot),
+			   test_bit(slot, ap->dozing) ? ", dozes" : "",
+			   test_bit(slot, ap->key_kept) ?
+			   ", a key is kept for some" : "",
+			   test_bit(slot, ap->rows) ? "" :
+			   ", its address in another slot's AMT row");
+		b67_dump_amt(wl, s, slot);
+		b67_dump_shm(wl, s, "", b67_shm_amt_info(wl, slot), 1);
+		b67_dump_shm(wl, s, "key word", b67_shm_keyw(wl, slot), 1);
+	}
+}
+
 /* Of a core that is up */
 void b67_ap_dump(struct b67_wl *wl, struct seq_file *s)
 {
 	struct b67_ap *ap = &wl->ap;
-	const struct b67_bss *first = ap->first ?: &b67_bss_none, *bss;
+	const struct b67_bss *first = ap->first ?: &b67_bss_none;
 	const struct ieee80211_rate *rate;
-	unsigned int slot, i, n;
+	unsigned int i, n;
 	u64 tsf;
 
 	mutex_lock(&wl->mutex);
@@ -5605,12 +5975,11 @@ void b67_ap_dump(struct b67_wl *wl, struct seq_file *s)
 		   ap->release_unsent, ap->release_nulls, ap->released,
 		   ap->release_awake);
 	seq_printf(s, "key word of the group frames: %04x\n", first->key);
-	if (b67_modparam_ax_bcnprot) {
+	if (b67_bcnprot_on(wl))
 		b67_bcnprot_dump(s, first);
-		seq_printf(s, "pre-TBTT interrupts of another DTIM count than the TSF's: %u\n",
-			   ap->dtim_off);
-	}
-	if (b67_ema(first->vif))
+	seq_printf(s, "pre-TBTT interrupts of another DTIM count than the TSF's: %u\n",
+		   ap->dtim_off);
+	if (ap->first && b67_ema(first->vif))
 		b67_ema_dump(s, first);
 	if (b67_nontx_on(ap)) {
 		seq_printf(s, "BSS %u: group bits of nontransmitted BSSes in its TIM %04x, for the next write %04x\n",
@@ -5623,52 +5992,16 @@ void b67_ap_dump(struct b67_wl *wl, struct seq_file *s)
 			seq_printf(s, "group frames of nontransmitted BSSes: none armed; %u released late\n",
 				   ap->group_late);
 	}
-	for (n = 0; n < B67_MBSS; n++) {
-		bss = ap->mbss[n];
-		if (!bss)
-			continue;
-		seq_printf(s, "BSS %u in addition %s, slot 0x%02x, frame of %u bytes, TIM at %u, SSID of %u bytes, template %s%s; %u template updates, %u put off, %u counts written alone, %u DTIMs with group frames; key word %04x\n",
-			   b67_bss_idx(bss->vif->addr),
-			   bss->on ? "on" : "off", bss->slot,
-			   bss->beacon.len, bss->beacon.tim,
-			   bss->beacon.ssid_len,
-			   bss->beacon.written ? "written" : "not in use",
-			   test_bit(B67_AP_BEACON, &bss->dirty) ?
-			   ", to be updated" : "",
-			   bss->updates, bss->late, bss->counts, bss->groups,
-			   bss->key);
-		if (b67_modparam_ax_bcnprot)
-			b67_bcnprot_dump(s, bss);
-		if (bss->on && b67_ema(bss->vif))
-			b67_ema_dump(s, bss);
-		if (bss->tx)
-			seq_printf(s, "BSS %u nontransmitted, BSSID index %u of BSS %u: %u group frames held by the host%s, %u posted at %u releases\n",
-				   bss->idx, bss->bssid_index, bss->tx->idx,
-				   b67_tx_group_held(wl->tx, bss->idx),
-				   bss->group_armed ?
-				   ", in the TIM of the next DTIM beacon" : "",
-				   bss->group_frames, bss->groups);
-		else if (bss->on && b67_nontx_on(ap))
-			seq_printf(s, "BSS %u: group bits of nontransmitted BSSes in its TIM %04x, for the next write %04x\n",
-				   bss->idx, bss->beacon.nontx_in,
-				   bss->beacon.nontx);
-		if (!bss->on)
-			continue;
-		if (!wl->chip->be)
-			b67_dump_shm(wl, s, "its template length",
-				     B67_SHM_SH_TPL_LEN(bss->idx), 1);
-		b67_dump_shm(wl, s, "its group frame ID",
-			     B67_SHM_SH_MCASTCOOKIE(bss->idx), 1);
-		b67_dump_shm(wl, s, "its SSID lengths",
-			     B67_SHM_SH_SSIDLEN(bss->idx) & ~1, 1);
-	}
+	for (n = 0; n < B67_MBSS; n++)
+		if (ap->mbss[n])
+			b67_mbss_dump(wl, s, ap->mbss[n]);
 	if (wl->power != INT_MAX)
 		seq_printf(s, "power limit: %d dBm\n", wl->power);
 	seq_printf(s, "TX power inserted: %u frames; %u protected action frames not read\n",
 		   atomic_read(&wl->tpc_filled), atomic_read(&wl->tpc_unread));
 	seq_printf(s, "RTS threshold: %u\n", wl->rts_thresh);
 	wl->phy->dump(wl, s);
-	if (wl->tuned && !wl->visit && !b67_mac_suspend(wl)) {
+	if (b67_home(wl) && !b67_mac_suspend(wl)) {
 		u16 loop[B67_PHY_AX_CORES];
 
 		wl->phy->power_loop(wl, loop);
@@ -5684,7 +6017,7 @@ void b67_ap_dump(struct b67_wl *wl, struct seq_file *s)
 	b67_dump_shm(wl, s, "TX cores of the beacons", B67_SHM_SH_UNK_0D0, 1);
 	b67_dump_shm(wl, s, "TX cores, with 0x398 and 0x39a", 0x0394, 5);
 	b67_dump_shm(wl, s, "of the last change of the cores", 0x20a2, 1);
-	if (wl->tuned && !wl->visit && !b67_mac_suspend(wl)) {
+	if (b67_home(wl) && !b67_mac_suspend(wl)) {
 		u16 regs[3];
 
 		wl->phy->cores_regs(wl, regs);
@@ -5777,22 +6110,7 @@ void b67_ap_dump(struct b67_wl *wl, struct seq_file *s)
 			   ap->keys_switched, ap->keys_cancelled);
 	seq_printf(s, "AMT rows of an address in two slots, moved: %u\n",
 		   ap->rows_moved);
-	for_each_set_bit(slot, ap->kept, B67_STAS)
-		seq_printf(s, "slot %u kept%s: %u frames in flight\n", slot,
-			   test_bit(slot, ap->key_kept) ? " with its key" : "",
-			   b67_tx_slot_pending(wl->tx, slot));
-	for_each_set_bit(slot, ap->slots, B67_STAS) {
-		seq_printf(s, "station slot %u: %u frames in flight%s%s%s\n",
-			   slot, b67_tx_slot_pending(wl->tx, slot),
-			   test_bit(slot, ap->dozing) ? ", dozes" : "",
-			   test_bit(slot, ap->key_kept) ?
-			   ", a key is kept for some" : "",
-			   test_bit(slot, ap->rows) ? "" :
-			   ", its address in another slot's AMT row");
-		b67_dump_amt(wl, s, slot);
-		b67_dump_shm(wl, s, "", b67_shm_amt_info(wl, slot), 1);
-		b67_dump_shm(wl, s, "key word", b67_shm_keyw(wl, slot), 1);
-	}
+	b67_slots_dump(wl, s);
 	if (wl->chip->be)
 		b67_dump_tpl(wl, s, b67_tpl(wl, first->idx) - B67_TPL_BE_LEN,
 			     B67_TPL_BE_LEN);

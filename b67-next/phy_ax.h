@@ -90,12 +90,24 @@
 #define  B67_PHY_AX_COLOR_CTL_OWN		0x0020
 #define  B67_PHY_AX_COLOR_CTL_BITS		0x0030
 /*
+ * Four registers of 11 bits: 0, 0, 0x36 and 0 after an up, and from stock's
+ * association as a station on 0, 2047, 0 and the own AID (sta-mode.md 6.3.3
+ * [M]). Inferred to be the STA-IDs that the receiver takes in HE-SIG-B.
+ */
+#define B67_PHY_AX_STA_ID(i)			(0x1328 + (i))
+#define  B67_PHY_AX_STA_ID_MASK			0x07ff
+/*
  * Spatial reuse's SRG partial BSSID and BSS colour bitmaps, 64 bits each in
  * four registers, bits 0-15 in the first (sr-twt.md 2.10 [M])
  */
 #define B67_PHY_AX_SRG_BSSIDS			0x1332
 #define B67_PHY_AX_SRG_COLORS			0x1336
 #define B67_PHY_AX_SRG_REGS			4
+/* The gain-init words of core 0, all four the same */
+#define B67_PHY_AX_GAIN_INIT			0x1674
+#define B67_PHY_AX_GAIN_INIT_N			4
+#define  B67_PHY_AX_GAIN_INIT_OUT		0x454b	/* The init's */
+#define  B67_PHY_AX_GAIN_INIT_IN		0x5f62	/* Desensed: job 4 */
 
 /* In a register write: write the register of both RF cores. */
 #define B67_PHY_AX_BOTH_CORES			0x4000
@@ -103,6 +115,10 @@
 #define B67_PHY_AX_CORE_STRIDE			0x200
 #define B67_RADIO_AX_CORE_STRIDE		0x200
 #define B67_PHY_AX_CORES			2
+/* Both RF cores, with the offset @co of the PHY and radio registers of each */
+#define b67_phy_ax_for_each_core(core, co) \
+	for (core = 0, co = 0; core < B67_PHY_AX_CORES; \
+	     core++, co += B67_PHY_AX_CORE_STRIDE)
 /* Of the RF cores in a mask, bit 0 of core 0: both */
 #define B67_PHY_AX_CORE_MASK			(BIT(B67_PHY_AX_CORES) - 1)
 
@@ -181,6 +197,16 @@ static inline void b67_radio_ax_rewrite(struct b67_wl *wl, u16 reg)
 	b67_radio_rmw(wl, reg, 0, 0);
 }
 
+/* ax_cal: each level does what those below it do */
+enum {
+	B67_PHY_AX_CAL_OFF,
+	B67_PHY_AX_CAL_STORE,	/* what a calibration changes, no results */
+	B67_PHY_AX_CAL_IDLE_TSSI,
+	B67_PHY_AX_CAL_TXIQLO,
+	B67_PHY_AX_CAL_RXIQ_FIR,
+	B67_PHY_AX_CAL_MAX = B67_PHY_AX_CAL_RXIQ_FIR,
+};
+
 struct b67_phy_ax_cal;
 struct b67_phy_ax_chanspec;
 struct seq_file;
@@ -205,6 +231,8 @@ struct b67_phy_ax {
 	struct b67_phy_ax_cal *cal;
 	/* The calibrations run, for job 4's reset at a switch with one */
 	unsigned int cal_runs;
+	/* The radio's filter calibrations without an end, one a core */
+	unsigned int radio_cal_timeouts;
 	/*
 	 * The TX power setting in force: none (the tables of the last init or
 	 * switch), or one below the chanspec's target, in 0.25 dBm. Stale
@@ -252,6 +280,8 @@ struct b67_phy_ax {
 	bool color_off;
 	/* Of B67_PHY_AX_COLOR_CTL, its two bits as before sta_color_on */
 	u16 color_ctl;
+	/* The station interface's AID in B67_PHY_AX_STA_ID, 0 for the up's */
+	u16 sta_aid;
 	/*
 	 * The home's loop for the way back from a scan's visits: the word of
 	 * each TX core at the first visit, its chanspec and the target in
@@ -299,16 +329,32 @@ u16 b67_phy_ax_primary(u16 chanspec);
 void b67_phy_ax_carrier_regs(struct b67_wl *wl, bool on, unsigned int us5);
 int b67_phy_ax_init_chanspec(struct b67_wl *wl, u16 chanspec);
 int b67_phy_ax_umsched(struct b67_wl *wl, u16 chanspec, const u16 *list);
-/* What a channel switch does about the calibration (calibration.md 8) */
+/*
+ * What a channel switch does about the calibration (calibration.md 8), and
+ * the AFE step: in those of a scan, VISIT and BACK, there is none
+ */
 enum b67_phy_ax_switch {
 	B67_PHY_AX_SWITCH_STORE,	/* The stored results, or a calibration */
 	B67_PHY_AX_SWITCH_VISIT,	/* Nothing: a visit of a scan */
 	B67_PHY_AX_SWITCH_MOVE,		/* A move's results, or a calibration */
+	B67_PHY_AX_SWITCH_BACK,		/* From the visits: as STORE */
 };
 
 int b67_phy_ax_switch_chanspec(struct b67_wl *wl, u16 chanspec,
 			       enum b67_phy_ax_switch how);
+void b67_phy_ax_gain_init(struct b67_wl *wl, u16 word);
 void b67_phy_ax_frontend(struct b67_wl *wl, bool on, u16 clear);
+
+/* Of the calibration */
+void b67_phy_ax_afe_recal(struct b67_wl *wl, u16 chanspec);
+
+/* Of the calibration, and of the temperature's steps (phy_ax_watch.c) */
+#define B67_PHY_AX_RX_HOLD_REGS		4
+void b67_phy_ax_gain_pulse(struct b67_wl *wl, u16 last);
+void b67_phy_ax_rx_hold(struct b67_wl *wl, unsigned int c, u16 clear_729,
+			u16 *saved);
+void b67_phy_ax_rx_release(struct b67_wl *wl, unsigned int c,
+			   const u16 *saved);
 
 int b67_phy_ax_cal_start(struct b67_wl *wl);
 void b67_phy_ax_cal_init(struct b67_wl *wl,
@@ -322,6 +368,7 @@ void b67_phy_ax_bss_color_write(struct b67_wl *wl);
 void b67_phy_ax_bss_color(struct b67_wl *wl, u8 color);
 void b67_phy_ax_bss_color_change(struct b67_wl *wl, u8 color);
 void b67_phy_ax_sta_color(struct b67_wl *wl, int color);
+void b67_phy_ax_sta_aid(struct b67_wl *wl, u16 aid);
 void b67_phy_ax_radar_fields(struct b67_wl *wl, u16 chanspec);
 bool b67_phy_ax_radar_extra(struct b67_wl *wl, u16 chanspec);
 

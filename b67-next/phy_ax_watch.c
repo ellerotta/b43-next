@@ -62,10 +62,10 @@
 #include "phy_ax_watch.h"
 #include "phy_common.h"
 
-bool b67_modparam_ax_phywatch;
+bool b67_modparam_ax_phywatch = true;
 module_param_named(ax_phywatch, b67_modparam_ax_phywatch, bool, 0444);
 MODULE_PARM_DESC(ax_phywatch,
-		 "802.11ax: the PHY's periodic jobs: the tempsense every 10th and 120th tick of 1.0043 s, and the desense step on glitches (default off)");
+		 "802.11ax: the PHY's periodic jobs: the tempsense every 10th and 120th tick of 1.0043 s, and the desense step on glitches (default on)");
 
 /*
  * Test only: which of the jobs run, so that an A/B on the router can tell
@@ -130,12 +130,7 @@ MODULE_PARM_DESC(ax_dbg_pwjobs,
 #define B67_PHY_AX_TEMP_SLOPE		37771
 #define B67_PHY_AX_TEMP_SLOPE_DIV	100000
 
-/* Job 4 (5a.5 [M]) */
-#define B67_PHY_AX_GAIN_INIT		0x1674	/* Four of each core */
-#define B67_PHY_AX_GAIN_INIT_N		4
-#define  B67_PHY_AX_GAIN_INIT_IN	0x5f62	/* Desensed */
-#define  B67_PHY_AX_GAIN_INIT_OUT	0x454b	/* As the init has it */
-/* The step out, 14 ticks after the step in (5a.5, 5a.16, 5a.20 [M]) */
+/* Job 4's step out, 14 ticks after the step in (5a.5, 5a.16, 5a.20 [M]) */
 #define B67_PHY_AX_DESENSE_HOLD		14
 /*
  * The step in: glitch + 2 badplcp over the two ticks before, those after the
@@ -245,15 +240,8 @@ static const u16 b67_radio_ax_temp_steps[B67_PHY_AX_TEMP_STEPS] = {
 
 #define B67_RADIO_AX_TEMP_ON		0x00d4
 
-/* The pulse of each step (step 8.1 [M]): of core 0, then core 1 */
-static const u16 b67_phy_ax_temp_pulse[][2] = {
-	{ 0x0739, 0x0081 }, { 0x073a, 0x0088 }, { 0x0725, 0x0245 },
-};
-
-/* The hold of the other core (step 8.3 [M]), as the calibration's */
-static const u16 b67_phy_ax_temp_hold_regs[] = {
-	0x0720, 0x0728, 0x0721, 0x0729,
-};
+/* The last value of each step's gain pulse (step 8.1 [M]) */
+#define B67_PHY_AX_TEMP_GAIN_725	0x0245
 
 static_assert(ARRAY_SIZE(b67_phy_ax_temp_gain) ==
 	      ARRAY_SIZE(((struct b67_phy_ax_temp_saved *)NULL)->gain));
@@ -269,53 +257,20 @@ static void b67_phy_ax_mods(struct b67_wl *wl,
 		b67_phy_rmw(wl, m[i].reg, m[i].clear, m[i].set);
 }
 
-static void b67_phy_ax_temp_pulse_run(struct b67_wl *wl)
-{
-	u16 saved[B67_PHY_AX_CORES][ARRAY_SIZE(b67_phy_ax_temp_pulse)];
-	unsigned int c, i;
-	u16 co;
-
-	for (c = 0; c < B67_PHY_AX_CORES; c++) {
-		co = c * B67_PHY_AX_CORE_STRIDE;
-		for (i = 0; i < ARRAY_SIZE(b67_phy_ax_temp_pulse); i++) {
-			saved[c][i] = b67_phy_read(wl,
-						   b67_phy_ax_temp_pulse[i][0] +
-						   co);
-			b67_phy_write(wl, b67_phy_ax_temp_pulse[i][0] + co,
-				      b67_phy_ax_temp_pulse[i][1]);
-		}
-	}
-	for (c = B67_PHY_AX_CORES; c--; ) {
-		co = c * B67_PHY_AX_CORE_STRIDE;
-		for (i = ARRAY_SIZE(b67_phy_ax_temp_pulse); i--; )
-			b67_phy_write(wl, b67_phy_ax_temp_pulse[i][0] + co,
-				      saved[c][i]);
-	}
-}
-
 /*
- * One estimate, core @hold held out of it (5 GHz) or none (-1, 2.4 GHz). The
- * start is gated by bit 1 of the table gate, as the poll's two more reads of
- * P 0x0270, one before the release and one after it (idle5 #24570-#24589,
- * idle2 #218581-#218598 [M]).
+ * One estimate, core @hold held out of it (5 GHz; step 8.3 [M], as the
+ * calibration's but for P 0x0729) or none (-1, 2.4 GHz). The start is gated by
+ * bit 1 of the table gate, as the poll's two more reads of P 0x0270, one before
+ * the release and one after it (idle5 #24570-#24589, idle2 #218581-#218598
+ * [M]).
  */
 static int b67_phy_ax_temp_estimate(struct b67_wl *wl, int hold)
 {
-	u16 saved[ARRAY_SIZE(b67_phy_ax_temp_hold_regs)], co = 0, val;
-	unsigned int i;
+	u16 saved[B67_PHY_AX_RX_HOLD_REGS], val;
 	int err;
 
-	if (hold >= 0) {
-		co = hold * B67_PHY_AX_CORE_STRIDE;
-		for (i = 0; i < ARRAY_SIZE(saved); i++)
-			saved[i] = b67_phy_read(wl,
-						b67_phy_ax_temp_hold_regs[i] +
-						co);
-		b67_phy_set(wl, 0x0720 + co, 0x0001);
-		b67_phy_ax_rewrite(wl, 0x0728 + co);
-		b67_phy_set(wl, 0x0721 + co, 0x0004);
-		b67_phy_ax_rewrite(wl, 0x0729 + co);
-	}
+	if (hold >= 0)
+		b67_phy_ax_rx_hold(wl, hold, 0, saved);
 	b67_phy_read(wl, B67_PHY_AX_TBL_GATE);
 	b67_phy_set(wl, B67_PHY_AX_TBL_GATE, B67_PHY_AX_TBL_GATE_LOCK);
 	b67_phy_set(wl, B67_PHY_AX_TEMP_EST_CMD, B67_PHY_AX_TEMP_EST_START);
@@ -327,9 +282,7 @@ static int b67_phy_ax_temp_estimate(struct b67_wl *wl, int hold)
 				B67_PHY_AX_TEMP_EST_CMD);
 	b67_phy_read(wl, B67_PHY_AX_TEMP_EST_CMD);
 	if (hold >= 0)
-		for (i = ARRAY_SIZE(saved); i--; )
-			b67_phy_write(wl, b67_phy_ax_temp_hold_regs[i] + co,
-				      saved[i]);
+		b67_phy_ax_rx_release(wl, hold, saved);
 	b67_phy_read(wl, B67_PHY_AX_TEMP_EST_CMD);
 	return err;
 }
@@ -370,7 +323,7 @@ static int b67_phy_ax_temp_step(struct b67_wl *wl, unsigned int step,
 	b67_radio_rmw(wl, B67_RADIO_AX_TEMP_SENSE, B67_RADIO_AX_TEMP_SENSE_B1,
 		      bits & B67_RADIO_AX_TEMP_SENSE_B1);
 	udelay(B67_PHY_AX_TEMP_SENSE_US);
-	b67_phy_ax_temp_pulse_run(wl);
+	b67_phy_ax_gain_pulse(wl, B67_PHY_AX_TEMP_GAIN_725);
 	b67_phy_write(wl, B67_PHY_AX_TEMP_EST_SAMPS, B67_PHY_AX_TEMP_SAMPS);
 	b67_phy_rmw(wl, B67_PHY_AX_TEMP_EST_WAIT, 0x00ff, 0x0020);
 	b67_phy_clear(wl, B67_PHY_AX_TEMP_EST_CMD, B67_PHY_AX_TEMP_EST_BIT1);
@@ -542,27 +495,15 @@ static bool b67_phy_ax_desense_here(struct b67_wl *wl)
  */
 static bool b67_phy_ax_desense_sta(struct b67_wl *wl)
 {
-	unsigned int i;
+	struct b67_sta *s;
+	unsigned int slot;
 
 	if (wl->mgd.on)
 		return true;
-	for_each_set_bit(i, wl->ap.slots, B67_STAS)
-		if (wl->ap.sta[i] && !wl->ap.sta[i]->mgd)
+	b67_for_each_sta(&wl->ap, s, slot)
+		if (!s->mgd)
 			return true;
 	return false;
-}
-
-/* The gain-init words of both cores, with the MAC suspended */
-static void b67_phy_ax_gain_init(struct b67_wl *wl, u16 word)
-{
-	unsigned int c, i;
-	u16 co;
-
-	for (c = 0; c < B67_PHY_AX_CORES; c++) {
-		co = c * B67_PHY_AX_CORE_STRIDE;
-		for (i = 0; i < B67_PHY_AX_GAIN_INIT_N; i++)
-			b67_phy_write(wl, B67_PHY_AX_GAIN_INIT + i + co, word);
-	}
 }
 
 /* Job 4's short form (5a.5 [M]), in (0x5f62) or out (0x454b) */
@@ -581,12 +522,10 @@ static int b67_phy_ax_desense_step(struct b67_wl *wl, bool in)
 	b67_phy_ax_gain_init(wl, word);
 	for (i = 0; i < ARRAY_SIZE(b67_phy_ax_crs_regs); i++)
 		b67_phy_ax_rewrite(wl, b67_phy_ax_crs_regs[i]);
-	for (c = 0; c < B67_PHY_AX_CORES; c++) {
-		co = c * B67_PHY_AX_CORE_STRIDE;
+	b67_phy_ax_for_each_core(c, co)
 		for (i = 0; i < ARRAY_SIZE(b67_phy_ax_offs); i++)
 			b67_phy_clear(wl, b67_phy_ax_offs[i][0] + co,
 				      b67_phy_ax_offs[i][1]);
-	}
 	for (i = 0; i < ARRAY_SIZE(b67_phy_ax_crs_regs); i++) {
 		v = b67_phy_read(wl, b67_phy_ax_crs_regs[i]);
 		nv = in ? (v & ~B67_PHY_AX_CRS_HIGH) | B67_PHY_AX_CRS_HIGH_IN :
@@ -605,7 +544,6 @@ static int b67_phy_ax_desense_step(struct b67_wl *wl, bool in)
 static void b67_phy_ax_desense_forget(struct b67_phy_ax_watch *w)
 {
 	w->based = false;
-	w->skip = false;
 	w->win[0] = 0;
 	w->win[1] = 0;
 }
@@ -704,8 +642,6 @@ static void b67_phy_ax_desense_decide(struct b67_wl *wl)
 		w->hold = 0;
 		w->steps_out++;
 		b67_phy_ax_desense_forget(w);
-		w->skip = true;
-		w->based = true;
 	}
 }
 
@@ -736,14 +672,13 @@ static void b67_phy_ax_desense(struct b67_wl *wl, bool sta)
 		b67_phy_ax_desense_read(wl, c);
 	}
 	w->win[1] = w->win[0];
-	w->win[0] = w->based && !w->skip ?
+	w->win[0] = w->based ?
 		    (u16)(c[0] - w->glitch) +
 		    B67_PHY_AX_DESENSE_BADPLCP_W * (u16)(c[1] - w->badplcp) :
 		    0;
 	w->glitch = c[0];
 	w->badplcp = c[1];
 	w->based = true;
-	w->skip = false;
 	w->sta = sta;
 	w->fresh = false;
 	w->reapply = false;
@@ -759,13 +694,13 @@ static void b67_phy_ax_desense_skip(struct b67_phy_ax_watch *w, bool sta)
 }
 
 /*
- * Whether the tick's jobs run: up, tuned to the chanspec or to a scan's
- * visit, its width known. The tempsense runs on a visit's channel as on the
- * chanspec (5a.25 Q15 [M]).
+ * Whether the tick's jobs run, with the mutex held: tuned, so up, to the
+ * chanspec or to a scan's visit, its width known. The tempsense runs on a
+ * visit's channel as on the chanspec (5a.25 Q15 [M]).
  */
 static bool b67_phy_ax_watch_ready(struct b67_wl *wl)
 {
-	return wl->up && wl->tuned && wl->ax.bw != B67_PHY_AX_BW_UNKNOWN;
+	return wl->tuned && wl->ax.bw != B67_PHY_AX_BW_UNKNOWN;
 }
 
 /*
@@ -913,9 +848,8 @@ int b67_phy_ax_watch_alloc(struct b67_wl *wl)
 	w = kzalloc(sizeof(*w), GFP_KERNEL);
 	if (!w)
 		return -ENOMEM;
-	w->left = kcalloc(BITS_TO_LONGS(b67_phy_ax_n_chanspecs +
-					b67_phy_ax_n_wide_chanspecs),
-			  sizeof(*w->left), GFP_KERNEL);
+	w->left = bitmap_zalloc(b67_phy_ax_n_chanspecs +
+				b67_phy_ax_n_wide_chanspecs, GFP_KERNEL);
 	if (!w->left) {
 		kfree(w);
 		return -ENOMEM;
@@ -934,7 +868,7 @@ void b67_phy_ax_watch_free(struct b67_wl *wl)
 	if (!w)
 		return;
 	cancel_delayed_work_sync(&w->work);
-	kfree(w->left);
+	bitmap_free(w->left);
 	kfree(w);
 	wl->phywatch = NULL;
 }

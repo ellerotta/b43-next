@@ -14,7 +14,8 @@
  * ap		Read: the state of the BSS, with the shared memory words, address
  *		match entries and template it has, of a core that is up.
  * stas		Read: the stations, with their rates, the BSS colour of their HE
- *		rates, and block ack sessions.
+ *		rates, their last OM Control where the AP announces it, and
+ *		block ack sessions.
  * restart	Write: "stall" restarts the core and has mac80211 replay its
  *		interfaces, stations and keys, as the watch does at a TX stall;
  *		"fatal" as at a microcode fatal error, without a wait for the
@@ -56,9 +57,10 @@
  * ul		Read: UL OFDMA's counters at the survey's last tick, of all and
  *		of each station: "<name> <total> <in the period> <a second>",
  *		then the knobs. Write: "<knob> <value>" sets a word of `wl
- *		umsched`'s from the next start on, "<knob> -" leaves it
- *		stock's; "mcs <0-11>" or "mcs -" the UL MCS of the users'
- *		records from the next admission on; "-" all as stock's.
+ *		umsched`'s from the next start on, or of `wl msched murts`'s
+ *		("murts": MU-RTS 0 off, 1 static, 2 dynamic, stock's), "<knob>
+ *		-" leaves it stock's; "mcs <0-11>" or "mcs -" the UL MCS of the
+ *		users' records from the next admission on; "-" all as stock's.
  *
  * With ax_dfs, on a 5 GHz core (radar.c):
  * radar_detector
@@ -90,6 +92,11 @@
  * gapdump	Read, with ax_dbg_gapdump or ax_dbg_gapw only: the BF gap's
  *		reads and writes, a key and a value on each line, under a
  *		"point" line with its up (b67_bfgap_dump()).
+ *
+ * twt		Read: the TWT agreements, each with its service period, next step
+ *		and counts since its setup on a line, the answers to TWT Setups
+ *		and the counts of the schedule (b67_twt_dump()); before the
+ *		first Setup none, and all 0.
  */
 
 #include <linux/debugfs.h>
@@ -108,8 +115,11 @@
 #include "beacon.h"
 #include "bfgap.h"
 #include "main.h"
+#include "ofdma.h"
 #include "rx.h"
+#include "sr.h"
 #include "xmit.h"
+#include "twt.h"
 #include "txrec.h"
 
 #define B67_DFS_TEXT_MAX		8192
@@ -142,30 +152,11 @@ static int name##_show(struct seq_file *s, void *unused)		\
 	return 0;							\
 }
 
-static int tx_show(struct seq_file *s, void *unused)
-{
-	struct b67_wl *wl = s->private;
-
-	wiphy_lock(wl->hw->wiphy);
-	b67_tx_dump(wl->tx, s);
-	b67_pull_dump(wl, s);
-	wiphy_unlock(wl->hw->wiphy);
-	return 0;
-}
+B67_DFS_SHOW(tx, true, (b67_tx_dump(wl->tx, s), b67_pull_dump(wl, s)))
 DEFINE_SHOW_ATTRIBUTE(tx);
-
 B67_DFS_SHOW(irq, true, b67_irq_dump(wl, s))
 DEFINE_SHOW_ATTRIBUTE(irq);
-static int rx_show(struct seq_file *s, void *unused)
-{
-	struct b67_wl *wl = s->private;
-
-	wiphy_lock(wl->hw->wiphy);
-	b67_rx_dump(wl->rx, s);
-	b67_ul_rx_dump(wl, s);
-	wiphy_unlock(wl->hw->wiphy);
-	return 0;
-}
+B67_DFS_SHOW(rx, true, (b67_rx_dump(wl->rx, s), b67_ul_rx_dump(wl, s)))
 DEFINE_SHOW_ATTRIBUTE(rx);
 B67_DFS_SHOW(ap, wl->up, b67_ap_dump(wl, s))
 DEFINE_SHOW_ATTRIBUTE(ap);
@@ -175,6 +166,8 @@ B67_DFS_SHOW(watch, true, b67_watch_dump(wl, s))
 DEFINE_SHOW_ATTRIBUTE(watch);
 B67_DFS_SHOW(gapdump, true, b67_bfgap_dump(wl, s))
 DEFINE_SHOW_ATTRIBUTE(gapdump);
+B67_DFS_SHOW(twt, true, b67_twt_dump(wl, s))
+DEFINE_SHOW_ATTRIBUTE(twt);
 
 static int b67_dfs_send(struct b67_wl *wl, const char *hex)
 {
@@ -327,15 +320,7 @@ static ssize_t sp1_write(struct file *file, const char __user *ubuf,
 
 DEFINE_SHOW_STORE_ATTRIBUTE(sp1);
 
-static int bss_color_show(struct seq_file *s, void *unused)
-{
-	struct b67_wl *wl = s->private;
-
-	wiphy_lock(wl->hw->wiphy);
-	b67_color_dump(wl, s);
-	wiphy_unlock(wl->hw->wiphy);
-	return 0;
-}
+B67_DFS_SHOW(bss_color, true, b67_color_dump(wl, s))
 
 static ssize_t bss_color_write(struct file *file, const char __user *ubuf,
 			       size_t count, loff_t *ppos)
@@ -354,19 +339,7 @@ static ssize_t bss_color_write(struct file *file, const char __user *ubuf,
 	return err ? err : count;
 }
 
-static int bss_color_open(struct inode *inode, struct file *file)
-{
-	return single_open(file, bss_color_show, inode->i_private);
-}
-
-static const struct file_operations bss_color_fops = {
-	.owner = THIS_MODULE,
-	.open = bss_color_open,
-	.read = seq_read,
-	.write = bss_color_write,
-	.llseek = seq_lseek,
-	.release = single_release,
-};
+DEFINE_SHOW_STORE_ATTRIBUTE(bss_color);
 
 B67_DFS_SHOW(sr, true, b67_sr_dump(wl, s))
 
@@ -393,19 +366,7 @@ static ssize_t sr_write(struct file *file, const char __user *ubuf,
 	return err ? err : count;
 }
 
-static int sr_open(struct inode *inode, struct file *file)
-{
-	return single_open(file, sr_show, inode->i_private);
-}
-
-static const struct file_operations sr_fops = {
-	.owner = THIS_MODULE,
-	.open = sr_open,
-	.read = seq_read,
-	.write = sr_write,
-	.llseek = seq_lseek,
-	.release = single_release,
-};
+DEFINE_SHOW_STORE_ATTRIBUTE(sr);
 
 B67_DFS_SHOW(ul, true, b67_ul_file_dump(wl, s))
 
@@ -440,19 +401,7 @@ static ssize_t ul_write(struct file *file, const char __user *ubuf,
 	return err ? err : count;
 }
 
-static int ul_open(struct inode *inode, struct file *file)
-{
-	return single_open(file, ul_show, inode->i_private);
-}
-
-static const struct file_operations ul_fops = {
-	.owner = THIS_MODULE,
-	.open = ul_open,
-	.read = seq_read,
-	.write = ul_write,
-	.llseek = seq_lseek,
-	.release = single_release,
-};
+DEFINE_SHOW_STORE_ATTRIBUTE(ul);
 
 static int phywatch_show(struct seq_file *s, void *unused)
 {
@@ -485,19 +434,7 @@ static ssize_t radar_detector_write(struct file *file,
 	return err ? err : count;
 }
 
-static int radar_detector_open(struct inode *inode, struct file *file)
-{
-	return single_open(file, radar_detector_show, inode->i_private);
-}
-
-static const struct file_operations radar_detector_fops = {
-	.owner = THIS_MODULE,
-	.open = radar_detector_open,
-	.read = seq_read,
-	.write = radar_detector_write,
-	.llseek = seq_lseek,
-	.release = single_release,
-};
+DEFINE_SHOW_STORE_ATTRIBUTE(radar_detector);
 
 /* The text of b67_radar_text(), taken at the open */
 struct b67_radar_file {
@@ -661,6 +598,8 @@ void b67_debugfs_add(struct b67_wl *wl)
 	debugfs_create_file("bss_color", 0600, wl->dfs, wl, &bss_color_fops);
 	if (b67_cap(wl, B67_CAP_SR))
 		debugfs_create_file("sr", 0600, wl->dfs, wl, &sr_fops);
+	if (b67_cap(wl, B67_CAP_TWT))
+		debugfs_create_file("twt", 0400, wl->dfs, wl, &twt_fops);
 	if (!wl->chip->be)
 		debugfs_create_bool("loop_home", 0600, wl->dfs,
 				    &wl->ax.power_home_on);

@@ -47,7 +47,7 @@
 #define B67_HE_CRC_OFS			42	/* The low 4 bits of it */
 #define B67_HE_CRC			GENMASK_ULL(45, 42)
 
-/* HE-SIG-A of an HE SU PPDU: A1 from bit 0, A2 from bit 26 */
+/* HE-SIG-A of an HE SU or HE ER SU PPDU: A1 from bit 0, A2 from bit 26 */
 #define B67_HE_SU_FORMAT		BIT_ULL(0)
 #define B67_HE_SU_BEAM_CHANGE		BIT_ULL(1)
 #define B67_HE_SU_UL			BIT_ULL(2)
@@ -57,6 +57,8 @@
 #define B67_HE_SU_RESERVED1		BIT_ULL(14)
 #define B67_HE_SU_SPTL_REUSE		GENMASK_ULL(18, 15)
 #define B67_HE_SU_BW			GENMASK_ULL(20, 19)
+#define  B67_HE_ER_SU_242		0	/* Of HE ER SU: the RU */
+#define  B67_HE_ER_SU_106		1	/* The upper one */
 #define B67_HE_SU_GI_LTF		GENMASK_ULL(22, 21)
 #define B67_HE_SU_NSTS			GENMASK_ULL(25, 23)
 #define B67_HE_SU_NSTS_DOPPLER		GENMASK_ULL(24, 23)
@@ -105,6 +107,8 @@
  * its L-SIG RATE code, whose bit 3 is always set
  */
 extern const u8 b67_ofdm_idx[8];
+/* RATE_INFO_BW_* by the code of a SIG field, and by b67_chanspec_bw() */
+extern const u8 b67_bws[4];
 
 enum b67_ppdu {
 	B67_PPDU_OTHER,			/* Not decoded */
@@ -114,6 +118,7 @@ enum b67_ppdu {
 	B67_PPDU_VHT_SU,
 	B67_PPDU_HE_SU,
 	B67_PPDU_HE_TB,			/* Of the format alone */
+	B67_PPDU_HE_ER_SU,
 	B67_PPDUS
 };
 

@@ -65,7 +65,6 @@ struct b67_phy_ax_watch {
 	u8 hold;			/* Ticks to the step out */
 	bool sta;			/* A station at the tick before */
 	bool based;			/* The counters' last read is a base */
-	bool skip;			/* The next delta is the step out's */
 	bool fresh;			/* The first tick after a set */
 	bool reapply;			/* And the set restored 0x5f62 */
 	u16 glitch, badplcp;		/* At the last read */

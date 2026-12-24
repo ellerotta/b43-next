@@ -32,7 +32,24 @@ struct b67_rc_mask {
 	u8 he_ltf;			/* NL80211_RATE_INFO_HE_*XLTF, 0xFF any */
 };
 
-/* One of the rates that a station's record may have */
+/*
+ * What HE MU PPDUs to the station, a user of DL OFDMA, did with the rate first
+ * in its record, whose MCS and streams they have, at whatever GI
+ */
+struct b67_rc_mu {
+	bool seen;			/* There is a share, not too old */
+	u16 share;			/* Of the tries that are acked */
+	u32 tries;			/* Of MPDUs, since the last update */
+	u32 acked;
+	unsigned long at;		/* Jiffies: of the last tries */
+	u32 tries_all;
+	u32 acked_all;
+};
+
+/*
+ * One of the rates that a station's record may have: seen to acked_all are of
+ * the PPDUs to the station alone
+ */
 struct b67_rc_rate {
 	struct b67_rate rate;
 	u16 bitrate;			/* In 100 kBit/s */
@@ -45,12 +62,7 @@ struct b67_rc_rate {
 	unsigned long trial;		/* Jiffies: from when on */
 	u32 tries_all;
 	u32 acked_all;
-};
-
-/* What a status's image of the rates says, the same for each of its MPDUs */
-struct b67_rc_report {
-	bool known;			/* Its image is: @info is of it */
-	struct rate_info info;		/* The last rate tried */
+	struct b67_rc_mu mu;
 };
 
 /* The bits of b67_rc.stale */
@@ -68,6 +80,7 @@ struct b67_rc {
 	u8 bw;				/* IEEE80211_STA_RX_BW_* */
 	u8 nss;
 	bool all_vht;			/* All rates are of VHT or HE */
+	u8 format;			/* B67_FORMAT_*, of the first one */
 	enum ieee80211_smps_mode smps;
 
 	spinlock_t lock;		/* Everything below */
@@ -85,7 +98,11 @@ struct b67_rc {
 	unsigned int status;
 	unsigned int unknown;		/* Status of an image that is not known */
 	unsigned int no_cts;		/* Status without a CTS */
-	unsigned int other_gi;		/* Of an HE MU PPDU at another GI */
+	/* Tries of the first rate since the last update: alone, and in MU */
+	unsigned int su_tries;
+	unsigned int mu_tries;
+	unsigned int mu_lost;		/* HE MU PPDUs in a row, none acked */
+	u16 mu_part;			/* Of its tries lately: in MU */
 	unsigned int updates;
 	unsigned int falls;		/* Of them, steps at the start */
 	unsigned int setups;		/* Times the rates were set up */
@@ -98,7 +115,6 @@ bool b67_rc_mask_longest(const struct b67_rc_mask *mask);
 bool b67_rc_he_ldpc(const struct ieee80211_sta *sta);
 u8 b67_rc_format(const struct ieee80211_sta *sta);
 bool b67_rc_bfee(const struct ieee80211_sta *sta, u8 format);
-bool b67_rc_txbf(const struct b67_wl *wl);
 bool b67_rc_steer(struct b67_rc *rc, const struct b67_wl *wl,
 		  const struct ieee80211_sta *sta,
 		  const struct ieee80211_bss_conf *conf);
@@ -109,13 +125,14 @@ bool b67_rc_other(const struct b67_rc *rc, const struct b67_wl *wl,
 		  const struct ieee80211_sta *sta);
 void b67_rc_color(struct b67_rc *rc, u8 color);
 void b67_rc_image(struct b67_rc *rc, u8 count, struct b67_rate *rates);
-void b67_rc_report(struct b67_rc *rc, u8 count, u8 i,
-		   struct b67_rc_report *report);
+void b67_rc_report(struct b67_rc *rc, u8 count, u8 i, struct rate_info *info);
 void b67_rc_last(struct b67_rc *rc, struct rate_info *info);
 bool b67_rc_settled(struct b67_rc *rc, u8 bw);
-bool b67_rc_mu_gi(struct b67_rc *rc, u8 count, u8 gi);
 bool b67_rc_status(struct b67_rc *rc, u8 count, const u16 *tries,
 		   const u16 *acks, unsigned int mpdus, bool no_cts);
+bool b67_rc_mu_status(struct b67_rc *rc, u8 count, u8 sent, u8 acked,
+		      bool no_cts);
+void b67_rc_mu_end(struct b67_rc *rc);
 void b67_rc_power_up(struct b67_rc *rc);
 bool b67_rc_update(struct b67_rc *rc);
 bool b67_rc_fast(struct b67_rc *rc);

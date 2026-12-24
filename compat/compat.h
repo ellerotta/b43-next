@@ -82,4 +82,22 @@ static inline ktime_t b43n_us_to_ktime(u64 us)
 	kzalloc(struct_size_t(typeof(obj), fam, n), b43n_gfp(__VA_ARGS__))
 #endif
 
+/*
+ * mac80211's DTIM count of beacon templates, for ax_bcnprot, which is off
+ * without it, and in the profiles of nontransmitted BSSes, which without it
+ * have the DTIM periods of a count of 0 alone (b67_nontx_refusal()): Kbuild
+ * looks for the call in mac80211's header
+ */
+#ifndef B67_HAVE_DTIM_COUNT
+#define B67_HAVE_DTIM_COUNT 0
+
+struct ieee80211_bss_conf;
+
+static inline void
+ieee80211_beacon_set_dtim_count(struct ieee80211_bss_conf *link_conf,
+				unsigned char dtim_count)
+{
+}
+#endif
+
 #endif /* B43_NEXT_COMPAT_H_ */

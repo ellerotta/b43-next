@@ -105,10 +105,15 @@ static u16 b67_radar_thresh0(u16 chanspec)
 
 static void b67_radar_hostf1(struct b67_wl *wl, bool on)
 {
-	u16 v = b67_shm_read16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF1);
+	b67_shm_maskset16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF1,
+			  (u16)~B67_HOSTF1_RADARW, on ? B67_HOSTF1_RADARW : 0);
+}
 
-	v = on ? v | B67_HOSTF1_RADARW : v & ~B67_HOSTF1_RADARW;
-	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF1, v);
+/* P 0x25a = P 0x25c = 0: the gate shut, the detector off */
+static void b67_radar_disable(struct b67_wl *wl)
+{
+	b67_phy_write(wl, B67_PHY_RADAR_GATE, 0);
+	b67_phy_write(wl, B67_PHY_RADAR_ENABLE, 0);
 }
 
 /*
@@ -121,8 +126,7 @@ static void b67_radar_on(struct b67_wl *wl, u16 chanspec)
 {
 	u16 thresh0 = b67_radar_thresh0(chanspec);
 
-	b67_phy_write(wl, B67_PHY_RADAR_GATE, 0);
-	b67_phy_write(wl, B67_PHY_RADAR_ENABLE, 0);
+	b67_radar_disable(wl);
 	b67_phy_write(wl, B67_PHY_RADAR_THRESH0, thresh0);
 	b67_phy_write(wl, B67_PHY_RADAR_THRESH1, B67_RADAR_THRESH1);
 	b67_phy_write(wl, B67_PHY_RADAR_THRESH0_B, thresh0);
@@ -147,8 +151,7 @@ static void b67_radar_off(struct b67_wl *wl, u16 chanspec)
 {
 	unsigned int bw = b67_chanspec_bw(chanspec);
 
-	b67_phy_write(wl, B67_PHY_RADAR_GATE, 0);
-	b67_phy_write(wl, B67_PHY_RADAR_ENABLE, 0);
+	b67_radar_disable(wl);
 	b67_phy_write(wl, B67_PHY_RADAR_THRESH1, B67_RADAR_THRESH1_OFF);
 	b67_phy_write(wl, B67_PHY_RADAR_THRESH1_B, B67_RADAR_THRESH1_OFF);
 	b67_phy_write(wl, B67_PHY_RADAR_FIELDS, bw ? 0xac32 : 0xa419);
@@ -176,8 +179,7 @@ static bool b67_radar_polling(const struct b67_wl *wl)
 {
 	const struct b67_radar *r = wl->radar;
 
-	return r->prog && wl->up && wl->tuned && !wl->visit &&
-	       (!r->taken || r->forced);
+	return r->prog && b67_home(wl) && (!r->taken || r->forced);
 }
 
 /* The next poll, if none is queued */
@@ -187,6 +189,20 @@ static void b67_radar_queue(struct b67_wl *wl)
 
 	ieee80211_queue_delayed_work(wl->hw, &r->poll_work,
 				     msecs_to_jiffies(READ_ONCE(r->poll_ms)));
+}
+
+/* With the mutex held, before the own address goes: no TX until it is back */
+static void b67_radar_tx_hold(struct b67_wl *wl)
+{
+	struct b67_radar *r = wl->radar;
+
+	if (r->hold)
+		return;
+	WRITE_ONCE(r->hold, true);
+	b67_tx_allow(wl->tx, 0);
+	r->holds++;
+	dev_dbg(&wl->core->dev, "radar: TX held on chanspec 0x%04x\n",
+		wl->chanspec);
 }
 
 /*
@@ -207,18 +223,13 @@ void b67_radar_apply(struct b67_wl *wl)
 	if (!r)
 		return;
 	lockdep_assert_held(&wl->mutex);
-	if (!wl->up || !wl->tuned || wl->visit)
+	if (!b67_home(wl))
 		return;
 	cs = b67_radar_target(wl);
 	hold = r->want && !READ_ONCE(wl->ap.on);
 	prog = cs != r->prog || (!cs && r->armed);
-	if (hold && !r->hold) {
-		WRITE_ONCE(r->hold, true);
-		b67_tx_allow(wl->tx, 0);
-		r->holds++;
-		dev_dbg(&wl->core->dev, "radar: TX held on chanspec 0x%04x\n",
-			wl->chanspec);
-	}
+	if (hold)
+		b67_radar_tx_hold(wl);
 	if (prog || hold != r->blanked) {
 		err = b67_mac_suspend(wl);
 		if (err) {
@@ -277,19 +288,28 @@ void b67_radar_want(struct b67_wl *wl, bool on)
 }
 
 /*
- * Before the PHY's switch, with the MAC suspended and the mutex held: the
- * detector off for its calibration, P 0x25a = P 0x25c = 0, as stock's switch
- * to a non-DFS channel writes them (11.6 [M]); the thresholds and the SHM
- * words stay, for b67_radar_apply() after the switch
+ * Before the PHY's switch, with the MAC suspended and the mutex held. To a
+ * channel with a CAC, the hold, so that the MAC does not run there with the
+ * own address, as stock's (18 [M]); its end waits for the new channel, for
+ * b67_radar_apply(). The detector off for its calibration, P 0x25a = P 0x25c =
+ * 0, as stock's switch to a non-DFS channel writes them (11.6 [M]); the
+ * thresholds and the SHM words stay, for b67_radar_apply() too.
  */
 void b67_radar_switch(struct b67_wl *wl)
 {
 	struct b67_radar *r = wl->radar;
 
-	if (!r || !r->prog)
+	if (!r)
 		return;
-	b67_phy_write(wl, B67_PHY_RADAR_GATE, 0);
-	b67_phy_write(wl, B67_PHY_RADAR_ENABLE, 0);
+	if (r->want && !READ_ONCE(wl->ap.on)) {
+		b67_radar_tx_hold(wl);
+		if (!r->blanked)
+			b67_self_blank(wl, true);
+		r->blanked = true;
+	}
+	if (!r->prog)
+		return;
+	b67_radar_disable(wl);
 	r->prog = 0;
 }
 
@@ -326,27 +346,19 @@ bool b67_radar_hold(const struct b67_wl *wl)
 	return wl->radar && READ_ONCE(wl->radar->hold);
 }
 
-/* Into the rings of radar_fifo: the oldest entry goes for a new one */
-static void b67_radar_ring_rec(struct b67_radar *r,
-			       const struct b67_radar_rec *rec)
+/*
+ * The slot of a new entry in one of radar_fifo's rings, with @n entries of
+ * @size from @first on: the oldest one goes for it, one more @lost
+ */
+static unsigned int b67_radar_ring_slot(unsigned int *first, unsigned int *n,
+					unsigned int size, unsigned int *lost)
 {
-	if (r->n_recs == B67_RADAR_RECS) {
-		r->recs_first = (r->recs_first + 1) % B67_RADAR_RECS;
-		r->n_recs--;
-		r->recs_lost++;
+	if (*n == size) {
+		*first = (*first + 1) % size;
+		(*n)--;
+		(*lost)++;
 	}
-	r->recs[(r->recs_first + r->n_recs++) % B67_RADAR_RECS] = *rec;
-}
-
-static void b67_radar_ring_poll(struct b67_radar *r,
-				const struct b67_radar_poll *p)
-{
-	if (r->n_pl == B67_RADAR_POLLS) {
-		r->pl_first = (r->pl_first + 1) % B67_RADAR_POLLS;
-		r->n_pl--;
-		r->polls_lost++;
-	}
-	r->pl[(r->pl_first + r->n_pl++) % B67_RADAR_POLLS] = *p;
+	return (*first + (*n)++) % size;
 }
 
 /* The poll's line and its records, in 6 words each, as read */
@@ -357,14 +369,17 @@ static void b67_radar_keep(struct b67_radar *r,
 	struct b67_radar_rec rec = { .poll = p->poll };
 	unsigned int f, i;
 
-	b67_radar_ring_poll(r, p);
+	r->pl[b67_radar_ring_slot(&r->pl_first, &r->n_pl, B67_RADAR_POLLS,
+				  &r->polls_lost)] = *p;
 	for (f = 0; f < B67_RADAR_FIFOS; f++) {
 		rec.fifo = f;
 		for (i = 0; i < n[f]; i += B67_RADAR_REC_WORDS) {
 			rec.n = min(n[f] - i, B67_RADAR_REC_WORDS);
 			memset(rec.w, 0, sizeof(rec.w));
 			memcpy(rec.w, &r->buf[f][i], rec.n * sizeof(rec.w[0]));
-			b67_radar_ring_rec(r, &rec);
+			r->recs[b67_radar_ring_slot(&r->recs_first, &r->n_recs,
+						    B67_RADAR_RECS,
+						    &r->recs_lost)] = rec;
 		}
 	}
 }
