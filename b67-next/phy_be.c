@@ -42,11 +42,7 @@ MODULE_PARM_DESC(be_160,
 /* The object window's memory of the TX power by rate [T 342483-343102] */
 #define B67_BE_OBJ_PPR			0xf
 #define B67_BE_PPR_OFF			0x80	/* Of a rate that is off */
-
-/* The highest level and a level's target, b67_be_power_level(), in 0.25 dBm */
-#define B67_BE_POWER_DBM		10
-#define B67_BE_POWER_BACKOFF		6
-#define B67_BE_POWER_TARGET(dbm)	(4 * (dbm) + B67_BE_POWER_BACKOFF)
+#define B67_BE_PPR_OFF_10		0xae	/* In the programs, at 10 dBm */
 
 /* The chanspec, for the microcode and for the CM7 [T 266264-266275] */
 
@@ -725,42 +721,35 @@ static void b67_be_tssi_set(struct b67_wl *wl, unsigned int core)
  * The programs
  **************************************************/
 
-/* The bytes of the rates that are off, which have the target in them */
-static u16 b67_be_ppr(const struct b67_wl *wl, u16 v)
+/* How far a rate is below the strongest one, in 0.25 dB */
+static u8 b67_be_below(const struct b67_wl *wl, int cap)
 {
-	const u8 off = B67_BE_PPR_OFF | B67_BE_POWER_TARGET(B67_BE_POWER_DBM);
-	u8 now = B67_BE_PPR_OFF | wl->phy_be->target;
-	u8 low = v, high = v >> 8;
-
-	return (high == off ? now : high) << 8 | (low == off ? now : low);
+	return max(wl->phy_be->power - cap, 0);
 }
 
-/* n values of a memory from @offset on; how many words they take */
-static unsigned int b67_be_mem(struct b67_wl *wl, u16 mem, u16 offset,
-			       unsigned int n, const u16 *v)
+/*
+ * A word of the memory of the power by rate, of that of 10 dBm: the rates that
+ * are off have the target in it, and each other one its distance. No rate is
+ * below another at 10 dBm, so all of those are 0 there.
+ */
+static u32 b67_be_ppr(const struct b67_wl *wl, unsigned int word, u32 v)
 {
-	bool skip = wl->phy_be->ppr_only;
-	unsigned int i;
+	const struct b67_phy_be *be = wl->phy_be;
+	const struct b67_be_caps *caps = b67_phy_be_caps(wl, be->chanspec);
+	unsigned int bw = b67_chanspec_bw(be->chanspec), i;
+	u32 out = 0;
+	u8 b;
 
-	switch (mem) {
-	case B67_BE_MEM_PPR:
-		for (i = 0; i < n; i++)
-			b67_shm_write32(wl, B67_BE_OBJ_PPR, offset + i,
-					b67_be_ppr(wl, v[2 * i]) |
-					(u32)b67_be_ppr(wl, v[2 * i + 1]) <<
-					16);
-		return 2 * n;
-	case B67_BE_MEM_DSP:
-		for (i = 0; !skip && i < n; i++)
-			writel(v[2 * i] | (u32)v[2 * i + 1] << 16,
-			       wl->phy_be->dsp + offset + 4 * i);
-		return 2 * n;
-	case B67_BE_MEM_SHMX:
-		for (i = 0; !skip && i < n; i++)
-			b67_shmx_write16(wl, offset + 2 * i, v[i]);
-		return n;
+	for (i = 0; i < 4; i++) {
+		b = v >> 8 * i;
+		if (b == B67_BE_PPR_OFF_10)
+			b = B67_BE_PPR_OFF + be->power + B67_BE_POWER_BACKOFF;
+		else if (!b)
+			b = b67_be_below(wl, b67_phy_be_ppr_cap(caps, bw, word,
+								i));
+		out |= (u32)b << 8 * i;
 	}
-	return 0;
+	return out;
 }
 
 /**************************************************
@@ -1063,7 +1052,7 @@ static int b67_be_call(struct b67_wl *wl, unsigned int fn, u16 arg)
  */
 int b67_be_run(struct b67_wl *wl, const u16 *p, u16 co)
 {
-	unsigned int n;
+	unsigned int n, word;
 	u16 op;
 	int err;
 
@@ -1138,8 +1127,11 @@ int b67_be_run(struct b67_wl *wl, const u16 *p, u16 co)
 				return err;
 			p += 4;
 			break;
-		case B67_BE_OP_MEM:
-			p += 2 + b67_be_mem(wl, p[0], p[1], n, p + 2);
+		case B67_BE_OP_PPR:
+			for (word = *p++; n--; word++, p += 2)
+				b67_shm_write32(wl, B67_BE_OBJ_PPR, word,
+						b67_be_ppr(wl, word, p[0] |
+							   (u32)p[1] << 16));
 			break;
 		}
 	}
@@ -1163,119 +1155,256 @@ static int b67_be_run_list(struct b67_wl *wl, const u16 * const *list)
  **************************************************/
 
 /*
- * A level is a target of the power loop, 1.5 dB above it in 0.25 dBm, and all
- * rates 1.5 dB below the target. So stock has it for its targets 0x2e, 0x56
- * and 0x62, at 10, 20 and 23 dBm [I]: the target registers, the low byte of
- * IHR 0x6c1 and the bytes of the rates that are off in the memory of the
- * power by rate move together (capture 2026-12-20 23:55, wl1 #383663-407163,
- * wl0 #197601-395937).
- *
- * 10 dBm is the most here. The least target is that of 0 dBm: below it, and on
- * a board of unknown PAs, the rest is a larger distance of the rates in the
- * records and the responses, which the memory by rate does not have.
+ * The level is the power of the strongest rate, of each RF core; the others
+ * have it, too, up to their caps (b67_be_cap()). The loop's target is 1.5 dB
+ * above it, from 10 dBm on. Below that stock keeps the target at 10 dBm, the
+ * least that the detector is used for [I], and has all rates the rest below it:
+ * bit 15 of IHR 0x6c0 with the distance, and the same in the records and the
+ * responses. The bytes of the memory by rate are from the strongest rate, all
+ * others from the target. From capture 2026-12-24 13:08: 0, 4, 7, 10, 13, 16,
+ * 18 and 20 dBm of both radios at 6/20 and 36/80, 23 dBm at 36/80, and ups at
+ * 20 and 23 dBm on 9 chanspecs [1224-power].
  */
-#define B67_BE_POWER_TARGET_MIN		B67_BE_POWER_TARGET(0)
-#define B67_BE_POWER_BACKOFF_MAX	0x3e	/* The most that a record has */
+#define B67_BE_LEVEL_TARGET_MIN		40
 #define B67_BE_POWER_DBM_MIN		(-20)
 
+#define B67_BE_IHR_DISTANCE		0x06c0
+#define  B67_BE_IHR_DISTANCE_ON		0x8000
 #define B67_BE_IHR_TARGET		0x06c1
 #define B67_BE_IHR_TARGET_HIGH		0x6600
+#define B67_BE_IHR_UNK_08D3		0x08d3
 
-/* The target of a limit in dBm before its floor, in 0.25 dBm */
-static int b67_be_wanted(const struct b67_wl *wl, int limit)
+/* The second pair of the loop's estimate and its start [1224-power] */
+#define B67_BE_TPC_EST_2		0x1ead
+#define B67_BE_TPC_START_2		0x1eaf
+
+/* The level of a limit in dBm, in 0.25 dBm */
+static int b67_be_level(const struct b67_wl *wl, u16 chanspec, int limit)
 {
-	limit = clamp(limit, B67_BE_POWER_DBM_MIN, B67_BE_POWER_DBM);
-	return B67_BE_POWER_TARGET(limit) -
-	       (wl->phy_be->pa_known ? 0 : B67_BE_UNKNOWN_CUT);
+	const int most = b67_phy_be_caps(wl, chanspec)->max;
+
+	limit = 4 * clamp(limit, B67_BE_POWER_DBM_MIN, U8_MAX / 4);
+	if (!wl->phy_be->pa_known)
+		limit -= B67_BE_UNKNOWN_CUT;
+	return clamp(limit, 4 * B67_BE_POWER_DBM_MIN, most);
 }
 
-static int b67_be_target(const struct b67_wl *wl, int limit)
+static int b67_be_target(int level)
 {
-	return max(b67_be_wanted(wl, limit), B67_BE_POWER_TARGET_MIN);
+	return level < B67_BE_LEVEL_TARGET_MIN ? B67_BE_LEVEL_TARGET_MIN :
+						 level + B67_BE_POWER_BACKOFF;
 }
 
-/* The distance of the rates from the target, in 0.25 dB */
-static u16 b67_be_backoff(const struct b67_wl *wl, int limit)
+/* The distance of a rate from the target at a limit, in 0.25 dB */
+static int b67_be_backoff(const struct b67_wl *wl, u16 chanspec, int limit,
+			  int cap)
 {
-	return min(B67_BE_POWER_BACKOFF + b67_be_target(wl, limit) -
-		   b67_be_wanted(wl, limit), B67_BE_POWER_BACKOFF_MAX);
+	int level = b67_be_level(wl, chanspec, limit);
+
+	return b67_be_target(level) - min(level, cap);
+}
+
+/* The memories of the PHY's DSP and the CM7 with the power by rate */
+#define B67_BE_DSP_POWER		0x1800
+#define B67_BE_SHMX_POWER		0x1290
+/* In shared memory, that of the parts of an OFDMA frame's width */
+#define B67_BE_SHM_RU_POWER		0x3650
+
+/*
+ * The copy for beamformed frames and those of several users, by the PHY's DSP
+ * and the CM7 [D wlapi_get_phydsp_addr_txbf_ppr_tbl], [1224-power], [pmap]: for
+ * each width five blocks of twice MCS 0 to 11 and MCS 12 and 13, and as the last
+ * word the least distance that MCS 8 and up have in the block, or MCS 0's
+ * distance in the first one. Then MCS 0 to 11 of the chanspec's width, and 0 to
+ * 13. The CM7 is suspended or does not run.
+ */
+static void b67_be_power_multi(struct b67_wl *wl, u8 base)
+{
+	static const u8 least[] = { 0, 0, 4, 6, 0 };
+	struct b67_phy_be *be = wl->phy_be;
+	const struct b67_be_caps *caps = b67_phy_be_caps(wl, be->chanspec);
+	unsigned int bw = b67_chanspec_bw(be->chanspec), b, i, n;
+	u16 gate = b67_phy_read(wl, B67_PHY_AX_TBL_GATE);
+	void __iomem *to = be->dsp + B67_BE_DSP_POWER;
+	u8 at[B67_BE_MCS], v[B67_BE_MCS];
+
+	b67_phy_set(wl, B67_PHY_AX_TBL_GATE, B67_PHY_AX_TBL_GATE_LOCK);
+	for (n = 0; n <= bw; n++) {
+		for (i = 0; i < B67_BE_MCS; i++)
+			at[i] = base + b67_be_below(wl, caps->mcs[n][i]);
+		for (b = 0; b < ARRAY_SIZE(least); b++, to += 32) {
+			for (i = 0; i < B67_BE_MCS; i++)
+				v[i] = i < 8 ? at[i] : max(at[i], least[b]);
+			for (i = 0; i < 6; i++)
+				writel(v[2 * i] * 0x0101 |
+				       v[2 * i + 1] * 0x01010000, to + 4 * i);
+			writel(v[12] << 8 | v[13] << 24, to + 24);
+			writel((b ? least[b] : v[0]) * 0x01000100, to + 28);
+		}
+	}
+	/* Those of the chanspec's width */
+	for (i = 0; i < 6; i++)
+		b67_shmx_write16(wl, B67_BE_SHMX_POWER + 2 * i,
+				 at[2 * i] | at[2 * i + 1] << 8);
+	for (i = 0; i < 7; i++)
+		b67_shmx_write16(wl, B67_BE_SHMX_POWER + 12 + 2 * i,
+				 at[2 * i] | at[2 * i + 1] << 8);
+	b67_phy_rmw(wl, B67_PHY_AX_TBL_GATE, B67_PHY_AX_TBL_GATE_LOCK,
+		    gate & B67_PHY_AX_TBL_GATE_LOCK);
+}
+
+/*
+ * MCS 2 to 11 of the parts of the width, six bytes each from 26 tones on, and
+ * words that stay 0, whose number goes with the width
+ */
+static void b67_be_power_ru(struct b67_wl *wl)
+{
+	u16 chanspec = wl->phy_be->chanspec;
+	const struct b67_be_caps *caps = b67_phy_be_caps(wl, chanspec);
+	unsigned int bw = b67_chanspec_bw(chanspec), i, k, ru;
+	unsigned int n = 46 + 4 * min(bw, 2U);
+	u16 v;
+
+	b67_shm_write16(wl, B67_SHM_SHARED, 0x0186, 0);
+	for (i = 0; i < n; i++) {
+		v = 0;
+		for (k = 0; k < 2 && i < 30; k++) {
+			ru = i % 3 * 2 + k;
+			if (ru <= bw + 3)
+				v |= b67_be_below(wl, b67_phy_be_ru_caps(caps,
+							bw, ru)[2 + i / 3]) <<
+				     8 * k;
+		}
+		b67_shm_write16(wl, B67_SHM_SHARED,
+				B67_BE_SHM_RU_POWER + 2 * i, v);
+	}
 }
 
 /* Of the responses, and of the beacons, which take theirs from them */
-static void b67_be_power_words(struct b67_wl *wl, int limit)
+static void b67_be_power_words(struct b67_wl *wl, u8 base)
 {
 	u16 chanspec = wl->phy_be->chanspec;
-	u16 backoff = b67_be_backoff(wl, limit);
-	u16 cck = b67_chanspec_2g(chanspec) ? backoff : B67_BE_RSP_NO_CCK;
-	unsigned int i, bw;
+	const struct b67_be_caps *caps = b67_phy_be_caps(wl, chanspec);
+	unsigned int i, bw, width = b67_chanspec_bw(chanspec);
+	u16 v;
 
-	for (bw = 0; bw <= b67_chanspec_bw(chanspec); bw++) {
+	for (bw = 0; bw <= width; bw++) {
 		for (i = 0; i < 8; i++)
 			b67_shm_write16(wl, B67_SHM_SHARED,
 					B67_BE_SHM_RSP_OFDM(wl, i, bw),
-					backoff);
-		for (i = 0; i < 4; i++)
+					base +
+					b67_be_below(wl, caps->ofdm[bw][i]));
+		for (i = 0; i < 4; i++) {
+			v = B67_BE_RSP_NO_CCK;
+			if (b67_chanspec_2g(chanspec))
+				v = base + b67_be_below(wl,
+							caps->cck[!!width][i]);
 			b67_shm_write16(wl, B67_SHM_SHARED,
-					B67_BE_SHM_RSP_CCK(wl, i, bw), cck);
+					B67_BE_SHM_RSP_CCK(wl, i, bw), v);
+		}
 	}
 }
 
 /*
- * The level of a limit, with the MAC suspended and the power loop off while
- * the target moves [T 365697-376711], [T wl0 #354184-365682]. The program has
- * the memories of the power by rate; of those only the object window's has the
- * target in it, so a change of the level leaves the other two, which need the
- * CM7 suspended.
+ * The level of a limit in stock's order, with the MAC and the CM7 suspended
+ * [1224-power wl0 #513091-514623]: the loop off, all that is relative to the
+ * target and the target, then the loop on again. It goes on from the index
+ * that it had, so the power moves from the old level to the new one and not
+ * from the init's index, and is never above both.
  */
-static void b67_be_power_level(struct b67_wl *wl, int limit, bool all)
+static void b67_be_power_level(struct b67_wl *wl, int limit)
 {
-	static const u16 targets[] = { 0x0646, 0x0846, 0x1ea1, 0x20a1 };
+	static const u16 targets[] = { 0x0646, 0x1ea1, 0x0846, 0x20a1 };
+	/* What reads the index, and what the loop starts from */
+	static const u16 index[][2] = {
+		{ B67_PHY_AX_TPC_EST, B67_PHY_AX_TPC_START },
+		{ B67_BE_TPC_EST_2, B67_BE_TPC_START_2 },
+	};
 	const struct b67_be_chanspec *cs = b67_be_find(wl->phy_be->chanspec);
 	struct b67_phy_be *be = wl->phy_be;
-	unsigned int i;
-	u16 loop;
+	u16 at[ARRAY_SIZE(index)][B67_PHY_AX_CORES] = {}, on;
+	unsigned int i, core;
+	u8 base, target;
 
-	loop = b67_phy_read(wl, B67_PHY_AX_TPC) & B67_PHY_AX_TPC_ON;
+	be->power = b67_be_level(wl, be->chanspec, limit);
+	target = b67_be_target(be->power);
+	base = target - be->power;
+
+	on = b67_phy_read(wl, B67_PHY_AX_TPC) & B67_PHY_AX_TPC_ON;
+	for (i = 0; on && i < ARRAY_SIZE(index); i++)
+		for (core = 0; core < B67_PHY_AX_CORES; core++)
+			at[i][core] = FIELD_GET(B67_PHY_AX_TPC_EST_INDEX,
+						b67_phy_read(wl, index[i][0] +
+							     b67_be_co(core)));
 	b67_phy_clear(wl, B67_PHY_AX_TPC, B67_PHY_AX_TPC_ON);
-	be->target = b67_be_target(wl, limit);
-	be->ppr_only = !all;
+	for (core = 0; on && core < B67_PHY_AX_CORES; core++)
+		b67_phy_set(wl, 0x0678 + b67_be_co(core), 0x0004);
+
+	b67_shm_write16(wl, B67_SHM_HW, B67_BE_IHR_DISTANCE,
+			B67_BE_POWER_BACKOFF << 8 |
+			(base == B67_BE_POWER_BACKOFF ? 0 :
+			 B67_BE_IHR_DISTANCE_ON | base));
 	b67_be_run_list(wl, cs->power);
-	be->ppr_only = false;
-	b67_shm_write16(wl, B67_SHM_HW, B67_BE_IHR_TARGET,
-			B67_BE_IHR_TARGET_HIGH | be->target);
+	b67_be_power_ru(wl);
 	for (i = 0; i < ARRAY_SIZE(targets); i++)
-		b67_phy_write(wl, targets[i], be->target);
-	b67_be_power_words(wl, limit);
-	b67_phy_set(wl, B67_PHY_AX_TPC, loop);
+		b67_phy_write(wl, targets[i], target);
+	b67_shm_write16(wl, B67_SHM_HW, B67_BE_IHR_TARGET,
+			B67_BE_IHR_TARGET_HIGH | target);
+	b67_shm_write16(wl, B67_SHM_HW, B67_BE_IHR_UNK_08D3, 0x00ff);
+	b67_be_power_multi(wl, base);
+	b67_be_power_words(wl, base);
+
+	if (!on)
+		return;
+	b67_phy_set(wl, B67_PHY_AX_TPC, on);
+	for (core = 0; core < B67_PHY_AX_CORES; core++)
+		for (i = 0; i < ARRAY_SIZE(index); i++)
+			b67_phy_rmw(wl, index[i][1] + b67_be_co(core),
+				    B67_PHY_AX_TPC_START_INDEX, at[i][core]);
+	for (core = 0; core < B67_PHY_AX_CORES; core++)
+		b67_phy_clear(wl, 0x0678 + b67_be_co(core), 0x0004);
 }
 
+/* One for the four rates: of the weakest */
 static int b67_phy_be_power_cck(const struct b67_wl *wl, u16 chanspec,
 				int limit)
 {
+	const u8 *cap;
+
 	if (!b67_chanspec_2g(chanspec) || !b67_be_find(chanspec))
 		return -EINVAL;
-	return b67_be_backoff(wl, limit);
+	cap = b67_phy_be_caps(wl, chanspec)->cck[!!b67_chanspec_bw(chanspec)];
+	return b67_be_backoff(wl, chanspec, limit,
+			      min(min(cap[0], cap[1]), min(cap[2], cap[3])));
+}
+
+static int b67_phy_be_power_ofdm(const struct b67_wl *wl, u16 chanspec,
+				 unsigned int bw, unsigned int rate, int limit)
+{
+	if (!b67_be_find(chanspec) || bw > b67_chanspec_bw(chanspec))
+		return -EINVAL;
+	return b67_be_backoff(wl, chanspec, limit,
+			      b67_phy_be_caps(wl, chanspec)->ofdm[bw][rate]);
 }
 
 static int b67_phy_be_power_mcs(const struct b67_wl *wl, u16 chanspec,
 				unsigned int bw, unsigned int mcs, int limit,
 				unsigned int cores)
 {
-	if (!b67_be_find(chanspec) || bw > b67_chanspec_bw(chanspec))
+	if (!b67_be_find(chanspec) || bw > b67_chanspec_bw(chanspec) ||
+	    mcs >= B67_BE_MCS)
 		return -EINVAL;
-	return b67_be_backoff(wl, limit);
+	return b67_be_backoff(wl, chanspec, limit,
+			      b67_phy_be_caps(wl, chanspec)->mcs[bw][mcs]);
 }
 
-/*
- * The most that a frame has: the target's level, without what the records and
- * the responses may be below it
- */
+/* The most that a frame has, of one RF core, rounded down */
 static int b67_phy_be_power_dbm(const struct b67_wl *wl, u16 chanspec,
 				int limit, int *dbm)
 {
 	if (!b67_be_find(chanspec))
 		return -EINVAL;
-	*dbm = (b67_be_target(wl, limit) - B67_BE_POWER_BACKOFF) / 4;
+	*dbm = b67_be_level(wl, chanspec, limit) >> 2;
 	return 0;
 }
 
@@ -1284,26 +1413,33 @@ static int b67_phy_be_power_target(const struct b67_wl *wl, u16 chanspec,
 {
 	if (!b67_be_find(chanspec))
 		return -EINVAL;
-	*qdbm = b67_be_target(wl, limit);
+	*qdbm = b67_be_target(b67_be_level(wl, chanspec, limit));
 	return 0;
 }
 
 static bool b67_phy_be_power_changes(struct b67_wl *wl, u16 chanspec, int limit)
 {
 	return b67_be_find(chanspec) &&
-	       (wl->phy_be->target != b67_be_target(wl, limit) ||
-		b67_shm_read16(wl, B67_SHM_SHARED,
-			       B67_BE_SHM_RSP_OFDM(wl, 0, 0)) !=
-		b67_be_backoff(wl, limit));
+	       wl->phy_be->power != b67_be_level(wl, chanspec, limit);
 }
 
+/* With the MAC suspended; the CM7 is, too, while its memory changes */
 static int b67_phy_be_power_set(struct b67_wl *wl, u16 chanspec, int limit)
 {
+	bool cm7;
+	int err;
+
 	if (!b67_be_find(chanspec) || chanspec != wl->phy_be->chanspec)
 		return -EINVAL;
-	if (b67_phy_be_power_changes(wl, chanspec, limit))
-		b67_be_power_level(wl, limit, false);
-	return 0;
+	if (!b67_phy_be_power_changes(wl, chanspec, limit))
+		return 0;
+	cm7 = b67_read32(wl, B67_MMIO_PSMX_MACCTL) & B67_MACCTL_ENABLED;
+	err = cm7 ? b67_be_cm7_suspend(wl) : 0;
+	if (!err)
+		b67_be_power_level(wl, limit);
+	if (cm7)
+		b67_be_cm7_resume(wl);
+	return err;
 }
 
 /* The records' distances are of the new target at once: no wait for the loop */
@@ -1448,7 +1584,7 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running)
 	/* Those of this board's PAs in place of the captured board's */
 	if (be->pa_known)
 		b67_phy_be_power_tables(wl);
-	b67_be_power_level(wl, wl->power, true);
+	b67_be_power_level(wl, wl->power);
 	b67_phy_set(wl, B67_PHY_AX_TPC, loop);
 	b67_be_carrier_search(wl, false);
 	b67_be_reset_cca(wl);
@@ -1631,6 +1767,7 @@ const struct b67_phy_ops b67_phy_be_ops = {
 	.cal_done		= b67_phy_be_cal_done,
 	.umsched		= b67_phy_be_umsched,
 	.power_cck		= b67_phy_be_power_cck,
+	.power_ofdm		= b67_phy_be_power_ofdm,
 	.power_mcs		= b67_phy_be_power_mcs,
 	.power_dbm		= b67_phy_be_power_dbm,
 	.power_target		= b67_phy_be_power_target,

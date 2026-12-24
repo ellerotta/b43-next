@@ -21,7 +21,8 @@
  *  POLL	at most n times: a pause of the fourth word's microseconds, then
  *		until the bits of the second word are those of the third in the
  *		register of the first, with B67_BE_RADIO one of the radio
- *  MEM		the memory of enum b67_be_mem, offset, n values from there on
+ *  PPR		index, two halves of n words from there on of the object window's
+ *		memory of the power by rate, as at 10 dBm
  *  COPY	n times radio register, mask, another whose bits it takes
  */
 enum b67_be_op {
@@ -39,7 +40,7 @@ enum b67_be_op {
 	B67_BE_OP_D11M,
 	B67_BE_OP_POLL,
 	B67_BE_OP_TABR,
-	B67_BE_OP_MEM,
+	B67_BE_OP_PPR,
 	B67_BE_OP_COPY,
 };
 
@@ -57,7 +58,7 @@ enum b67_be_op {
 #define B67_BE_IHR(n)		B67_BE_HDR(IHR, n)
 #define B67_BE_D11M(n)		B67_BE_HDR(D11M, n)
 #define B67_BE_POLL(n)		B67_BE_HDR(POLL, n)
-#define B67_BE_MEM(n)		B67_BE_HDR(MEM, n)
+#define B67_BE_PPR(n)		B67_BE_HDR(PPR, n)
 #define B67_BE_COPY(n)		B67_BE_HDR(COPY, n)
 #define B67_BE_END		B67_BE_HDR(END, 0)
 
@@ -90,13 +91,6 @@ enum b67_be_seq {
 	B67_BE_SEQ_RESET2RX,
 };
 
-/* The memories of MEM */
-enum b67_be_mem {
-	B67_BE_MEM_PPR,		/* The object window's 0xf, 32-bit words */
-	B67_BE_MEM_DSP,		/* The PHY DSP's data, 32-bit words, in bytes */
-	B67_BE_MEM_SHMX,	/* 16-bit words, in bytes */
-};
-
 /* What there is for a chanspec: programs, each list up to a NULL */
 struct b67_be_chanspec {
 	u16 chanspec;
@@ -116,7 +110,7 @@ struct b67_be_chanspec {
 	const u16 * const *cal;
 	/* After a switch: what other chanspecs' calibrations change beside */
 	const u16 * const *rest;
-	/* The TX power tables, those of b67_be_power_level() */
+	/* The memory of the power by rate: which rates are off */
 	const u16 * const *power;
 };
 

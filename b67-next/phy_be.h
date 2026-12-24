@@ -19,8 +19,31 @@ struct seq_file;
 #define B67_BE_PA_PARAMS	4
 #define B67_BE_EST_CELLS	128
 
-/* On a board of unknown PAs the target is lower by this, in 0.25 dB */
+/* On a board of unknown PAs the power is lower by this, in 0.25 dB */
 #define B67_BE_UNKNOWN_CUT	40
+
+/* The power loop's target is this much above the strongest rate, 1.5 dB */
+#define B67_BE_POWER_BACKOFF	6
+
+#define B67_BE_MCS		14
+
+/* The records of the parts of an OFDMA frame's width, by their tones */
+enum b67_be_ru {
+	B67_BE_RU_106,			/* And of the smaller ones */
+	B67_BE_RU_242,
+	B67_BE_RU_484,
+	B67_BE_RU_996,
+	B67_BE_RUS,
+};
+
+/* The most that each rate has on the board, in 0.25 dBm (phy_be_power.c) */
+struct b67_be_caps {
+	u8 max;				/* Of the strongest rate */
+	u8 cck[2][4];			/* On a channel of 20 and of 40 MHz */
+	u8 ofdm[4][8];			/* By the width of the duplicate */
+	u8 mcs[4][B67_BE_MCS];		/* By width, the whole of it */
+	u8 ru[B67_BE_RUS][B67_BE_MCS];
+};
 
 /* The registers whose gains a desense level adds to, and its counters */
 #define B67_BE_LESI_GAINS	13
@@ -62,8 +85,8 @@ struct b67_phy_be {
 	unsigned int timeouts;
 	/* The board's PAs (phy_be_power.c), if its NVM has them */
 	bool pa_known;
-	u8 target;			/* Of the power loop, in 0.25 dBm */
-	bool ppr_only;			/* Only the memory with the target */
+	s8 power;			/* Of the strongest rate, in 0.25 dBm */
+	struct b67_be_caps caps[2];	/* At 5 GHz: 36 to 64, 149 to 165 */
 	s16 pa[B67_PHY_AX_CORES][B67_BE_PA_SETS][B67_BE_PA_RANGES]
 	      [B67_BE_PA_PARAMS];
 	u16 est[3 * B67_BE_EST_CELLS];	/* A table while it is made */
@@ -116,6 +139,12 @@ void b67_phy_be_txcal_dump(struct b67_wl *wl, struct seq_file *s);
 void b67_phy_be_table(struct b67_wl *wl, u16 id, u16 offset, unsigned int n,
 		      const u16 *words);
 void b67_phy_be_power_init(struct b67_wl *wl);
+const struct b67_be_caps *b67_phy_be_caps(const struct b67_wl *wl,
+					  u16 chanspec);
+const u8 *b67_phy_be_ru_caps(const struct b67_be_caps *caps, unsigned int bw,
+			     unsigned int ru);
+u8 b67_phy_be_ppr_cap(const struct b67_be_caps *caps, unsigned int bw,
+		      unsigned int word, unsigned int i);
 void b67_phy_be_power_tables(struct b67_wl *wl);
 void b67_phy_be_adc_pulse(struct b67_wl *wl);
 void b67_phy_be_desense_reset(struct b67_wl *wl);

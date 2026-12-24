@@ -39,6 +39,9 @@ struct b67_phy_ops {
 
 	/* TX power: a rate record's words, and the loop of the target */
 	int (*power_cck)(const struct b67_wl *wl, u16 chanspec, int limit);
+	/* Of a legacy OFDM rate, from 6 MBit/s; NULL: as the MCS alike */
+	int (*power_ofdm)(const struct b67_wl *wl, u16 chanspec,
+			  unsigned int bw, unsigned int rate, int limit);
 	int (*power_mcs)(const struct b67_wl *wl, u16 chanspec,
 			 unsigned int bw, unsigned int mcs, int limit,
 			 unsigned int cores);

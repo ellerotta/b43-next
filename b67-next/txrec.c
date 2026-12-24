@@ -1242,20 +1242,24 @@ bool b67_rate_he32(void)
 
 /*
  * Which MCS has the power of a rate at a bandwidth, of OFDM by its modulation
- * and code rate
+ * and code rate where the PHY has no power of its own for it
  */
 static int b67_rate_power(struct b67_wl *wl, u16 chanspec, unsigned int bw,
 			  int limit, const struct b67_rate *rate)
 {
 	/* By the OFDM rate's index: 6 and 9 Mbit/s that of MCS 0, then 1 to 6 */
 	static const u8 ofdm_mcs[8] = { 0, 0, 1, 2, 3, 4, 5, 6 };
-	unsigned int mcs = rate->mcs;
+	unsigned int mcs = rate->mcs, idx;
 
 	switch (rate->format) {
 	case B67_FORMAT_CCK:
 		return wl->phy->power_cck(wl, chanspec, limit);
 	case B67_FORMAT_OFDM:
-		mcs = ofdm_mcs[b67_ofdm_idx[rate->legacy & 7]];
+		idx = b67_ofdm_idx[rate->legacy & 7];
+		if (wl->phy->power_ofdm)
+			return wl->phy->power_ofdm(wl, chanspec, bw, idx,
+						   limit);
+		mcs = ofdm_mcs[idx];
 	}
 	return wl->phy->power_mcs(wl, chanspec, bw, mcs, limit,
 				  rate->cores);
