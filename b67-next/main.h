@@ -118,6 +118,7 @@ int b67_set_chanspec(struct b67_wl *wl, u16 chanspec, int power);
 int b67_visit(struct b67_wl *wl, u16 chanspec, int power);
 void b67_survey_begin(struct b67_wl *wl, u16 chanspec);
 void b67_survey_end(struct b67_wl *wl, bool again);
+void b67_survey_noise(struct b67_wl *wl, int cdbm);
 int b67_set_power(struct b67_wl *wl, int power);
 void b67_tx_open(struct b67_wl *wl);
 int b67_mac_suspend(struct b67_wl *wl);

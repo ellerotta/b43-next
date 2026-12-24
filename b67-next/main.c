@@ -5792,7 +5792,8 @@ static void b67_noise_ask(struct b67_wl *wl)
 
 /*
  * The first sample of an interval, if none is asked. The stock driver never
- * gives B67_MACCMD_BGNOISE on the 802.11be cores.
+ * gives B67_MACCMD_BGNOISE on the 802.11be cores, whose PHY measures the noise
+ * by itself (phy_be_watch.c).
  */
 static void b67_noise_start(struct b67_wl *wl)
 {
@@ -5808,6 +5809,31 @@ static bool b67_noise_due(const struct b67_wl *wl)
 	return !time_before(jiffies, wl->noise_at + B67_NOISE_WAIT);
 }
 
+/* A sample of the channel @idx, taken on @chanspec, in 1/100 dBm */
+static void b67_noise_add(struct b67_wl *wl, int idx, u16 chanspec, int cdbm)
+{
+	struct b67_survey *s = &wl->survey[idx];
+
+	if (s->noise_chanspec != chanspec) {
+		s->noise_chanspec = chanspec;
+		s->noise_n = 0;
+		s->noise_pos = 0;
+	}
+	s->noise[s->noise_pos] = cdbm;
+	s->noise_pos = (s->noise_pos + 1) % B67_NOISE_SAMPLES;
+	if (s->noise_n < B67_NOISE_SAMPLES)
+		s->noise_n++;
+	wl->noise_samples++;
+}
+
+/* What the PHY measured by itself on the channel that the core is on */
+void b67_survey_noise(struct b67_wl *wl, int cdbm)
+{
+	lockdep_assert_held(&wl->mutex);
+	if (wl->survey_idx >= 0)
+		b67_noise_add(wl, wl->survey_idx, wl->survey_chanspec, cdbm);
+}
+
 /*
  * The sample asked, if it is due: the mean of its valid cores. Returns whether
  * it was due and gave no value.
@@ -5815,13 +5841,11 @@ static bool b67_noise_due(const struct b67_wl *wl)
 static bool b67_noise_take(struct b67_wl *wl)
 {
 	const u16 noise = wl->chip->regs->shm_noise;
-	struct b67_survey *s;
+	int cdbm, idx = wl->noise_idx;
 	u32 p0, p1;
-	int cdbm;
 
-	if (wl->noise_idx < 0 || !b67_noise_due(wl))
+	if (idx < 0 || !b67_noise_due(wl))
 		return false;
-	s = &wl->survey[wl->noise_idx];
 	wl->noise_idx = -1;
 	if (!(b67_read32(wl, B67_MMIO_GEN_IRQ_REASON) &
 	      B67_IRQ_NOISESAMPLE_OK)) {
@@ -5847,16 +5871,7 @@ static bool b67_noise_take(struct b67_wl *wl)
 	/* The spec has bit 15 of P0 alone: such a P1 is left out as P0 is */
 	if (p1 && !(p1 & B67_NOISE_INVALID))
 		cdbm = DIV_ROUND_CLOSEST(cdbm + b67_noise_cdbm(p1), 2);
-	if (s->noise_chanspec != wl->noise_chanspec) {
-		s->noise_chanspec = wl->noise_chanspec;
-		s->noise_n = 0;
-		s->noise_pos = 0;
-	}
-	s->noise[s->noise_pos] = cdbm;
-	s->noise_pos = (s->noise_pos + 1) % B67_NOISE_SAMPLES;
-	if (s->noise_n < B67_NOISE_SAMPLES)
-		s->noise_n++;
-	wl->noise_samples++;
+	b67_noise_add(wl, idx, wl->noise_chanspec, cdbm);
 	return false;
 }
 
