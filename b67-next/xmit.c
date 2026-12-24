@@ -3439,7 +3439,7 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 		hflags |= B67_TXH_F_EAPOL;
 		rates = false;
 	}
-	/* With VHT and HE those of other frames are not known */
+	/* From VHT on those of other frames are not known */
 	if (rates && sta->format > B67_FORMAT_HT)
 		rates = b67_is_qos_data(hdr->frame_control);
 	if (rates)
@@ -3909,7 +3909,8 @@ b67_tx_report_rate(struct b67_tx *tx, struct b67_rc *rc,
 		.mcs = ri.mcs,
 		.nss = ri.nss,
 		.bw = ri.bw,
-		.he_gi = ri.he_gi,
+		.he_gi = ri.flags & RATE_INFO_FLAGS_EHT_MCS ? ri.eht_gi :
+							      ri.he_gi,
 	};
 	return &tx->report.rate;
 }

@@ -1763,6 +1763,7 @@ static void b67_tx_deliver_one(struct b67_wl *wl, struct sk_buff *skb,
 				.nss = cb.nss,
 				.bw = cb.bw,
 				.he_gi = cb.he_gi,
+				.eht_gi = cb.he_gi,
 			},
 		};
 		status.rates = &rate;

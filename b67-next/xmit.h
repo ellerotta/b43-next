@@ -325,7 +325,7 @@ struct b67_tx_cb {
 		u8 mcs;
 		u8 nss;
 		u8 bw;			/* RATE_INFO_BW_* */
-		u8 he_gi;		/* NL80211_RATE_INFO_HE_GI_* */
+		u8 he_gi;	/* NL80211_RATE_INFO_HE_GI_*, or EHT's */
 	);
 };
 

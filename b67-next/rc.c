@@ -56,7 +56,7 @@
 #include "txrec.h"
 
 #define B67_RC_STREAMS			2
-#define B67_RC_MCSES			12
+#define B67_RC_MCSES			14
 
 /* All of these were chosen, none is from the stock driver */
 #define B67_RC_SHARE			4096	/* Every try is acked */
@@ -104,24 +104,25 @@ MODULE_PARM_DESC(ax_txbf,
 
 /* Six times the data bits of a subcarrier of a stream, by the MCS */
 static const u8 b67_rc_bits[] = {
-	3, 6, 9, 12, 18, 24, 27, 30, 36, 40, 45, 50,
+	3, 6, 9, 12, 18, 24, 27, 30, 36, 40, 45, 50, 54, 60,
 };
 
 /* The data subcarriers of 20, 40, 80 and 160 MHz */
 static const u16 b67_rc_tones[] = { 52, 108, 234, 468 };
+/* Of HE and EHT */
 static const u16 b67_rc_he_tones[] = { 234, 468, 980, 1960 };
 
 /*
  * The GIs of the rates, as the columns of the known ones (b67_rate_known()):
- * the long one, the short one, and of HE the longest, which a list has with
- * ax_he32 or where the user asks for it (b67_rc_he_gis()). Where a rate fails,
- * one of a longer GI is no faster than one of a lower MCS: the list is not gone
- * down by the GI alone.
+ * the long one, the short one, and of HE and EHT the longest, which a list has
+ * with ax_he32 or where the user asks for it (b67_rc_he_gis()). Where a rate
+ * fails, one of a longer GI is no faster than one of a lower MCS: the list is
+ * not gone down by the GI alone.
  */
 enum b67_rc_gis {
-	B67_RC_GI_LONG,			/* HE: 1.6 us with the 2x LTF */
-	B67_RC_GI_SHORT,		/* HE: 0.8 us with the 2x LTF */
-	B67_RC_GI_LONGEST,		/* HE: 3.2 us with the 4x LTF */
+	B67_RC_GI_LONG,			/* HE, EHT: 1.6 us with the 2x LTF */
+	B67_RC_GI_SHORT,		/* HE, EHT: 0.8 us with the 2x LTF */
+	B67_RC_GI_LONGEST,		/* HE, EHT: 3.2 us with the 4x LTF */
 	B67_RC_GIS,
 };
 
@@ -132,7 +133,7 @@ static u8 b67_rc_gi(u8 format, unsigned int g)
 		B67_RATE_HE_GI_1_6, B67_RATE_HE_GI_0_8, B67_RATE_HE_GI_3_2,
 	};
 
-	if (format == B67_FORMAT_HE)
+	if (format >= B67_FORMAT_HE)
 		return he[g];
 	return g == B67_RC_GI_SHORT;
 }
@@ -200,8 +201,8 @@ static bool b67_rc_nearer(const struct b67_rc *rc, unsigned int want, int i,
 
 /*
  * In 100 kBit/s: of HT and VHT a symbol of 4 us, 3.6 us with the short GI, and
- * of HE one of 14.4 us, 13.6 us with the GI of 0.8 us and 16 us with that of
- * 3.2 us [std]. The divisors are 60 times the symbol in us.
+ * of HE and EHT one of 14.4 us, 13.6 us with the GI of 0.8 us and 16 us with
+ * that of 3.2 us [std]. The divisors are 60 times the symbol in us.
  */
 static u16 b67_rc_bitrate(const struct b67_rate *rate)
 {
@@ -209,7 +210,7 @@ static u16 b67_rc_bitrate(const struct b67_rate *rate)
 	u32 bits = b67_rc_bits[rate->mcs] * rate->streams;
 	bool sgi = b67_rc_sgi(rate);
 
-	if (rate->format == B67_FORMAT_HE)
+	if (rate->format >= B67_FORMAT_HE)
 		return DIV_ROUND_CLOSEST(bits * b67_rc_he_tones[rate->bw] *
 					 100, he[b67_rc_g(rate)]);
 	return DIV_ROUND_CLOSEST(bits * b67_rc_tones[rate->bw] * 100,
@@ -234,7 +235,10 @@ static bool b67_rc_rate_mcs(struct b67_rate *rate, u8 format, u8 streams,
 	return b67_rate_known(rate);
 }
 
-/* Those of a format that the user leaves, a bit for each MCS of a stream */
+/*
+ * Those of a format that the user leaves, a bit for each MCS of a stream. EHT
+ * has HE's, and MCS 12 and 13 where all of HE's are left.
+ */
 static u16 b67_rc_mask_mcs(const struct b67_rc_mask *mask, u8 format,
 			   unsigned int s)
 {
@@ -243,6 +247,9 @@ static u16 b67_rc_mask_mcs(const struct b67_rc_mask *mask, u8 format,
 		return mask->ht[s];
 	case B67_FORMAT_VHT:
 		return mask->vht[s];
+	case B67_FORMAT_EHT:
+		return mask->he[s] == GENMASK(11, 0) ? GENMASK(13, 0) :
+						       mask->he[s];
 	default:
 		return mask->he[s];
 	}
@@ -391,12 +398,15 @@ bool b67_rc_he_ldpc(const struct ieee80211_sta *sta)
  * alone, as BCC is of RUs of up to 242 tones [std] (b67_rates_known): such a
  * station is of HE only where it has no wider HE channel width on either band
  * (HE PHY byte 0), which mac80211 takes its bandwidth from. One that has is
- * of VHT or HT.
+ * of VHT or HT. EHT is of the stations that mac80211 has it of, only where the
+ * band has it (be_eht), and with LDPC alone: no entry of BCC is known.
  */
 u8 b67_rc_format(const struct ieee80211_sta *sta)
 {
 	const struct ieee80211_link_sta *link = &sta->deflink;
 
+	if (link->eht_cap.has_eht && b67_rc_he_ldpc(sta))
+		return B67_FORMAT_EHT;
 	if (link->he_cap.has_he &&
 	    (b67_rc_he_ldpc(sta) ||
 	     !(link->he_cap.he_cap_elem.phy_cap_info[0] &
@@ -410,6 +420,34 @@ u8 b67_rc_format(const struct ieee80211_sta *sta)
 	if (link->ht_cap.ht_supported)
 		return B67_FORMAT_HT;
 	return B67_FORMAT_OFDM;
+}
+
+/*
+ * The highest MCS of EHT that a station receives at a bandwidth of so many
+ * streams, or -1: of one of 20 MHz alone, by HE's widths as mac80211 has it
+ * (ieee80211_eht_mcs_nss_size()), another map
+ */
+static int b67_rc_eht_mcs(const struct ieee80211_sta *sta, u8 bw,
+			  unsigned int streams)
+{
+	const struct ieee80211_link_sta *link = &sta->deflink;
+	const struct ieee80211_eht_mcs_nss_supp *map =
+		&link->eht_cap.eht_mcs_nss_supp;
+	const struct ieee80211_eht_mcs_nss_supp_bw *wide =
+		bw == 3 ? &map->bw._160 : &map->bw._80;
+	u8 n[4] = { 0, wide->rx_tx_mcs9_max_nss, wide->rx_tx_mcs11_max_nss,
+		    wide->rx_tx_mcs13_max_nss };
+	int i;
+
+	if (!(link->he_cap.he_cap_elem.phy_cap_info[0] &
+	      (IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_40MHZ_IN_2G |
+	       IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_40MHZ_80MHZ_IN_5G |
+	       IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_160MHZ_IN_5G)))
+		memcpy(n, &map->only_20mhz, sizeof(n));
+	for (i = ARRAY_SIZE(n) - 1; i >= 0; i--)
+		if (u8_get_bits(n[i], IEEE80211_EHT_MCS_NSS_RX) >= streams)
+			return 7 + 2 * i;
+	return -1;
 }
 
 /*
@@ -435,6 +473,8 @@ static u16 b67_rc_sta_mcs(const struct ieee80211_sta *sta, u8 format,
 		map = map >> 2 * s & 3;
 		return map == IEEE80211_VHT_MCS_NOT_SUPPORTED ?
 		       0 : GENMASK(7 + map, 0);
+	case B67_FORMAT_EHT:
+		return BIT(b67_rc_eht_mcs(sta, bw, s + 1) + 1) - 1;
 	default:
 		map = le16_to_cpu(bw == 3 ? he->rx_mcs_160 : he->rx_mcs_80);
 		map = map >> 2 * s & 3;
@@ -446,13 +486,13 @@ static u16 b67_rc_sta_mcs(const struct ieee80211_sta *sta, u8 format,
 /*
  * The GIs of a format at a bandwidth that the station takes and the user
  * leaves, a bit for each B67_RC_GI_*. Every station of HE takes those of HE
- * (b67_rc_he_gis()) [std]; its 3.2 us, with ax_he32, is not taken where DL
- * OFDMA may make the station a user: an HE MU PPDU has the GI of its lower-RU
- * user's entry 0, and only 0.8 and 1.6 us were seen there (ofdma-dl.md 16.14
- * Q16 [M]). The mask of it is refused with ax_dlofdma there
- * (b67_op_set_bitrate_mask()), and a station that has one of before is no user
- * (b67_ofdma_stays()). That of VHT at 20 and 40 MHz is in the HT capabilities,
- * as minstrel_ht has it.
+ * (b67_rc_he_gis()), and one of EHT the same of EHT [std]; its 3.2 us, with
+ * ax_he32, is not taken where DL OFDMA may make the station a user: an HE MU
+ * PPDU has the GI of its lower-RU user's entry 0, and only 0.8 and 1.6 us were
+ * seen there (ofdma-dl.md 16.14 Q16 [M]). The mask of it is refused with
+ * ax_dlofdma there (b67_op_set_bitrate_mask()), and a station that has one of
+ * before is no user (b67_ofdma_stays()). That of VHT at 20 and 40 MHz is in the
+ * HT capabilities, as minstrel_ht has it.
  */
 static u8 b67_rc_gis(const struct b67_wl *wl,
 		     const struct ieee80211_sta *sta, u8 format, u8 bw)
@@ -464,7 +504,7 @@ static u8 b67_rc_gis(const struct b67_wl *wl,
 	bool sgi;
 	u8 gis;
 
-	if (format == B67_FORMAT_HE) {
+	if (format >= B67_FORMAT_HE) {
 		gis = b67_rc_he_gis(mask);
 		if (b67_ofdma_on(wl) && !b67_rc_mask_longest(mask))
 			gis &= ~BIT(B67_RC_GI_LONGEST);
@@ -483,7 +523,8 @@ static u8 b67_rc_gis(const struct b67_wl *wl,
 
 /*
  * Whether the station takes LDPC in the format: of HT where it says so and the
- * band does (mac80211 leaves it only then), of VHT and HE where it says so
+ * band does (mac80211 leaves it only then), of VHT and HE where it says so; EHT
+ * has no bit of its own [std]
  */
 static bool b67_rc_ldpc(const struct ieee80211_sta *sta, u8 format)
 {
@@ -515,7 +556,8 @@ static bool b67_rc_stbc(const struct ieee80211_sta *sta, u8 format)
  * mac80211 leaves that of VHT only where the band has the SU beamformer. Of
  * HE with LDPC alone: no station of BCC was captured, so the stock driver's
  * sounding of one (link word 10) and its beamformed entries of BCC are not
- * known [U]. That keeps it out of DL OFDMA too (b67_ofdma_stays()).
+ * known [U]. That keeps it out of DL OFDMA too (b67_ofdma_stays()). None in
+ * EHT, whose sounding is not there.
  */
 bool b67_rc_bfee(const struct ieee80211_sta *sta, u8 format)
 {
@@ -653,7 +695,7 @@ static bool b67_rc_add_mcs(struct b67_rc *rc, const struct b67_wl *wl,
 			     wl->ax.txchain))
 		return false;
 	r.rate.bf = bf;
-	if (format == B67_FORMAT_HE)
+	if (format >= B67_FORMAT_HE)
 		r.rate.color = b67_sta_color(wl, s);
 	/*
 	 * The AP of the station interface: see b67_rate_plcp(). Not a TDLS
@@ -906,8 +948,8 @@ bool b67_rc_other(const struct b67_rc *rc, const struct b67_wl *wl,
 }
 
 /*
- * Its BSS has a new color, which its HE rates take: the rest stays, as at a
- * change of the power (rates-vht-he.md 10.7)
+ * Its BSS has a new color, which its HE and EHT rates take: the rest stays, as
+ * at a change of the power (rates-vht-he.md 10.7)
  */
 void b67_rc_color(struct b67_rc *rc, u8 color)
 {
@@ -915,7 +957,7 @@ void b67_rc_color(struct b67_rc *rc, u8 color)
 
 	spin_lock_bh(&rc->lock);
 	for (i = 0; i < rc->n; i++)
-		if (rc->r[i].rate.format == B67_FORMAT_HE)
+		if (rc->r[i].rate.format >= B67_FORMAT_HE)
 			rc->r[i].rate.color = color;
 	spin_unlock_bh(&rc->lock);
 }
@@ -935,8 +977,8 @@ void b67_rc_image(struct b67_rc *rc, u8 count, struct b67_rate *rates)
 
 /*
  * A rate as mac80211 and nl80211 have it: of legacy ones the bitrate, of HT
- * the MCS index of all streams, of VHT and HE the MCS and the streams, of HE
- * the GI. The width is that of the PPDU.
+ * the MCS index of all streams, of the others the MCS and the streams, of HE
+ * and EHT the GI, whose codes are the same. The width is that of the PPDU.
  */
 static void b67_rc_rate_info(const struct b67_rc_rate *r,
 			     struct rate_info *info)
@@ -950,6 +992,12 @@ static void b67_rc_rate_info(const struct b67_rc_rate *r,
 
 	*info = (struct rate_info) { .bw = b67_bws[rate->bw] };
 	switch (rate->format) {
+	case B67_FORMAT_EHT:
+		info->flags = RATE_INFO_FLAGS_EHT_MCS;
+		info->mcs = rate->mcs;
+		info->nss = rate->streams;
+		info->eht_gi = he_gi[b67_rc_g(rate)];
+		return;
 	case B67_FORMAT_HE:
 		info->flags = RATE_INFO_FLAGS_HE_MCS;
 		info->mcs = rate->mcs;
@@ -1419,17 +1467,20 @@ static bool b67_rc_at_gi(const struct b67_rc *rc,
  * (rates-vht-he.md 10.5, 10.8, 10.9 Q1). It has none from two streams at HE
  * MCS 7 to 11 and VHT 6 to 8. Of HT only MCS 7 and 12 were seen, each probing
  * the other (rates-ax-qa.md), as VHT does; from one stream at MCS 4 to 6 it is
- * inferred to be as VHT too, whose rates these are.
+ * inferred to be as VHT too, whose rates these are. None was seen of EHT: up to
+ * MCS 11 it has HE's, as the rates are the same.
  */
-static const s8 b67_rc_probes[B67_RC_STREAMS][3][B67_RC_MCSES] = {
+static const s8 b67_rc_probes[B67_RC_STREAMS][4][B67_RC_MCSES] = {
 	{
-		{ -1, -1, -1, -1, 2, 3, 4, 4, -1, -1, -1, -1 },
-		{ -1, -1, -1, -1, 2, 3, 4, 4, 5, 5, -1, -1 },
-		{ -1, -1, -1, 1, 2, 3, 4, 4, 5, 5, 5, 6 },
+		{ -1, -1, -1, -1, 2, 3, 4, 4, -1, -1, -1, -1, -1, -1 },
+		{ -1, -1, -1, -1, 2, 3, 4, 4, 5, 5, -1, -1, -1, -1 },
+		{ -1, -1, -1, 1, 2, 3, 4, 4, 5, 5, 5, 6, -1, -1 },
+		{ -1, -1, -1, 1, 2, 3, 4, 4, 5, 5, 5, 6, -1, -1 },
 	}, {
-		{ -1, -1, -1, -1, 7, -1, -1, -1, -1, -1, -1, -1 },
-		{ -1, -1, 4, 5, 7, 9, -1, -1, -1, -1, -1, -1 },
-		{ -1, -1, 4, 5, 7, 10, 11, -1, -1, -1, -1, -1 },
+		{ -1, -1, -1, -1, 7, -1, -1, -1, -1, -1, -1, -1, -1, -1 },
+		{ -1, -1, 4, 5, 7, 9, -1, -1, -1, -1, -1, -1, -1, -1 },
+		{ -1, -1, 4, 5, 7, 10, 11, -1, -1, -1, -1, -1, -1, -1 },
+		{ -1, -1, 4, 5, 7, 10, 11, -1, -1, -1, -1, -1, -1, -1 },
 	},
 };
 
@@ -1814,7 +1865,7 @@ void b67_rc_dump(struct b67_rc *rc, struct seq_file *s)
 			   rc->mu_part, B67_RC_SHARE);
 	/* As its records have it (b67_rc_color()) */
 	for (i = 0; i < rc->n; i++)
-		if (rc->r[i].rate.format == B67_FORMAT_HE) {
+		if (rc->r[i].rate.format >= B67_FORMAT_HE) {
 			seq_printf(s, "colour of the HE rates: %u\n",
 				   rc->r[i].rate.color);
 			break;
@@ -1823,6 +1874,7 @@ void b67_rc_dump(struct b67_rc *rc, struct seq_file *s)
 		r = &rc->r[i];
 		if (r->rate.format > B67_FORMAT_HT)
 			seq_printf(s, "%s MCS %u of %u streams",
+				   r->rate.format == B67_FORMAT_EHT ? "EHT" :
 				   r->rate.format == B67_FORMAT_HE ?
 				   "HE" : "VHT", r->rate.mcs, r->rate.streams);
 		else if (r->rate.format == B67_FORMAT_HT)
@@ -1832,7 +1884,7 @@ void b67_rc_dump(struct b67_rc *rc, struct seq_file *s)
 		if (r->rate.bw)
 			seq_printf(s, " at %u MHz", 20 << r->rate.bw);
 		if (b67_rc_sgi(&r->rate))
-			seq_puts(s, r->rate.format == B67_FORMAT_HE ?
+			seq_puts(s, r->rate.format >= B67_FORMAT_HE ?
 				 ", GI 0.8 us" : ", short GI");
 		else if (b67_rc_g(&r->rate) == B67_RC_GI_LONGEST)
 			seq_puts(s, ", GI 3.2 us");

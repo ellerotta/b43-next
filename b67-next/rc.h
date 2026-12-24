@@ -13,15 +13,18 @@ struct b67_wl;
 struct seq_file;
 
 /*
- * Rates to choose from for a station at most: 12 MCS of each of two streams
- * with each of three GIs (of HE, b67_rc_gi()), and the last one
+ * Rates to choose from for a station at most: 14 MCS (of EHT) of each of two
+ * streams with each of three GIs (of HE and EHT, b67_rc_gi()), and the last one
  */
-#define B67_RC_RATES			73
+#define B67_RC_RATES			85
 
 /* Of a station's rate record: as many as its counter tells apart */
 #define B67_RC_IMAGES			16
 
-/* What the user leaves of the rates, as in cfg80211_bitrate_mask */
+/*
+ * What the user leaves of the rates, as in cfg80211_bitrate_mask, which has none
+ * of EHT in 6.12: those of HE are its too (b67_rc_mask_mcs())
+ */
 struct b67_rc_mask {
 	u32 legacy;
 	u8 ht[2];
@@ -79,7 +82,7 @@ struct b67_rc {
 	/* Those that the rates were set up for: the mutex; bw also the lock */
 	u8 bw;				/* IEEE80211_STA_RX_BW_* */
 	u8 nss;
-	bool all_vht;			/* All rates are of VHT or HE */
+	bool all_vht;			/* All rates are of VHT or newer */
 	u8 format;			/* B67_FORMAT_*, of the first one */
 	enum ieee80211_smps_mode smps;
 
