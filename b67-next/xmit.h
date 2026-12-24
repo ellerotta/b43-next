@@ -9,7 +9,7 @@
 #include "main.h"
 
 /* The words of a TX status that are kept: of the AX cores all, 8 */
-#define B67_TXS_RAW		12
+#define B67_TXS_RAW		13
 
 /*
  * A TX status, as xmit.c's b67_txs_fill() decodes it (tx.md 5.2), or
@@ -270,6 +270,9 @@ void b67_tx_join(struct b67_tx *tx, struct b67_sta *sta);
 int b67_tx_ul_post(struct b67_tx *tx, u16 chanspec, u16 event,
 		   const struct b67_ul_user *u);
 void b67_tx_ul_user(struct b67_tx *tx, u8 slot, bool on);
+bool b67_tx_ul_wait(struct b67_tx *tx);
+void b67_tx_ul_good(struct b67_tx *tx, u8 slot, unsigned int *mpdus,
+		    unsigned int *good);
 unsigned int b67_tx_ul_trig(struct b67_tx *tx, u8 slot, int len,
 			    struct b67_ul_trig *trig);
 void b67_tx_ul_counts(struct b67_tx *tx, u32 *c);

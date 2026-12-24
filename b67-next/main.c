@@ -503,7 +503,7 @@ MODULE_PARM_DESC(ax_dlofdma,
 bool b67_modparam_ax_ulofdma;
 module_param_named(ax_ulofdma, b67_modparam_ax_ulofdma, bool, 0444);
 MODULE_PARM_DESC(ax_ulofdma,
-		 "802.11ax: UL OFDMA of two HE stations of one BSS at 40 MHz on both bands and at 80 MHz, triggered by the microcode (default off)");
+		 "802.11ax: UL OFDMA of two HE stations of one BSS at 40 MHz on both bands and at 80 MHz, triggered by the microcode (default off). On the BCM6764 of up to four of the first BSS");
 
 /*
  * With ax_ulofdma, for A/B tests of the trigger rate (ULTRIG.md): where b67's
@@ -2363,8 +2363,7 @@ static u16 b67_sta_bss_key(const struct b67_wl *wl,
  * supplicant has it from the setup, as an AP's record of a client has the
  * client's [I]: no two records with the own one.
  */
-static u16 b67_sta_aid(const struct b67_wl *wl,
-		       const struct ieee80211_sta *sta)
+u16 b67_sta_aid(const struct b67_wl *wl, const struct ieee80211_sta *sta)
 {
 	const struct b67_sta *s = b67_sta_priv(sta);
 
@@ -2442,6 +2441,8 @@ static int b67_sta_add(struct b67_wl *wl, struct ieee80211_vif *vif,
 	s->ul_trigs = 0;
 	/* None: so its first record begins anew */
 	s->ul_om = 0;
+	s->ul_count = 0;
+	s->ul_hold = 0;
 	s->ul_restart = false;
 	s->ul_back = false;
 	memset(&s->agg, 0, sizeof(s->agg));
@@ -4989,7 +4990,8 @@ static void b67_watch_slots(char *buf, size_t size,
  * wedged the MAC either way (rc.c's ax_txbf); with this, a beamformee's report
  * wedges it once at most. The line names every slot that had them: which
  * station's sounding wedged the MAC is not known here. A microcode fatal
- * error (@fatal) is such a wedge, seen at once.
+ * error (@fatal) is such a wedge, seen at once. The 802.11be cores' UL OFDMA,
+ * which has not run on the hardware, goes the same way.
  */
 static void b67_watch_txbf(struct b67_wl *wl, bool fatal)
 {
@@ -5004,9 +5006,10 @@ static void b67_watch_txbf(struct b67_wl *wl, bool fatal)
 		return;
 	mutex_lock(&wl->mutex);
 	b67_for_each_sta(ap, sta, i) {
-		/* A user of the 802.11be cores' DL OFDMA */
-		if (wl->chip->be && sta->dl_link)
-			w->txbf_dl = true;
+		/* A user of the 802.11be cores' OFDMA */
+		if (wl->chip->be &&
+		    (sta->dl_link || b67_ul_user(&ap->ul, i)))
+			w->txbf_mu = true;
 		else if (!b67_rc_steered(&sta->rc))
 			continue;
 		__set_bit(i, w->txbf_slots);
@@ -5014,7 +5017,7 @@ static void b67_watch_txbf(struct b67_wl *wl, bool fatal)
 	for (i = 0; o->state != B67_OFDMA_OFF && i < o->layout->users; i++)
 		if (b67_ofdma_sta(wl, i)) {
 			__set_bit(o->slot[i], w->txbf_slots);
-			w->txbf_dl = true;
+			w->txbf_mu = true;
 		}
 	mutex_unlock(&wl->mutex);
 	if (bitmap_empty(w->txbf_slots, B67_STAS))
@@ -5025,7 +5028,7 @@ static void b67_watch_txbf(struct b67_wl *wl, bool fatal)
 	b67_watch_slots(s, sizeof(s), w->txbf_slots);
 	dev_warn(&wl->core->dev, "Beamforming and DL OFDMA off until the module is reloaded: a %s while %s beamformed%s\n",
 		 fatal ? "microcode fatal error" : "TX stall", s,
-		 w->txbf_dl ? " or in DL OFDMA" : "");
+		 w->txbf_mu ? " or in OFDMA" : "");
 }
 
 /*
@@ -5354,7 +5357,7 @@ void b67_watch_dump(struct b67_wl *wl, struct seq_file *m)
 		b67_watch_slots(s, sizeof(s), w->txbf_slots);
 		seq_printf(m, "beamforming and DL OFDMA off: a %s while %s beamformed%s\n",
 			   w->txbf_fatal ? "microcode fatal error" : "stall",
-			   s, w->txbf_dl ? " or in DL OFDMA" : "");
+			   s, w->txbf_mu ? " or in OFDMA" : "");
 	}
 	if (w->restarts)
 		seq_printf(m, "last restart %u ms ago\n",
@@ -8203,7 +8206,8 @@ static const struct b67_chip b67_chips[] = {
 		.cm7_data	= "smac_data_mu139",
 		.phydsp		= "phydsp_11be_2x2_itcm",
 		.chanspec	= { 0xe02a, 0xe02a },	/* 36/80 */
-		.caps		= B67_CAP_AMSDU_TX | B67_CAP_TXBF,
+		.caps		= B67_CAP_AMSDU_TX | B67_CAP_TXBF |
+				  B67_CAP_UL_OFDMA,
 		.amt_entries	= 512,
 		.pmq_words	= 512,
 		.keys		= 512,
@@ -8227,7 +8231,8 @@ static const struct b67_chip b67_chips[] = {
 		.cm7_data	= "smac_data_mu140",
 		.phydsp		= "phydsp_11be_2x2_itcm",
 		.chanspec	= { 0x1006, 0x1006 },	/* 6/20 */
-		.caps		= B67_CAP_AMSDU_TX | B67_CAP_TXBF,
+		.caps		= B67_CAP_AMSDU_TX | B67_CAP_TXBF |
+				  B67_CAP_UL_OFDMA,
 		.amt_entries	= 512,
 		.pmq_words	= 512,
 		.keys		= 512,

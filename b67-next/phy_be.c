@@ -1420,6 +1420,7 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running)
 	wl->ax.tbl_gate_depth = 0;
 	b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_CHAN, chanspec);
 	b67_shmx_write16(wl, B67_SHMX_CHANSPEC, chanspec);
+	b67_be_ul_chanspec(wl, chanspec);
 	b67_phy_be_switch_analog(wl, true);
 	bcmn_awrite32(core, BCMN_IOCTL,
 		      (bcmn_aread32(core, BCMN_IOCTL) &

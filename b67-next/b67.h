@@ -850,7 +850,7 @@ struct b67_sta {
 	u32 gen;			/* Of the slot, with its frames */
 	u16 vht_mpdu;			/* Its VHT MPDU length, in bytes, or 0 */
 	u32 assoc;			/* Its association, in their order */
-	u16 dl_link;			/* Of DL OFDMA: bits of its link record; BE: 1 */
+	u16 dl_link;			/* Of DL OFDMA: its link's bits; BE: 1 */
 	/* Of b67_tx_mu_run(), with the TX lock held; benched also without */
 	unsigned int mu_run;
 	unsigned long mu_since;		/* Its first one, in jiffies */
@@ -905,6 +905,7 @@ struct b67_sta {
 		u32 ul_tb_nulls;
 		u32 ul_stamp;
 		bool ul_stamped;
+		u8 ul_su_mcs;	/* BE: of its last HE SU PPDU, for 2 SS */
 		/*
 		 * With the mutex held: whether it had a status of a trigger;
 		 * whether it was admitted since its association (ax_ultrig);
@@ -932,6 +933,8 @@ struct b67_sta {
 	u32 ul_trigs;
 	u8 ul_nss;
 	u16 ul_om;
+	u8 ul_count;			/* BE: of its rates */
+	u8 ul_hold;			/* BE: ticks until a higher MCS */
 	bool ul_restart;
 	bool ul_back;
 	struct b67_agg agg;
@@ -1016,6 +1019,14 @@ struct b67_ofdma {
 /* A user's new streams (15.6 [M]): its record alone, with no block */
 #define B67_UL_EVENT_UPDATE		0x0021
 /*
+ * Of the 802.11be cores [L], the kind in the low bits [the CM7's code]: 1 a
+ * user, 2 none; 0x10 with bytes, 0x20 with rates, 0x200 a new one
+ */
+#define B67_BE_UL_EVENT_ADMIT		0x0231
+#define B67_BE_UL_EVENT_RATES		0x0021
+/* The most users at once: as in a trigger; the stock driver's were two [L] */
+#define B67_BE_UL_USERS			4
+/*
  * A user's record of an event (9.2.1 [M]): its index (h0), which the
  * per-user trigger statuses have too, and which is taken to be the station's
  * link record, b67's slot (9.2.1 [I]: the order of the joins; `wl umsched`'s
@@ -1026,6 +1037,10 @@ struct b67_ofdma {
  */
 struct b67_ul_user {
 	u8 index;
+	/* Of the 802.11be cores: the AID, a count of the rates, the TX MCSes */
+	u16 aid;
+	u8 count;
+	u16 mcs_map;
 	u8 mcs;
 	u8 nss;
 	u8 rssi;
@@ -1732,14 +1747,15 @@ struct b67_watch {
 	unsigned int holds;
 	unsigned int wedged;
 	/*
-	 * No beamforming and no users of DL OFDMA until the reload: a stall
-	 * came while a station had beamformed rates or was a user
-	 * (b67_watch_txbf()). Read without the wiphy lock.
+	 * No beamforming and no users of DL OFDMA until the reload, nor of UL
+	 * OFDMA on the 802.11be cores: a stall came while a station had
+	 * beamformed rates or was a user (b67_watch_txbf()). Read without the
+	 * wiphy lock.
 	 */
 	bool txbf_off;
 	/* The slots of those stations; set before txbf_off */
 	DECLARE_BITMAP(txbf_slots, B67_STAS);
-	bool txbf_dl;			/* One was a user; set before it too */
+	bool txbf_mu;			/* One was a user; set before it too */
 	bool txbf_fatal;		/* At a fatal error; set before it too */
 	enum b67_restart_why why;	/* Of the last restart */
 	/* Since the up: the MAC did not stop for a change, now lost */

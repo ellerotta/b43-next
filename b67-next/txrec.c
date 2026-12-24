@@ -302,7 +302,7 @@ static const struct b67_rec_map b67_rec_map_be = {
 /* As the operating mode of a station (OM Control), in the upper half */
 #define B67_LINK_BE_W1_RX_NSS		GENMASK(19, 16)	/* Less 1 */
 #define B67_LINK_BE_W1_BW		GENMASK(24, 22)
-#define B67_LINK_BE_W1_NO_UL_MU		BIT(25)		/* Inferred */
+#define B67_LINK_BE_W1_UNK_25		BIT(25)		/* Of HE stations */
 #define B67_LINK_BE_W1_TX_NSS		GENMASK(31, 28)	/* Less 1 */
 /* The limits of its A-MPDUs: the length as a power of two, and the MPDUs */
 #define B67_LINK_BE_W2_LEN		GENMASK(21, 16)
@@ -1483,7 +1483,7 @@ static void b67_link_words_be(u32 *words, const struct b67_link *link,
 
 	om = FIELD_PREP(B67_LINK_BE_W1_BW, link->bw);
 	if (he)
-		om |= B67_LINK_BE_W1_NO_UL_MU |
+		om |= B67_LINK_BE_W1_UNK_25 |
 		      FIELD_PREP(B67_LINK_BE_W1_RX_NSS, link->nss - 1) |
 		      FIELD_PREP(B67_LINK_BE_W1_TX_NSS, link->nss - 1);
 	words[0] = B67_LINK_BE_W0_UNK | B67_LINK_BE_W0_VALID | link->bss |

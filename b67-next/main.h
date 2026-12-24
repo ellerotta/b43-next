@@ -67,6 +67,7 @@ int __b67_sta_link(struct b67_wl *wl, struct ieee80211_sta *sta,
 		   bool part, bool moved);
 int b67_sta_link(struct b67_wl *wl, struct ieee80211_sta *sta, bool part);
 int b67_sta_rates(struct b67_wl *wl, struct b67_sta *s);
+u16 b67_sta_aid(const struct b67_wl *wl, const struct ieee80211_sta *sta);
 bool b67_sta_bw_waits(const struct b67_wl *wl, const struct b67_sta *s);
 void b67_sta_changed(struct b67_wl *wl, struct b67_sta *s, unsigned int stale,
 		     bool bw);

@@ -54,6 +54,7 @@ void b67_be_cm7_resume(struct b67_wl *wl);
 
 /* be_mu.c: beamforming and OFDMA */
 void b67_be_mu_words(struct b67_wl *wl, bool dlofdma);
+void b67_be_ul_chanspec(struct b67_wl *wl, u16 chanspec);
 void b67_be_mu_dump(struct b67_wl *wl, struct seq_file *m);
 
 #endif /* B67_BE_H_ */

@@ -307,6 +307,7 @@ MODULE_PARM_DESC(ax_tx_log,
 #define B67_BE_QUEUES			128
 #define B67_BE_QUEUE_SELF		0
 #define B67_BE_QUEUE_GROUP		1
+#define B67_BE_QUEUE_UL			2	/* Of UL OFDMA's descriptors */
 #define B67_BE_QUEUE_STA		4
 #define B67_BE_INDQSEL(q)		((q) << 8)
 #define B67_BE_AQM_SLOTS		2048
@@ -350,6 +351,8 @@ MODULE_PARM_DESC(ax_be_queues,
 #define B67_UL_HDR_UNK_1C		0x0005
 /* Frames in flight on 0x25 at most: two events' */
 #define B67_UL_BUFS			8
+/* The longest wait for their statuses (policy) */
+#define B67_UL_WAIT_MS			50
 
 struct b67_ul_frame {
 	__le32 prefix;
@@ -400,6 +403,39 @@ static const struct {
 };
 
 /*
+ * On the 802.11be cores the CM7 takes the descriptors in, from a queue of
+ * their own. The form is the same [L: 49 of the stock driver's, of three
+ * stations at 80 MHz]: an admission and an eviction have one of zeros after
+ * theirs, new rates have none. Of it the CM7 reads [its code] the event's kind
+ * (B67_UL_EVENT_*), the link record's index (h0), a place of the user, or
+ * 0xffff for the one that it finds (h1), h13, and from h14 on:
+ * - h14: the rate that it starts with, and a count of the rates;
+ * - h16 to h19: the rates from that one down, the last one marked, the second
+ *   with a target RSSI too, which is stock's of h13 at first and later up to
+ *   19 dB under it; here it is that of h13;
+ * - h20 to h23: the MCSes that the station sends of 1 to 4 streams.
+ * Bytes (h6) are of an admission alone. Of h9 to h11, stock's have what the
+ * station sent since, by the size and the number of its MPDUs [I]; here they
+ * stay those of an admission.
+ */
+#define B67_BE_UL_HDR_POS		0x10	/* Of the frame: in a list */
+#define  B67_BE_UL_POS_ONE		0x0013	/* The only one of 1 */
+#define B67_BE_UL_REC_BYTES		6
+#define B67_BE_UL_H14_UNK		0x8400
+#define B67_BE_UL_H14_COUNT		GENMASK(14, 12)
+#define B67_BE_UL_REC_RATES		16
+#define  B67_BE_UL_RATE_LAST		BIT(7)
+#define B67_BE_UL_REC_MCS		20
+
+static const struct {
+	u8 h;
+	u16 val;
+} b67_be_ul_rec_unk[] = {
+	{ 1, 0xffff }, { 3, 0xffff }, { 4, 1000 }, { 9, 0x05b4 },
+	{ 10, 0x05b4 }, { 11, 0x0100 },
+};
+
+/*
  * The per-user TX status of a trigger (ofdma-ul.md 9.3, 9.2.1 [M]): frame ID
  * low byte 0xff, queue bits 0x3f with bit 6 set, as no host frame has it, and
  * a count of the triggers in bits 15:8. Package 1 word 0 bits 15:12 are the
@@ -429,6 +465,19 @@ static const struct {
 #define B67_UL_TRIG_W4_MPDUS		GENMASK(31, 16)
 #define B67_UL_TRIG_W5_NULLS		GENMASK(31, 24)
 #define B67_UL_TRIG_W6_RSSI		GENMASK(23, 16)
+
+/*
+ * The same of the 802.11be cores [L: 7100 of the stock driver's, 4000 of them
+ * of triggers for two stations]: the count of the triggers in w0
+ * bits 31:24, the trigger's users less 1 in 15:12 and the status's place in
+ * 11:8. w2 has the MPDUs of the user's part of the HE TB PPDU and those of
+ * them that were good, w8 and w9 the Common Info, w12 the User Info.
+ */
+#define B67_BE_TRIG_W0_COUNT		GENMASK(31, 24)
+#define B67_BE_TRIG_W0_USERS		GENMASK(15, 12)
+#define B67_BE_TRIG_W2_MPDUS		GENMASK(15, 0)
+#define B67_BE_TRIG_W2_GOOD		GENMASK(31, 16)
+#define B67_BE_TRIG_UI_AID		GENMASK(11, 0)
 
 /* Bits of word 0 of either package of a TX status */
 #define B67_TXS_VALID			BIT(0)
@@ -725,11 +774,15 @@ struct b67_tx_ul {
 		unsigned int trig_other;	/* Of an index that is no user's */
 		unsigned int trig_unk_stock;	/* With w3 bits 11:8 stock's 6 */
 		u16 trig_unk_seen;	/* The values of those bits, by bit */
-		u16 trig_cookie;
+		u8 trig_seen;		/* The count of the last one */
 		u32 trig_last[8];
 	);
 	/* The slots of the users, whose triggers' statuses are kept */
 	DECLARE_BITMAP(users, B67_STAS);
+	/* BE: their AIDs, and the MPDUs of their triggers, taken by the tick */
+	u16 aid[B67_STAS];
+	unsigned int mpdus[B67_STAS];
+	unsigned int good[B67_STAS];
 	seqcount_spinlock_t seq;
 	/* Of each slot since its station joined: the latest at trig_n - 1 */
 	struct b67_ul_trig trig[B67_STAS][B67_UL_TRIGS];
@@ -1847,6 +1900,110 @@ static void b67_tx_ul_frame(struct b67_tx *tx, u16 chanspec, u16 event,
 		    aqm_dma + ul->aqm_wr * sizeof(*aqm));
 }
 
+/* The rates and the rest of a user's record for the CM7 */
+static void b67_be_ul_record(struct b67_ul_frame *f, u16 event,
+			     const struct b67_ul_user *u)
+{
+	static const u16 mcses[] = { 0x00ff, 0x03ff, 0x0fff, 0x0000 };
+	/* The MCSes of h16 to h19 under that of h14, mostly as stock's */
+	static const u8 under[] = { 0, 2, 3, 4 };
+	u16 rate = FIELD_PREP(B67_UL_H14_NSS, u->nss - 1);
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(b67_be_ul_rec_unk); i++)
+		f->rec[b67_be_ul_rec_unk[i].h] =
+			cpu_to_le16(b67_be_ul_rec_unk[i].val);
+	f->rec[B67_UL_REC_INDEX] = cpu_to_le16(u->index);
+	f->rec[B67_BE_UL_REC_BYTES] =
+		cpu_to_le16(event == B67_BE_UL_EVENT_ADMIT);
+	f->rec[B67_UL_REC_H13] = cpu_to_le16(b67_ul_h13(u));
+	f->rec[B67_UL_REC_H14] =
+		cpu_to_le16(B67_BE_UL_H14_UNK | rate | u->mcs |
+			    FIELD_PREP(B67_BE_UL_H14_COUNT, u->count));
+	for (i = 0; i < ARRAY_SIZE(under); i++) {
+		bool last = i == ARRAY_SIZE(under) - 1 || u->mcs <= under[i];
+
+		f->rec[B67_BE_UL_REC_RATES + i] =
+			cpu_to_le16(rate |
+				    (u->mcs - min(u->mcs, under[i])) |
+				    (i == 1 ? u->rssi << 8 : 0) |
+				    (last ? B67_BE_UL_RATE_LAST : 0));
+		if (last)
+			break;
+	}
+	for (i = 0; i < 4; i++)
+		f->rec[B67_BE_UL_REC_MCS + i] =
+			cpu_to_le16(mcses[u->mcs_map >> (2 * i) & 3]);
+}
+
+/* A descriptor of an event for the CM7; with the lock held */
+static void b67_be_ul_frame(struct b67_tx *tx, u16 chanspec, u16 event,
+			    const struct b67_ul_user *u, bool zeros)
+{
+	struct b67_txq *q = &tx->q[B67_BE_QUEUE_UL];
+	struct b67_tx_ul *ul = &tx->ul;
+	unsigned int b = ul->wr % B67_UL_BUFS;
+	struct b67_ul_frame *f = &ul->buf[b];
+	struct b67_ul_post *p = &ul->post[b];
+	u32 addr = lower_32_bits(ul->buf_dma) + b * sizeof(*f);
+	u16 id;
+
+	id = FIELD_PREP(B67_TXH_COOKIE_COUNT, tx->id_counter);
+	tx->id_counter = (tx->id_counter + 1) &
+			 FIELD_MAX(B67_TXH_COOKIE_COUNT);
+	tx->id_posts++;
+
+	memset(f, 0, sizeof(*f));
+	f->id = cpu_to_le16(id | B67_BE_TXS_AQM_UL);
+	f->unk_02 = cpu_to_le16(B67_UL_UNK_17AA);
+	f->chanspec = cpu_to_le16(chanspec);
+	f->tsf = cpu_to_le32(b67_read32(tx->wl, B67_MMIO_REV3PLUS_TSF_LOW));
+	BUILD_BUG_ON(offsetof(struct b67_ul_frame, unk_0c) !=
+		     B67_BE_UL_HDR_POS);
+	put_unaligned_le16(B67_BE_UL_POS_ONE, f->unk_0c);
+	f->unk_1c = cpu_to_le16(B67_UL_HDR_UNK_1C);
+	if (!zeros) {
+		f->event = cpu_to_le16(event);
+		b67_be_ul_record(f, event, u);
+	}
+
+	b67_tx_desc(&q->xmt[q->xmt_wr], NULL,
+		    B67_DMA64_DCTL0_FRAMESTART | B67_DMA64_DCTL0_FRAMEEND |
+		    (q->xmt_wr == B67_XMT_SLOTS - 1 ?
+		     B67_DMA64_DCTL0_DTABLEEND : 0),
+		    sizeof(*f), addr);
+	b67_tx_desc(&q->aqm[q->aqm_wr], NULL,
+		    B67_DMA64_DCTL0_FRAMESTART | B67_DMA64_DCTL0_FRAMEEND |
+		    B67_DMA64_DCTL0_IRQ |
+		    (q->aqm_wr == q->aqm_slots - 1 ?
+		     B67_DMA64_DCTL0_DTABLEEND : 0) |
+		    FIELD_PREP(B67_AQM_C0_CLASS, B67_AQM_CLASS_BE) |
+		    FIELD_PREP(B67_AQM_C0_NXMT, 1) | tx->aqm_coherent |
+		    b67_txq_xmt_ptr(tx, q, q->xmt_wr),
+		    B67_AQM_C1_UNK19 | sizeof(f->rec),
+		    addr + sizeof(f->prefix));
+	q->xmt_wr = (q->xmt_wr + 1) % B67_XMT_SLOTS;
+	q->aqm_wr = (q->aqm_wr + 1) & (q->aqm_slots - 1);
+	if (!q->aqm_wr)
+		q->aqm_wraps = (q->aqm_wraps + 1) &
+			       FIELD_MAX(B67_BE_AQM_INDEX_WRAPS);
+	/* Those in flight are in ul->post, not among the queue's frames */
+	q->aqm_rd = q->aqm_wr;
+	/* The reset clears the rings of a queue that was used */
+	q->posted++;
+	p->id = id;
+	p->event = event;
+	p->index = u->index;
+	p->zeros = zeros;
+	p->trigs = ul->trig_statuses;
+	ul->aid[u->index] = u->aid;
+	ul->xmt_wr = q->xmt_wr;
+	ul->aqm_wr = q->aqm_wr;
+	ul->wr++;
+	ul->posted++;
+	b67_txq_ring(tx, B67_BE_QUEUE_UL);
+}
+
 /*
  * The frames of half an event of UL OFDMA (ofdma-ul.md 9.2 step 1 [M]): the
  * record of @u, which @event says is an admission or an eviction, then one of
@@ -1868,6 +2025,10 @@ int b67_tx_ul_post(struct b67_tx *tx, u16 chanspec, u16 event,
 	} else if (ul->wr - ul->rd > B67_UL_BUFS - 1 - zeros) {
 		ul->busy++;
 		err = -EBUSY;
+	} else if (tx->be) {
+		b67_be_ul_frame(tx, chanspec, event, u, false);
+		if (event != B67_BE_UL_EVENT_RATES)
+			b67_be_ul_frame(tx, chanspec, event, u, true);
 	} else {
 		b67_tx_ul_frame(tx, chanspec, event, u, false);
 		if (zeros)
@@ -1875,6 +2036,40 @@ int b67_tx_ul_post(struct b67_tx *tx, u16 chanspec, u16 event,
 	}
 	spin_unlock_bh(&tx->lock);
 	return err;
+}
+
+static bool b67_tx_ul_idle(struct b67_tx *tx)
+{
+	bool idle;
+
+	spin_lock_bh(&tx->lock);
+	idle = tx->ul.wr == tx->ul.rd || !tx->on;
+	spin_unlock_bh(&tx->lock);
+	return idle;
+}
+
+/* Until the CM7 has taken all posts in, for a while at most; whether it has */
+bool b67_tx_ul_wait(struct b67_tx *tx)
+{
+	return wait_event_timeout(tx->drained, b67_tx_ul_idle(tx),
+				  msecs_to_jiffies(B67_UL_WAIT_MS));
+}
+
+/*
+ * The MPDUs that the triggers of the slot's station brought since the last
+ * call, and how many of them were good; of the 802.11be cores
+ */
+void b67_tx_ul_good(struct b67_tx *tx, u8 slot, unsigned int *mpdus,
+		    unsigned int *good)
+{
+	struct b67_tx_ul *ul = &tx->ul;
+
+	spin_lock_bh(&tx->lock);
+	*mpdus = ul->mpdus[slot];
+	*good = ul->good[slot];
+	ul->mpdus[slot] = 0;
+	ul->good[slot] = 0;
+	spin_unlock_bh(&tx->lock);
 }
 
 /*
@@ -1926,6 +2121,8 @@ unsigned int b67_tx_ul_trig(struct b67_tx *tx, u8 slot, int len,
 static void b67_tx_ul_clear(struct b67_tx *tx, u8 slot)
 {
 	__clear_bit(slot, tx->ul.users);
+	tx->ul.mpdus[slot] = 0;
+	tx->ul.good[slot] = 0;
 	write_seqcount_begin(&tx->ul.seq);
 	memset(tx->ul.trig[slot], 0, sizeof(tx->ul.trig[slot]));
 	tx->ul.trig_n[slot] = 0;
@@ -4328,6 +4525,8 @@ static void b67_tx_ul_back(struct b67_tx *tx,
 		ul->lost += i - ul->rd;
 		ul->rd = i + n;
 		ul->back += n;
+		if (tx->be)
+			tx->q[B67_BE_QUEUE_UL].done += n;
 		ul->not_one += stat->mpdus != 1;
 		memcpy(ul->last, stat->raw, sizeof(ul->last));
 		return;
@@ -4335,25 +4534,13 @@ static void b67_tx_ul_back(struct b67_tx *tx,
 	ul->no_frame++;
 }
 
-/*
- * A per-user status of a trigger of the microcode's (ofdma-ul.md 9.3 [M]):
- * not of a host frame, nothing to reclaim. What it has of the trigger is kept
- * for the user's slot, which is its index (b67_ul_user).
- */
-static void b67_tx_ul_trig_status(struct b67_tx *tx,
-				  const struct b67_txstatus *stat)
+/* A status of a trigger of @users, the @count-th modulo 256 */
+static void b67_tx_ul_trig_count(struct b67_tx_ul *ul, u8 count,
+				 unsigned int users, const u32 *w)
 {
-	struct b67_tx_ul *ul = &tx->ul;
-	const u32 *w = stat->raw;
-	unsigned int users = FIELD_GET(B67_UL_TRIG_W0_USERS, w[0]);
-	unsigned int index = FIELD_GET(B67_UL_TRIG_W3_INDEX, w[3]);
-	unsigned int unk = FIELD_GET(B67_UL_TRIG_W3_UNK, w[3]);
-	u8 count = FIELD_GET(B67_UL_TRIG_COOKIE_COUNT, stat->cookie);
 	u8 step = count - ul->trig_at;
-	struct b67_ul_trig *t;
 
-	if (!ul->trig_statuses ||
-	    count != FIELD_GET(B67_UL_TRIG_COOKIE_COUNT, ul->trig_cookie))
+	if (!ul->trig_statuses || count != ul->trig_seen)
 		ul->trig_events++;
 	/*
 	 * The count steps by one a trigger (9.3 [M]); a step of more than half
@@ -4370,25 +4557,83 @@ static void b67_tx_ul_trig_status(struct b67_tx *tx,
 		ul->trig_at = count;
 	}
 	ul->trig_statuses++;
-	ul->trig_cookie = stat->cookie;
+	ul->trig_seen = count;
 	ul->trig_by[min_t(unsigned int, users, B67_UL_USERS_MAX)]++;
+	memcpy(ul->trig_last, w, sizeof(ul->trig_last));
+}
+
+/* What a user's slot had of a trigger, for b67_tx_ul_trig() */
+static void b67_tx_ul_trig_keep(struct b67_tx_ul *ul, unsigned int slot,
+				u64 ci, u32 ui, u8 rssi)
+{
+	struct b67_ul_trig *t;
+
+	write_seqcount_begin(&ul->seq);
+	t = &ul->trig[slot][ul->trig_n[slot] % B67_UL_TRIGS];
+	t->ci = ci;
+	t->ui = ui & B67_UL_TRIG_W3_UI;
+	t->rssi = rssi;
+	ul->trig_n[slot]++;
+	write_seqcount_end(&ul->seq);
+}
+
+/*
+ * A per-user status of a trigger of the microcode's (ofdma-ul.md 9.3 [M]):
+ * not of a host frame, nothing to reclaim. What it has of the trigger is kept
+ * for the user's slot, which is its index (b67_ul_user).
+ */
+static void b67_tx_ul_trig_status(struct b67_tx *tx,
+				  const struct b67_txstatus *stat)
+{
+	struct b67_tx_ul *ul = &tx->ul;
+	const u32 *w = stat->raw;
+	unsigned int index = FIELD_GET(B67_UL_TRIG_W3_INDEX, w[3]);
+	unsigned int unk = FIELD_GET(B67_UL_TRIG_W3_UNK, w[3]);
+
+	b67_tx_ul_trig_count(ul, FIELD_GET(B67_UL_TRIG_COOKIE_COUNT,
+					   stat->cookie),
+			     FIELD_GET(B67_UL_TRIG_W0_USERS, w[0]), w);
 	ul->trig_unk_stock += unk == B67_UL_TRIG_UNK_STOCK;
 	ul->trig_unk_seen |= BIT(unk);
-	memcpy(ul->trig_last, w, sizeof(ul->trig_last));
 	if (index >= B67_STAS || !test_bit(index, ul->users)) {
 		ul->trig_other++;
 		return;
 	}
-	write_seqcount_begin(&ul->seq);
-	t = &ul->trig[index][ul->trig_n[index] % B67_UL_TRIGS];
-	t->ci = FIELD_GET(B67_UL_TRIG_W1_CI_LO, w[1]) |
-		(u64)FIELD_GET(B67_UL_TRIG_W2_CI_HI, w[2]) << 16;
-	t->ui = w[3] & B67_UL_TRIG_W3_UI;
-	t->rssi = FIELD_GET(B67_UL_TRIG_W6_RSSI, w[6]);
-	ul->trig_n[index]++;
-	write_seqcount_end(&ul->seq);
+	b67_tx_ul_trig_keep(ul, index,
+			    FIELD_GET(B67_UL_TRIG_W1_CI_LO, w[1]) |
+			    (u64)FIELD_GET(B67_UL_TRIG_W2_CI_HI, w[2]) << 16,
+			    w[3], FIELD_GET(B67_UL_TRIG_W6_RSSI, w[6]));
 	ul->trig_mpdus[index] += FIELD_GET(B67_UL_TRIG_W4_MPDUS, w[4]);
 	ul->trig_nulls[index] += FIELD_GET(B67_UL_TRIG_W5_NULLS, w[5]);
+}
+
+/*
+ * The same of the 802.11be cores (B67_BE_TRIG_*): its user is the one with the
+ * AID of its User Info. The target RSSI, above the bits of that which the
+ * status has, is that of all records here.
+ */
+static void b67_be_ul_trig_status(struct b67_tx *tx,
+				  const struct b67_txstatus *stat)
+{
+	struct b67_tx_ul *ul = &tx->ul;
+	const u32 *w = stat->raw;
+	u16 aid = FIELD_GET(B67_BE_TRIG_UI_AID, w[12]);
+	unsigned int slot;
+
+	b67_tx_ul_trig_count(ul, FIELD_GET(B67_BE_TRIG_W0_COUNT, w[0]),
+			     FIELD_GET(B67_BE_TRIG_W0_USERS, w[0]) + 1, w);
+	for_each_set_bit(slot, ul->users, B67_STAS)
+		if (ul->aid[slot] == aid)
+			break;
+	if (slot >= B67_STAS) {
+		ul->trig_other++;
+		return;
+	}
+	ul->mpdus[slot] += FIELD_GET(B67_BE_TRIG_W2_MPDUS, w[2]);
+	ul->trig_mpdus[slot] += FIELD_GET(B67_BE_TRIG_W2_MPDUS, w[2]);
+	ul->good[slot] += FIELD_GET(B67_BE_TRIG_W2_GOOD, w[2]);
+	b67_tx_ul_trig_keep(ul, slot, w[8] | (u64)w[9] << 32, w[12],
+			    B67_UL_RSSI_START);
 }
 
 /*
@@ -4754,6 +4999,14 @@ static void b67_be_handle(struct b67_tx *tx, struct b67_txstatus *stat,
 	struct b67_be_tries *t;
 	struct b67_txq *q;
 
+	if (tx->ul.buf && aqm == B67_BE_TXS_AQM_UL) {
+		b67_tx_ul_back(tx, stat);
+		return;
+	}
+	if (tx->ul.buf && aqm == B67_BE_TXS_AQM_TRIGGER) {
+		b67_be_ul_trig_status(tx, stat);
+		return;
+	}
 	if (aqm == B67_BE_TXS_AQM_UL || aqm == B67_BE_TXS_AQM_TRIGGER ||
 	    qi >= tx->queues) {
 		tx->status_no_frame++;
@@ -5291,11 +5544,15 @@ unsigned int b67_tx_flush_slot(struct b67_tx *tx, u8 slot)
 static void b67_tx_ul_reset(struct b67_tx *tx)
 {
 	struct b67_tx_ul *ul = &tx->ul;
-	unsigned int ring = b67_tx_ring(B67_UL_QUEUE), slot;
+	unsigned int ring, slot;
 
 	memset(&ul->state, 0, sizeof(ul->state));
 	for (slot = 0; slot < B67_STAS; slot++)
 		b67_tx_ul_clear(tx, slot);
+	/* BE's are those of its queue */
+	if (tx->be)
+		return;
+	ring = b67_tx_ring(B67_UL_QUEUE);
 	memset(tx->ring[ring], 0,
 	       B67_XMT_SLOTS * sizeof(struct b67_dmadesc64));
 	memset(tx->ring[ring] + B67_TX_AQM_RING, 0,
@@ -5654,15 +5911,16 @@ static void b67_tx_ul_dump(struct b67_tx *tx, struct seq_file *s)
 {
 	const struct b67_tx_ul *ul = &tx->ul;
 	const struct b67_ul_post *p = &ul->lost_post;
+	u8 queue = tx->be ? B67_BE_QUEUE_UL : B67_UL_QUEUE;
 	unsigned int i;
 
 	seq_printf(s, "UL OFDMA: queue 0x%02x: %u frames posted, %u back, %u lost, %u in flight, %u statuses of none, %u posts refused; XMT slot %u, AQM slot %u; last status ",
-		   B67_UL_QUEUE, ul->posted, ul->back, ul->lost,
+		   queue, ul->posted, ul->back, ul->lost,
 		   ul->wr - ul->rd, ul->no_frame, ul->busy, ul->xmt_wr,
 		   ul->aqm_wr);
 	b67_txs_words(s, ul->last);
 	seq_printf(s, "UL OFDMA: queue 0x%02x: %u statuses of other than one frame; the last frame lost: ",
-		   B67_UL_QUEUE, ul->not_one);
+		   queue, ul->not_one);
 	if (ul->lost)
 		seq_printf(s, "ID 0x%04x, the %s of slot %u of event 0x%04x, %u trigger statuses from its post to the next status; statuses before and after it %08x %08x\n",
 			   p->id, p->zeros ? "zeros after the record" : "record",
@@ -5671,9 +5929,8 @@ static void b67_tx_ul_dump(struct b67_tx *tx, struct seq_file *s)
 	else
 		seq_puts(s, "none\n");
 	if (tx->on) {
-		b67_write32(tx->wl, B67_MMIO_INDQSEL, B67_UL_QUEUE);
-		tx->qsel = B67_UL_QUEUE;
-		seq_printf(s, "UL OFDMA: queue 0x%02x's engines\n", B67_UL_QUEUE);
+		b67_tx_select(tx, tx->be ? B67_BE_INDQSEL(queue) : queue);
+		seq_printf(s, "UL OFDMA: queue 0x%02x's engines\n", queue);
 		b67_tx_dump_engine(tx, s, "XMT", B67_MMIO_XMT);
 		b67_tx_dump_engine(tx, s, "AQM", B67_MMIO_AQM);
 	}

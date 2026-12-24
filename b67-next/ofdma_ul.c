@@ -101,7 +101,8 @@ static bool b67_ul_wide(const struct b67_wl *wl)
 /* Also read without the mutex, in the RX path */
 static bool b67_ul_on(struct b67_wl *wl)
 {
-	return b67_ulofdma(wl) && b67_ofdma_bss(wl);
+	return b67_ulofdma(wl) && b67_ofdma_bss(wl) &&
+	       !(wl->chip->be && READ_ONCE(wl->watch.txbf_off));
 }
 
 /*
@@ -153,15 +154,27 @@ static int b67_ul_mcs_max(const struct ieee80211_sta *sta, unsigned int nss)
  * BSS's address as the transmitter's, and their data came as that of two in the
  * first BSS [M]. No trigger of a nontransmitted BSS was tried [U]. One to users
  * of two BSSes would have one address, so there is none (b67_ul_step()).
+ *
+ * On the 802.11be cores the CM7 has the users, each in a place of its own, so
+ * any slot may be one; of the first BSS alone, as those of DL OFDMA
+ * (b67_be_ofdma_fit()).
  */
 static bool b67_ul_fit(struct b67_wl *wl, struct b67_sta *s)
 {
 	const struct ieee80211_sta *sta = b67_sta_to_sta(s);
 
 	return b67_ofdma_he(wl, s) && !(s->link_om & B67_OM_UL_DIS) &&
-	       b67_rc_he_ldpc(sta) && s->slot < B67_UL_USERS_MAX &&
+	       b67_rc_he_ldpc(sta) &&
+	       (wl->chip->be ? s->bss == wl->ap.first :
+			       s->slot < B67_UL_USERS_MAX) &&
 	       b67_ofdma_bw(wl, s) && b67_ul_mcs_max(sta, 1) >= 0 &&
 	       b67_ul_mcs_max(sta, B67_UL_NSS_MAX) >= 0;
+}
+
+/* The most users that this driver has at once */
+static unsigned int b67_ul_users_max(const struct b67_wl *wl)
+{
+	return wl->chip->be ? B67_BE_UL_USERS : B67_UL_USERS_KNOWN;
 }
 
 /* The station of a user, while it is the one that it was */
@@ -493,11 +506,14 @@ void b67_ul_rx(struct b67_wl *wl, struct sk_buff *skb)
 		ul->rx_tb++;
 		ul->rx_tb_trig += filled;
 		ul->rx_tb_last += last;
+	} else if (st->flag & RX_FLAG_RADIOTAP_HE) {
+		WRITE_ONCE(s->ul_su_mcs, st->nss >= B67_UL_NSS_MAX ?
+					 st->rate_idx : st->rate_idx / 2);
 	}
 
 	/* Once a period: the work looks for the others */
 	if (b67_ul_period(s) == B67_UL_RX_MIN &&
-	    READ_ONCE(ul->n) < B67_UL_USERS_KNOWN) {
+	    READ_ONCE(ul->n) < b67_ul_users_max(wl)) {
 		b67_ap_ul_dirty(&wl->ap);
 		ieee80211_queue_work(wl->hw, &ul->work);
 	}
@@ -524,10 +540,17 @@ static u8 b67_ul_h13_low(const struct b67_ul *ul)
 static void b67_ul_record(struct b67_wl *wl, struct b67_sta *s,
 			  struct b67_ul_user *u)
 {
+	const struct ieee80211_sta *sta = b67_sta_to_sta(s);
+
 	u->index = s->slot;
 	u->nss = b67_ul_nss(s);
-	u->mcs = min_t(int, s->ul_mcs,
-		       b67_ul_mcs_max(b67_sta_to_sta(s), u->nss));
+	u->mcs = min_t(int, s->ul_mcs, b67_ul_mcs_max(sta, u->nss));
+	if (wl->chip->be && wl->ap.ul.mcs_fixed)
+		u->mcs = min(u->mcs, wl->ap.ul.mcs);
+	u->aid = b67_sta_aid(wl, sta);
+	u->count = s->ul_count;
+	u->mcs_map =
+		le16_to_cpu(sta->deflink.he_cap.he_mcs_nss_supp.tx_mcs_80);
 	u->rssi = s->ul_rssi;
 	u->h13_low = b67_ul_h13_low(&wl->ap.ul);
 	u->rx_one = !FIELD_GET(B67_OM_RX_NSS, s->link_om);
@@ -539,13 +562,16 @@ static void b67_ul_record(struct b67_wl *wl, struct b67_sta *s,
 
 /*
  * The UL MCS and target RSSI of a user's last trigger, for its next record;
- * of none before its record began anew
+ * of none before its record began anew. On the 802.11be cores the host has
+ * them (b67_be_ul_rate()).
  */
 static void b67_ul_last(struct b67_wl *wl, struct b67_sta *s)
 {
 	struct b67_ul_trig trig;
 	unsigned int n;
 
+	if (wl->chip->be)
+		return;
 	n = b67_tx_ul_trig(wl->tx, s->slot, -1, &trig);
 	if (!n || n == s->ul_trigs)
 		return;
@@ -619,6 +645,7 @@ static int b67_ul_evict_one(struct b67_wl *wl, unsigned int i)
 		u.mcs = B67_UL_MCS_START;
 		u.nss = B67_UL_NSS_MAX;
 		u.rssi = B67_UL_RSSI_START;
+		u.h13_low = b67_ul_h13_low(ul);
 	}
 	/*
 	 * h13's low byte of its admission: an mcs set since reaches the
@@ -626,15 +653,20 @@ static int b67_ul_evict_one(struct b67_wl *wl, unsigned int i)
 	 * one, or after the station went to one RX stream or back, stock's is
 	 * not known
 	 */
-	u.h13_low = ul->list[i] & 0xff;
-	u.rx_one = !(u.h13_low & B67_UL_H13_UNK_4);
+	if (!wl->chip->be) {
+		u.h13_low = ul->list[i] & 0xff;
+		u.rx_one = !(u.h13_low & B67_UL_H13_UNK_4);
+	}
 	err = b67_tx_ul_post(wl->tx, wl->chanspec, B67_UL_EVENT_EVICT, &u);
 	memmove(&ul->list[i], &ul->list[i + 1], after * sizeof(ul->list[0]));
 	memmove(&ul->slot[i], &ul->slot[i + 1], after * sizeof(ul->slot[0]));
 	memmove(&ul->gen[i], &ul->gen[i + 1], after * sizeof(ul->gen[0]));
 	WRITE_ONCE(ul->n, ul->n - 1);
-	if (!err)
+	if (!err && !wl->chip->be)
 		err = wl->phy->umsched(wl, wl->chanspec, ul->list);
+	/* The CM7 looks for the user by its link record, which may go now */
+	if (!err && wl->chip->be && !b67_tx_ul_wait(wl->tx))
+		dev_warn_ratelimited(&wl->core->dev, "UL OFDMA: an eviction did not come back\n");
 	b67_tx_ul_user(wl->tx, slot, false);
 	ul->evicted++;
 	if (err)
@@ -690,14 +722,18 @@ static void b67_ul_admit(struct b67_wl *wl, const u8 *slots,
 			s->ul_trigs = b67_tx_ul_trigs(wl->tx, s->slot);
 			s->ul_restart = false;
 		}
+		/* The host finds the rate (b67_be_ul_rate()): from its own */
+		if (wl->chip->be)
+			s->ul_mcs = READ_ONCE(s->ul_su_mcs);
 		b67_ul_record(wl, s, &u);
 		b67_om_step(s, B67_OM_STEP_UL);
 		if (i)
 			fsleep(B67_UL_EVENT_GAP_US);
 		/* Its triggers' statuses can come before the block's end */
 		b67_tx_ul_user(wl->tx, s->slot, true);
-		err = b67_tx_ul_post(wl->tx, wl->chanspec, B67_UL_EVENT_ADMIT,
-				     &u);
+		err = b67_tx_ul_post(wl->tx, wl->chanspec,
+				     wl->chip->be ? B67_BE_UL_EVENT_ADMIT :
+						    B67_UL_EVENT_ADMIT, &u);
 		if (err) {
 			b67_tx_ul_user(wl->tx, s->slot, false);
 		} else {
@@ -708,7 +744,9 @@ static void b67_ul_admit(struct b67_wl *wl, const u8 *slots,
 			s->ul_nss = u.nss;
 			s->ul_admitted = true;
 			s->ul_whole = false;
-			err = wl->phy->umsched(wl, wl->chanspec, ul->list);
+			if (!wl->chip->be)
+				err = wl->phy->umsched(wl, wl->chanspec,
+						       ul->list);
 		}
 		if (err) {
 			b67_ul_fail(wl, "admission", s->slot, err);
@@ -720,7 +758,7 @@ static void b67_ul_admit(struct b67_wl *wl, const u8 *slots,
 	ul->admitted += n;
 }
 
-static bool b67_ul_user(const struct b67_ul *ul, unsigned int slot)
+bool b67_ul_user(const struct b67_ul *ul, unsigned int slot)
 {
 	unsigned int i;
 
@@ -847,8 +885,7 @@ static void b67_ul_step(struct b67_wl *wl)
 		b67_ul_evict(wl, false);
 		return;
 	}
-	room = B67_UL_USERS_KNOWN -
-	       min_t(unsigned int, ul->n, B67_UL_USERS_KNOWN);
+	room = b67_ul_users_max(wl) - min(ul->n, b67_ul_users_max(wl));
 	s = ul->n ? b67_ul_sta(wl, 0) : NULL;
 	b67_for_each_bss_on(&wl->ap, bss, i) {
 		if (ul->n && (!s || s->bss != bss))
@@ -1036,7 +1073,8 @@ static int __b67_ul_set(struct b67_wl *wl, const char *name, bool clear,
 	for (i = 0; i < ARRAY_SIZE(b67_ul_knobs); i++)
 		if (!strcmp(name, b67_ul_knobs[i].name))
 			break;
-	if (i == ARRAY_SIZE(b67_ul_knobs))
+	/* The 802.11be cores have the block elsewhere: none of its words */
+	if (i == ARRAY_SIZE(b67_ul_knobs) || wl->chip->be)
 		return -ENOENT;
 	k = &b67_ul_knobs[i];
 	if (clear) {
@@ -1267,6 +1305,41 @@ void b67_ul_file_dump(struct b67_wl *wl, struct seq_file *m)
 }
 
 /*
+ * The UL rate of a user of the 802.11be cores, whose CM7 leaves it to the host
+ * [the stock driver's code]; the steps are this driver's: from the MCS that the
+ * station had by itself, one down where a quarter of the MPDUs of a period was
+ * bad, two where half was, and one up where no more than one in twenty was, but
+ * not for B67_BE_UL_HOLD periods after a step down.
+ */
+#define B67_BE_UL_RATE_MPDUS		32
+#define B67_BE_UL_HOLD			10
+static void b67_be_ul_rate(struct b67_wl *wl, struct b67_sta *s)
+{
+	int max = b67_ul_mcs_max(b67_sta_to_sta(s), b67_ul_nss(s));
+	unsigned int mpdus, good;
+	struct b67_ul_user u;
+
+	b67_tx_ul_good(wl->tx, s->slot, &mpdus, &good);
+	if (mpdus < B67_BE_UL_RATE_MPDUS || wl->ap.ul.mcs_fixed || max < 0)
+		return;
+	if (s->ul_hold)
+		s->ul_hold--;
+	s->ul_mcs = min_t(int, s->ul_mcs, max);
+	if (4 * good < 3 * mpdus && s->ul_mcs) {
+		s->ul_mcs -= min_t(u8, s->ul_mcs, 2 * good < mpdus ? 2 : 1);
+		s->ul_hold = B67_BE_UL_HOLD;
+	} else if (20 * good >= 19 * mpdus && s->ul_mcs < max && !s->ul_hold) {
+		s->ul_mcs++;
+	} else {
+		return;
+	}
+	s->ul_count = (s->ul_count + 1) & 7;
+	b67_ul_record(wl, s, &u);
+	if (b67_tx_ul_post(wl->tx, wl->chanspec, B67_BE_UL_EVENT_RATES, &u))
+		wl->ap.ul.failed++;
+}
+
+/*
  * The survey's once-a-second work, stock's sweep: one user that sent fewer
  * than B67_UL_RX_KEEP MPDUs in the period that ends is enough for all to leave
  * (14.12 [I]), and so are fewer users than B67_UL_USERS_MIN, as the last one
@@ -1291,6 +1364,11 @@ void b67_ul_tick(struct b67_wl *wl)
 	}
 	if (ul->n && !stay && b67_home(wl))
 		b67_ul_evict(wl, true);
+	for (i = 0; wl->chip->be && b67_home(wl) && i < ul->n; i++) {
+		s = b67_ul_sta(wl, i);
+		if (s)
+			b67_be_ul_rate(wl, s);
+	}
 	b67_for_each_sta(&wl->ap, s, slot) {
 		s->ul_period = b67_ul_period(s);
 		WRITE_ONCE(s->ul_mpdus_at, s->ul_mpdus_at + s->ul_period);

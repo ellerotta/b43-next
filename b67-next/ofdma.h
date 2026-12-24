@@ -5,6 +5,7 @@
 #include <linux/types.h>
 
 struct b67_sta;
+struct b67_ul;
 struct b67_wl;
 struct seq_file;
 struct sk_buff;
@@ -40,6 +41,7 @@ void b67_ap_ofdma(struct b67_wl *wl);
 void b67_ofdma_reset(struct b67_wl *wl);
 
 /* UL OFDMA (ofdma_ul.c) */
+bool b67_ul_user(const struct b67_ul *ul, unsigned int slot);
 void b67_ul_rx(struct b67_wl *wl, struct sk_buff *skb);
 void b67_ap_ul(struct b67_wl *wl);
 void b67_ul_work(struct work_struct *work);
