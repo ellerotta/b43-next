@@ -1169,7 +1169,7 @@ struct b67_bss {
 	bool on;			/* Of one in addition (else ap.on) */
 	u8 n;				/* In addition: in mbss[] */
 	u8 idx;				/* BSS index */
-	u8 slot;			/* Of its link record */
+	u8 slot;			/* Of its link record: b67_bss_slot() */
 	u16 key;			/* Key word of its link record */
 	struct b67_beacon beacon;
 	enum b67_cntdwn cntdwn;		/* Of the count in the template */
@@ -1562,6 +1562,7 @@ struct b67_wl {
 	u8 addr[ETH_ALEN];
 	/* For the BSSes, then a station interface's (AP+STA) */
 	struct mac_address addrs[1 + B67_MBSS + 1];
+	u8 mbss;			/* BSSes besides the first, at most */
 	/* AP and station interfaces together (ax_apsta), from the probe */
 	bool apsta;
 	struct ieee80211_iface_limit if_limits[2];

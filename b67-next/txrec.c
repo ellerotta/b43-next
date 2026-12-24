@@ -97,7 +97,7 @@ static const char * const b67_rec_names[B67_REC_TYPES] = {
 
 /* The records' places in the second slave port, or in its successor */
 #define B67_SP1_RATE(slot)		(0xC0000 + 0x100 * (slot))
-#define B67_LINK_SLOTS			(B67_SLOT_MBSS + B67_MBSS)
+#define B67_LINK_SLOTS			(B67_SLOT_MBSS + B67_MBSS_AX)
 #define B67_SP1_UNK256			0xCFA00
 #define B67_BE_REC_WINDOW		0x4000000
 #define B67_BE_REC_SLOTS		0x200

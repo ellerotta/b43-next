@@ -4,6 +4,7 @@
 
 #include <linux/types.h>
 
+struct b67_bss;
 struct b67_wl;
 
 struct ieee80211_bss_conf;
@@ -20,6 +21,8 @@ void b67_vif_stop(struct b67_wl *wl, struct ieee80211_vif *vif);
 bool b67_vif_on(struct b67_wl *wl, struct ieee80211_vif *vif);
 void b67_vif_changed(struct b67_wl *wl, struct ieee80211_vif *vif,
 		     struct ieee80211_bss_conf *conf, u64 changed);
+int b67_bss_record(struct b67_wl *wl, const struct b67_bss *bss, u16 key,
+		   bool first);
 /* Of the first BSS */
 void b67_ap_changed(struct b67_wl *wl, struct ieee80211_bss_conf *conf,
 		    u64 changed);

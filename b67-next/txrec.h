@@ -22,9 +22,18 @@ struct seq_file;
  * in 0xED and 0xEE. They have no rate records.
  */
 #define B67_SLOT_MBSS			0xED
-#define B67_MBSS			2
+#define B67_MBSS_AX			2
 /* BSS indices, which are the low nibble of the BSSID */
 #define B67_BSSES			16
+/* At most, on the 802.11be cores (b67_wl.mbss) */
+#define B67_MBSS			(B67_BSSES - 1)
+/*
+ * On the 802.11be cores, by the BSS index: stock's bsscfg n has 0xEC + n,
+ * of a table of 16 [D wlc_ratelinkmem_get_scb_link_index]
+ */
+#define B67_SLOT_BE_BSS(idx)		(0xEC + (idx))
+/* Of the frames: the stations', the fixed-rate one and those of the BSSes */
+#define B67_TX_SLOTS			(B67_SLOT_BE_BSS(0) + B67_BSSES)
 
 /* The rates of a station's rate record */
 #define B67_STA_RATES			4

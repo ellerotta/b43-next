@@ -263,6 +263,7 @@ unsigned int b67_tx_flush_slot(struct b67_tx *tx, u8 slot);
 void b67_tx_link_written(struct b67_tx *tx, u8 slot);
 void b67_tx_key(struct b67_tx *tx, u8 slot,
 		struct ieee80211_key_conf *key);
+void b67_tx_bss(struct b67_tx *tx, u8 bss, u8 slot);
 bool b67_tx_group(struct b67_tx *tx, u8 bss, u16 *id);
 void b67_tx_group_hold(struct b67_tx *tx, u8 bss, bool on);
 unsigned int b67_tx_group_held(struct b67_tx *tx, u8 bss);

@@ -738,6 +738,7 @@ struct b67_tx {
 	/* Of the BSSes: the last frame on 0x24, and those in flight there */
 	u16 group_id[B67_BSSES];
 	unsigned int group_pending[B67_BSSES];
+	u8 bss_slot[B67_BSSES];		/* BE: of the link record, 0 if off */
 	/*
 	 * The BSSes whose group frames for after a DTIM the host holds, a bit
 	 * by BSS index (b67_tx_group_hold()), and those frames, in order
@@ -757,13 +758,13 @@ struct b67_tx {
 	struct b67_txq *q;
 	unsigned int queues;		/* B67_TXQS_ALL or B67_BE_QUEUES */
 	unsigned int group_q;		/* That of the frames after a DTIM */
-	unsigned int slot_pending[B67_SLOTS];
+	unsigned int slot_pending[B67_TX_SLOTS];
 	/* Stations whose link record waits for those: b67_tx_link_wait() */
 	DECLARE_BITMAP(link_wait, B67_STAS);
 	/* Of which they answer a PS-Poll or a trigger (meta->ps) */
 	unsigned int ps_pending[B67_STAS];
 	wait_queue_head_t drained;	/* Of b67_tx_wait(), at each status */
-	unsigned int key_pending[B67_SLOTS];	/* Of which with the key */
+	unsigned int key_pending[B67_TX_SLOTS];	/* Of which with the key */
 	unsigned int ampdu_len[B67_STAS];	/* Bytes of those of sessions */
 	/*
 	 * Of a station's sessions (b67_tx_refill()): the bytes of
@@ -776,7 +777,7 @@ struct b67_tx {
 	unsigned int gate_under;
 	unsigned int gate_over;
 	unsigned int gate_refilled;
-	struct ieee80211_key_conf *key[B67_SLOTS];
+	struct ieee80211_key_conf *key[B67_TX_SLOTS];
 	struct b67_sta *sta[B67_STAS];		/* Those with records */
 	u32 gen[B67_STAS];		/* How many have left the slot */
 	/* DL OFDMA: the queue of a station's frames of its sessions of BE */
@@ -2398,6 +2399,17 @@ void b67_tx_key(struct b67_tx *tx, u8 slot,
 	spin_unlock_bh(&tx->lock);
 }
 
+/*
+ * The slot of the link record of a BSS, with the key and the index of its
+ * group data, from its start to its stop, then 0
+ */
+void b67_tx_bss(struct b67_tx *tx, u8 bss, u8 slot)
+{
+	spin_lock_bh(&tx->lock);
+	tx->bss_slot[bss] = slot;
+	spin_unlock_bh(&tx->lock);
+}
+
 /* No more frames with keys. Returns whether there are some in flight. */
 bool b67_tx_keys_off(struct b67_tx *tx)
 {
@@ -2405,7 +2417,7 @@ bool b67_tx_keys_off(struct b67_tx *tx)
 
 	spin_lock_bh(&tx->lock);
 	memset(tx->key, 0, sizeof(tx->key));
-	for (i = 0; i < B67_SLOTS; i++)
+	for (i = 0; i < B67_TX_SLOTS; i++)
 		n += tx->key_pending[i];
 	spin_unlock_bh(&tx->lock);
 	return n;
@@ -2932,6 +2944,18 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 		goto unlock;
 	}
 	err = -ENOKEY;
+	/*
+	 * The 802.11be cores take the key and the BSS index of group data from
+	 * the link record, which each BSS has of its own; its management
+	 * frames go with that of the fixed-rate slot, as stock's
+	 * [D wlc_ratelinkmem_get_scb_link_index]
+	 */
+	if (tx->be && mcast && !sta) {
+		if (tx->bss_slot[bss])
+			slot = tx->bss_slot[bss];
+		else if (hflags & B67_TXH_F_CRYPT)
+			goto unlock;
+	}
 	if (hflags & B67_TXH_F_CRYPT &&
 	    (sta ? tx->key[slot] != IEEE80211_SKB_CB(skb)->control.hw_key :
 		   !tx->key[slot]))
@@ -4790,6 +4814,7 @@ static void b67_tx_reset(struct b67_tx *tx)
 	tx->gate_over = 0;
 	tx->gate_refilled = 0;
 	memset(tx->key, 0, sizeof(tx->key));
+	memset(tx->bss_slot, 0, sizeof(tx->bss_slot));
 	memset(tx->sta, 0, sizeof(tx->sta));
 	memset(tx->route, B67_TXQ_BE, sizeof(tx->route));
 	memset(tx->routed, 0, sizeof(tx->routed));

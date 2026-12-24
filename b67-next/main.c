@@ -388,6 +388,12 @@ void b67_update_basic_rates(struct b67_wl *wl,
  * six bits (ciphers.md 1 item 5 [I]).
  */
 #define B67_KEY_STA2(slot)		B67_KEY_STA((slot) + B67_KEY_STAS)
+/*
+ * The group keys of a BSS in addition on the 802.11be cores, past those: the
+ * link record names any entry of their table of 512 (b67_link_be_key()), and
+ * which one is the host's choice [I]
+ */
+#define B67_KEY_BE_GROUP(idx, keyidx)	(64 + 4 * (idx) + 2 * ((keyidx) - 1))
 
 /* The queue of the stations' power save, in B67_MMIO_PS_STATUS */
 #define B67_PMQ_NOT_EMPTY		BIT(3)
@@ -435,6 +441,17 @@ static bool modparam_ax_ampdu = true;
 module_param_named(ax_ampdu, modparam_ax_ampdu, bool, 0644);
 MODULE_PARM_DESC(ax_ampdu,
 		 "802.11ax: new sessions of A-MPDUs to stations (default on)");
+
+/*
+ * The AP interfaces of each radio of the 802.11be cores, for guest networks:
+ * each has its own beacon, SSID, keys and power save, and all are on the
+ * radio's channel. The microcode has room for 16, as the stock driver has
+ * [D wlc_mbss_attach].
+ */
+static uint modparam_be_aps = 1;
+module_param_named(be_aps, modparam_be_aps, uint, 0444);
+MODULE_PARM_DESC(be_aps,
+		 "802.11be: AP interfaces of each radio, 1 to 16 (default 1)");
 
 /*
  * Multiple BSSID sets: the BSSes in addition as nontransmitted BSSes, whose
@@ -2137,17 +2154,20 @@ static const char *b67_sta_kind(const struct b67_sta *s)
 
 /*
  * In a station's link record: the BSS index, with B67_LINK_BSS_MBSS if it
- * is not of the first BSS, as under the stock driver. The AP of the station
- * interface has that of the fixed-rate slot without a BSS (records.md 5 [M]):
- * the interface has no BSS index of its own, and what the AP's record wants
- * is not known (sta-mode.md row 10 [U], S-4). So has a TDLS peer [I].
+ * is not of the BSS with the own address's set (b67_bss_slot()), as under the
+ * stock driver [D wlc_tx_fill_link_entry]: the microcode takes the
+ * transmitter address of an RTS, a CTS and a block ack from SHM 0x308 then
+ * [D ucode TX_PMBS_TA]. The AP of the station interface has that of the
+ * fixed-rate slot without a BSS (records.md 5 [M]): the interface has no BSS
+ * index of its own, and what the AP's record wants is not known (sta-mode.md
+ * row 10 [U], S-4). So has a TDLS peer [I].
  */
 static u8 b67_sta_bss(const struct b67_wl *wl,
 		      const struct b67_sta *s)
 {
 	if (s->mgd)
 		return b67_txrec_idle_bss(wl->txrec);
-	if (s->bss != wl->ap.first)
+	if (s->bss->slot != B67_TXH_SLOT_SELF)
 		return B67_LINK_BSS_MBSS | s->bss->idx;
 	return s->bss->idx;
 }
@@ -2701,8 +2721,8 @@ void b67_stas_color(struct b67_wl *wl, int color)
 			dev_err(&wl->core->dev, "no new color for the station in slot %u (%d)\n",
 				slot, err);
 	}
-	err = wl->ap.on ? b67_txrec_bss(wl->txrec, wl->ap.first->idx,
-					wl->ap.first->key, false) : 0;
+	err = wl->ap.on ? b67_bss_record(wl, wl->ap.first, wl->ap.first->key,
+					 false) : 0;
 	if (err)
 		dev_err(&wl->core->dev, "no new link record for the fixed-rate slot (%d)\n",
 			err);
@@ -5188,17 +5208,17 @@ static void b67_sta_mic(struct b67_wl *wl, struct ieee80211_sta *sta,
 }
 
 /* The key word of the group frames, for a BSS that is on */
-static int b67_key_group(struct b67_wl *wl, u16 word)
+static int b67_key_group(struct b67_wl *wl, struct b67_bss *bss, u16 word)
 {
 	int err;
 
 	err = b67_mac_suspend(wl);
 	if (err)
 		return err;
-	err = b67_txrec_bss(wl->txrec, wl->ap.first->idx, word, false);
+	err = b67_bss_record(wl, bss, word, false);
 	b67_mac_resume(wl);
 	if (!err)
-		wl->ap.first->key = word;
+		bss->key = word;
 	return err;
 }
 
@@ -5206,23 +5226,25 @@ static int b67_key_group(struct b67_wl *wl, u16 word)
  * The key that is set last is the one in use, which can be a moment before
  * mac80211 takes it.
  */
-static int b67_key_group_set(struct b67_wl *wl,
+static int b67_key_group_set(struct b67_wl *wl, struct b67_bss *bss,
 			     struct ieee80211_key_conf *key, u8 algo)
 {
-	unsigned int entry = B67_KEY_GROUP(key->keyidx);
+	unsigned int entry = bss->slot == B67_TXH_SLOT_SELF ?
+			     B67_KEY_GROUP(key->keyidx) :
+			     B67_KEY_BE_GROUP(bss->idx, key->keyidx);
 	int err;
 
 	if (key->keyidx != 1 && key->keyidx != 2)
 		return -EOPNOTSUPP;
 	b67_key_put(wl, entry, key);
-	err = b67_key_group(wl, b67_key_word(B67_KEYW_SLOT_GROUP, entry,
-					     algo));
+	err = b67_key_group(wl, bss, b67_key_word(B67_KEYW_SLOT_GROUP, entry,
+						  algo));
 	if (err) {
 		b67_key_put(wl, entry, NULL);
 		return err;
 	}
 	key->hw_key_idx = entry;
-	b67_tx_key(wl->tx, B67_TXH_SLOT_SELF, key);
+	b67_tx_key(wl->tx, bss->slot, key);
 	return 0;
 }
 
@@ -5255,27 +5277,26 @@ void b67_key_group_start(struct b67_wl *wl)
 	if (!key)
 		return;
 	wl->ap.key_early = NULL;
-	err = b67_key_group_set(wl, key, b67_key_algo(key));
+	err = b67_key_group_set(wl, wl->ap.first, key, b67_key_algo(key));
 	if (err)
 		dev_err(&wl->core->dev, "group key %u not set at the BSS start (%d): the BSS's group frames are dropped\n",
 			key->keyidx, err);
 }
 
-static int b67_key_group_clear(struct b67_wl *wl,
+static int b67_key_group_clear(struct b67_wl *wl, struct b67_bss *bss,
 			       struct ieee80211_key_conf *key)
 {
 	u16 word = b67_key_word(B67_KEYW_SLOT_GROUP, key->hw_key_idx,
 				b67_key_algo(key));
-	struct b67_bss *first = wl->ap.first;
 	int err = 0;
 
 	if (!wl->up)
 		return 0;
 	/* None after b67_forget(), until mac80211's replay adds it again */
-	if (first && first->key == word) {
-		first->key = B67_KEYW_NO_GROUP;
-		if (wl->ap.on && wl->tuned)
-			err = b67_key_group(wl, first->key);
+	if (bss->key == word) {
+		bss->key = B67_KEYW_NO_GROUP;
+		if ((bss == wl->ap.first ? wl->ap.on : bss->on) && wl->tuned)
+			err = b67_key_group(wl, bss, bss->key);
 	}
 	b67_key_put(wl, key->hw_key_idx, NULL);
 	return err;
@@ -5542,6 +5563,7 @@ static int b67_key_set(struct b67_wl *wl, struct ieee80211_vif *vif,
 		       struct ieee80211_key_conf *key)
 {
 	bool pairwise = key->flags & IEEE80211_KEY_FLAG_PAIRWISE;
+	struct b67_bss *bss = (void *)vif->drv_priv;
 	u8 algo = b67_key_algo(key);
 	int err;
 
@@ -5555,13 +5577,17 @@ static int b67_key_set(struct b67_wl *wl, struct ieee80211_vif *vif,
 	     vif->type != NL80211_IFTYPE_STATION) || pairwise != !!sta)
 		return -EOPNOTSUPP;
 	/*
-	 * Where the group key of another BSS would be is not known, nor where
-	 * a STA's group key for the frames it receives would be (sta-mode.md
-	 * row 12 [U], S-9): mac80211 has those. The STA's pairwise key is as
-	 * that of a client of an AP (row 12 [I]).
+	 * Where the group key of another BSS would be is not known on AX, nor
+	 * where a STA's group key for the frames it receives would be
+	 * (sta-mode.md row 12 [U], S-9): mac80211 has those. The STA's pairwise
+	 * key is as that of a client of an AP (row 12 [I]). The 802.11be cores
+	 * have it in the link record of the BSS, as the first one's, where the
+	 * stock driver has the key of each bsscfg [D wlc_tx_fill_link_entry];
+	 * one of before the BSS's start stays with mac80211.
 	 */
 	if (!pairwise && (vif->type == NL80211_IFTYPE_STATION ||
-			  (void *)vif->drv_priv != wl->ap.first))
+			  (bss != wl->ap.first &&
+			   !(wl->chip->be && bss->on))))
 		return -EOPNOTSUPP;
 
 	mutex_lock(&wl->mutex);
@@ -5572,7 +5598,7 @@ static int b67_key_set(struct b67_wl *wl, struct ieee80211_vif *vif,
 	else if (!wl->ap.on)
 		err = b67_key_group_early(wl, key);
 	else
-		err = b67_key_group_set(wl, key, algo);
+		err = b67_key_group_set(wl, bss, key, algo);
 	mutex_unlock(&wl->mutex);
 	if (!err) {
 		key->flags |= IEEE80211_KEY_FLAG_GENERATE_IV;
@@ -5585,12 +5611,13 @@ static int b67_key_set(struct b67_wl *wl, struct ieee80211_vif *vif,
 	return err;
 }
 
-static void b67_key_clear(struct b67_wl *wl, struct ieee80211_sta *sta,
+static void b67_key_clear(struct b67_wl *wl, struct ieee80211_vif *vif,
+			  struct ieee80211_sta *sta,
 			  struct ieee80211_key_conf *key)
 {
 	struct b67_sta *s = sta ? (void *)sta->drv_priv : NULL;
-	const struct b67_bss *first = wl->ap.first;
-	u8 slot = s ? s->slot : B67_TXH_SLOT_SELF;
+	struct b67_bss *bss = (void *)vif->drv_priv;	/* Of a group key */
+	u8 slot = s ? s->slot : bss->slot;
 	unsigned int frames;
 	int err = 0;
 
@@ -5609,9 +5636,8 @@ static void b67_key_clear(struct b67_wl *wl, struct ieee80211_sta *sta,
 		if (!key)
 			return;
 	}
-	if (s || (first && first->key == b67_key_word(B67_KEYW_SLOT_GROUP,
-						      key->hw_key_idx,
-						      b67_key_algo(key)))) {
+	if (s || bss->key == b67_key_word(B67_KEYW_SLOT_GROUP, key->hw_key_idx,
+					  b67_key_algo(key))) {
 		b67_tx_key(wl->tx, slot, NULL);
 		b67_flush(wl, slot, -1);
 	}
@@ -5628,7 +5654,7 @@ static void b67_key_clear(struct b67_wl *wl, struct ieee80211_sta *sta,
 	} else if (wl->ap.key_early == key) {
 		wl->ap.key_early = NULL;
 	} else {
-		err = b67_key_group_clear(wl, key);
+		err = b67_key_group_clear(wl, bss, key);
 	}
 	mutex_unlock(&wl->mutex);
 	if (err)
@@ -5642,7 +5668,7 @@ static int b67_set_key(struct b67_wl *wl, enum set_key_cmd cmd,
 {
 	if (cmd == SET_KEY)
 		return b67_key_set(wl, vif, sta, key);
-	b67_key_clear(wl, sta, key);
+	b67_key_clear(wl, vif, sta, key);
 	return 0;
 }
 
@@ -6090,6 +6116,7 @@ static void b67_forget(struct b67_wl *wl)
 		if (!ap->mbss[i])
 			continue;
 		ap->mbss[i]->on = false;
+		ap->mbss[i]->key = B67_KEYW_NO_GROUP;
 		WRITE_ONCE(ap->mbss[i]->tx, NULL);
 		ap->mbss[i] = NULL;
 	}
@@ -7032,9 +7059,12 @@ static int b67_op_start_ap(struct ieee80211_hw *hw,
  */
 static void b67_bss_down(struct b67_wl *wl, struct ieee80211_vif *vif)
 {
+	const struct b67_bss *bss = (void *)vif->drv_priv;
 	unsigned int pending;
 
-	pending = b67_tx_wait(wl->tx, B67_TX_WAIT_GROUP, -1,
+	/* Of the 802.11be cores its own alone: others' go on while it stops */
+	pending = b67_tx_wait(wl->tx, wl->chip->be && b67_vif_on(wl, vif) ?
+				      bss->slot : B67_TX_WAIT_GROUP, -1,
 			      msecs_to_jiffies(B67_FLUSH_MS));
 	if (pending)
 		dev_warn(&wl->core->dev, "BSS stopped with %u group frames in flight\n",
@@ -8259,7 +8289,7 @@ static void b67_combinations(struct b67_wl *wl)
 	struct ieee80211_iface_limit *l = wl->if_limits;
 
 	BUILD_BUG_ON(ARRAY_SIZE(wl->addrs) != 1 + B67_MBSS + 1);
-	l[0].max = 1 + B67_MBSS;
+	l[0].max = 1 + wl->mbss;
 	l[0].types = BIT(NL80211_IFTYPE_AP);
 	/* A mesh point's is a BSS too, which counts as one of them */
 	if (modparam_ax_mesh)
@@ -8269,7 +8299,7 @@ static void b67_combinations(struct b67_wl *wl)
 		l[0].types |= BIT(NL80211_IFTYPE_P2P_GO);
 	c->limits = l;
 	c->n_limits = 1;
-	c->max_interfaces = 1 + B67_MBSS;
+	c->max_interfaces = 1 + wl->mbss;
 	if (wl->apsta) {
 		l[1].max = 1;
 		l[1].types = BIT(NL80211_IFTYPE_STATION);
@@ -8557,6 +8587,10 @@ static int b67_probe(struct bcmn_device *core)
 	wl->noise_idx = -1;
 	wl->power = INT_MAX;
 	wl->rts_thresh = B67_RTS_THRESH_OFF;
+	if (b67_cap(wl, B67_CAP_MBSS))
+		wl->mbss = B67_MBSS_AX;
+	else if (chip->be)
+		wl->mbss = clamp(modparam_be_aps, 1U, 1U + B67_MBSS) - 1;
 	err = b67_mac_addr(wl);
 	if (!err && chip->be)
 		err = b67_be_attach(wl);
@@ -8683,13 +8717,13 @@ static int b67_probe(struct bcmn_device *core)
 		hw->wiphy->addresses = wl->addrs;
 		hw->wiphy->n_addresses = 1;
 		/* One interface alone is no combination */
-		if (b67_cap(wl, B67_CAP_MBSS)) {
+		if (wl->mbss) {
 			b67_combinations(wl);
 			/* With ax_dfs, the radar widths for mac80211's CAC */
 			hw->wiphy->iface_combinations =
 				b67_radar_comb(wl, &wl->if_comb);
 			hw->wiphy->n_iface_combinations = 1;
-			hw->wiphy->n_addresses += B67_MBSS + wl->apsta;
+			hw->wiphy->n_addresses += wl->mbss + wl->apsta;
 		}
 		hw->wiphy->available_antennas_tx = B67_PHY_AX_CORE_MASK;
 		hw->wiphy->available_antennas_rx = B67_PHY_AX_CORE_MASK;
@@ -8729,10 +8763,10 @@ static int b67_probe(struct bcmn_device *core)
 		 */
 		if (b67_modparam_ax_mbssid &&
 		    b67_cap(wl, B67_CAP_MBSSID)) {
-			hw->wiphy->mbssid_max_interfaces = 1 + B67_MBSS;
+			hw->wiphy->mbssid_max_interfaces = 1 + wl->mbss;
 			if (b67_modparam_ax_ema)
 				hw->wiphy->ema_max_profile_periodicity =
-					B67_MBSS;
+					wl->mbss;
 		}
 	}
 	/* mac80211 builds A-MSDUs only on its fast path, which data then takes */
