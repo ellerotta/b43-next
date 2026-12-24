@@ -70,6 +70,15 @@ static inline ktime_t b43n_us_to_ktime(u64 us)
 #endif
 #endif
 
+/* FIELD_PREP() and FIELD_GET() of masks that are no constants, newer than 6.18 */
+#include <linux/bitfield.h>
+#ifndef field_prep
+#define field_prep(mask, val)	(((val) << __ffs(mask)) & (mask))
+#endif
+#ifndef field_get
+#define field_get(mask, reg)	(((reg) & (mask)) >> __ffs(mask))
+#endif
+
 /* Kbuild looks for the kernel's typed allocators in its slab.h */
 #ifndef B43_NEXT_HAVE_KZALLOC_OBJ
 #define __b43n_gfp(a, gfp, ...)	gfp
