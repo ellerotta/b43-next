@@ -65,7 +65,7 @@ nothing else, the code of `wl.ko` is the only evidence.
 |---|---|
 | `phy_be.c` | the order and the masks of the radio's and the ADCs' calibrations, their waits and fallback values, the range of the resistor's code, the formula of the RC constant; the RF sequencer's and the carrier search's steps; which memory has the power by rate |
 | `phy_be_power.c` | the formula of the detector's tables and its rounding; its results equal the captured tables |
-| `phy_be_watch.c` | the thresholds by the noise, the temperature's scale, the steps and limits under interference |
+| `phy_be_watch.c` | the thresholds by the noise, the temperature's scale, the steps and limits under interference, how often the noise is measured in a scan |
 | `be_mac.c` | the clock of the MAC and the formula of the TSF's fraction, the pauses of the PHY's reset, when a running processor is reset first, one bit that is set in any mode, the wait for the CM7, the name of one interrupt |
 | `be_hwa.c` | that the MLC core is used with multi-link alone, the masks of the status engines' control, their idle bits, the marks of a missing PHY status |
 | `main.c` | the interframe space at 40 MHz, the CM7 suspended around a channel change |
