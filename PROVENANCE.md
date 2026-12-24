@@ -37,7 +37,7 @@ Paths below are relative to `43602/src`.
 b67's support for the BCM6764 comes from the stock driver of a Cudy WR3600E,
 `wl.ko` and `hnd.ko` 17.10.369.61. What it is built on:
 
-1. Six captures of the driver's register accesses on that router, listed in
+1. Nine captures of the driver's register accesses on that router, listed in
    [`docs/bcm6764.md`](docs/bcm6764.md#the-captures). **They are not
    published**, because they hold the firmware uploads. The decoder, the
    simulator and the generator of the PHY tables are not published either.
@@ -63,8 +63,8 @@ nothing else, the code of `wl.ko` is the only evidence.
 
 | file in `b67-next/` | read from the stock driver's code |
 |---|---|
-| `phy_be.c` | the colour of a station's access point in the PHY; the order and the masks of the radio's and the ADCs' calibrations, their waits and fallback values, the range of the resistor's code, the formula of the RC constant; the RF sequencer's and the carrier search's steps; which memory has the power by rate |
-| `phy_be_power.c` | the formula of the detector's tables and its rounding; its results equal the captured tables |
+| `phy_be.c` | the colour of a station's access point in the PHY; the order and the masks of the radio's and the ADCs' calibrations, their waits and fallback values, the range of the resistor's code, the formula of the RC constant; the RF sequencer's and the carrier search's steps; which memory has the power by rate, and what the power's words are at levels that no capture has |
+| `phy_be_power.c` | the formula of the detector's tables and its rounding; its results equal the captured tables. Which nibble of the NVM's `*po` records is which rate's: I changed one after the other in a run of the code on a model and saw which cells moved |
 | `phy_be_watch.c` | the thresholds by the noise, the temperature's scale, the steps and limits under interference, how often the noise is measured in a scan |
 | `be_mac.c` | the clock of the MAC and the formula of the TSF's fraction, the pauses of the PHY's reset, when a running processor is reset first, one bit that is set in any mode, the wait for the CM7, the name of one interrupt |
 | `be_hwa.c` | that the MLC core is used with multi-link alone, the masks of the status engines' control, their idle bits, the marks of a missing PHY status |
