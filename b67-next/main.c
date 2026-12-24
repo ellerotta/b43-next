@@ -26,6 +26,7 @@
 #include <linux/module.h>
 #include <linux/etherdevice.h>
 #include <linux/firmware.h>
+#include <linux/hex.h>
 #include <linux/workqueue.h>
 #include <linux/kthread.h>
 #include <linux/sched.h>
