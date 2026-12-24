@@ -28,8 +28,8 @@ struct seq_file;
 /* At most, on the 802.11be cores (b67_wl.mbss) */
 #define B67_MBSS			(B67_BSSES - 1)
 /*
- * On the 802.11be cores, by the BSS index: stock's bsscfg n has 0xEC + n,
- * of a table of 16 [D wlc_ratelinkmem_get_scb_link_index]
+ * On the 802.11be cores, by the BSS index: the BSS n of stock's code has
+ * 0xEC + n, of 16
  */
 #define B67_SLOT_BE_BSS(idx)		(0xEC + (idx))
 /* Of the frames: the stations', the fixed-rate one and those of the BSSes */

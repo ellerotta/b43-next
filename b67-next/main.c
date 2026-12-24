@@ -445,8 +445,8 @@ MODULE_PARM_DESC(ax_ampdu,
 /*
  * The AP interfaces of each radio of the 802.11be cores, for guest networks:
  * each has its own beacon, SSID, keys and power save, and all are on the
- * radio's channel. The microcode has room for 16, as the stock driver has
- * [D wlc_mbss_attach].
+ * radio's channel. The microcode has room for 16, as many as stock's code
+ * takes.
  */
 static uint modparam_be_aps = 1;
 module_param_named(be_aps, modparam_be_aps, uint, 0444);
@@ -2155,9 +2155,9 @@ static const char *b67_sta_kind(const struct b67_sta *s)
 /*
  * In a station's link record: the BSS index, with B67_LINK_BSS_MBSS if it
  * is not of the BSS with the own address's set (b67_bss_slot()), as under the
- * stock driver [D wlc_tx_fill_link_entry]: the microcode takes the
- * transmitter address of an RTS, a CTS and a block ack from SHM 0x308 then
- * [D ucode TX_PMBS_TA]. The AP of the station interface has that of the
+ * stock driver. By stock's code so on the 802.11be cores too, whose microcode
+ * then has the transmitter address of an RTS, a CTS and a block ack from SHM
+ * 0x308 (its code). The AP of the station interface has that of the
  * fixed-rate slot without a BSS (records.md 5 [M]): the interface has no BSS
  * index of its own, and what the AP's record wants is not known (sta-mode.md
  * row 10 [U], S-4). So has a TDLS peer [I].
@@ -5582,8 +5582,8 @@ static int b67_key_set(struct b67_wl *wl, struct ieee80211_vif *vif,
 	 * (sta-mode.md row 12 [U], S-9): mac80211 has those. The STA's pairwise
 	 * key is as that of a client of an AP (row 12 [I]). The 802.11be cores
 	 * have it in the link record of the BSS, as the first one's, where the
-	 * stock driver has the key of each bsscfg [D wlc_tx_fill_link_entry];
-	 * one of before the BSS's start stays with mac80211.
+	 * stock driver has the key of each BSS (stock's code); one of before
+	 * the BSS's start stays with mac80211.
 	 */
 	if (!pairwise && (vif->type == NL80211_IFTYPE_STATION ||
 			  (bss != wl->ap.first &&

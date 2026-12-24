@@ -1030,7 +1030,7 @@ static void b67_tpl_unlock(struct b67_wl *wl)
  * and only then the microcode has beacons to send: that without a BSS it sends
  * none and raises the interrupt is so before the first
  * [T wl1 #1439270-1441852]. It takes as many as SHM 0x30e says from the
- * indexes with an SSID byte [D ucode MBS_TBTT_LP], so none is left at one
+ * indexes with an SSID byte (the microcode's code), so none is left at one
  * whose template waits.
  */
 static void b67_beacons_anew(struct b67_wl *wl)
@@ -1570,7 +1570,7 @@ static void b67_bss_hold(struct b67_wl *wl, struct b67_bss *bss, bool on)
  * The number the microcode has, on AX in both words as from the stock driver:
  * the first BSS and the others whose template is in. Which of the words it
  * reads is not known. The 802.11be cores' sends that many beacons at a TBTT
- * [D ucode MBS_TBTT]: the first BSS counts there too with its template alone.
+ * (its code): the first BSS counts there too with its template alone.
  */
 static u16 b67_bsses(const struct b67_wl *wl)
 {
@@ -1590,8 +1590,8 @@ static u16 b67_bsses(const struct b67_wl *wl)
  * its slot, or the own address's set as at the last BSS's stop
  * (b67_bss_end()). The number of BSSes is lowered at the next TBTT, and the
  * template is left as it is; on the 802.11be cores the number first, as the
- * microcode would send another BSS's beacon twice for it
- * [D ucode MBS_TBTT_LP]. Its stations have left before.
+ * microcode would send another BSS's beacon twice for it (its code). Its
+ * stations have left before.
  */
 static void b67_mbss_end(struct b67_wl *wl, struct b67_bss *bss)
 {
@@ -2293,8 +2293,8 @@ static bool b67_nontx_order(const struct b67_ap *ap, u8 idx, bool nontx)
  * the next TBTT. The TBTT is set again, as by the stock driver; not on the
  * 802.11be cores, where it runs. That 0x308 has the address of the others with
  * the low nibble cleared, and 0x314 the bits of the index, is inferred on AX;
- * so are the two words of the 802.11be cores [D wlc_mbss_set_mac], whose
- * microcode takes any low nibble for the core's own [D ucode RX_CHKRA1]. A
+ * the 802.11be cores have the same two words by stock's code, and by its own
+ * their microcode takes any low nibble there for the core's own address. A
  * BSS there that starts with the own address's set, after those in addition,
  * leaves their block as it is.
  */
