@@ -89,6 +89,9 @@
  *		On the BCM6764 always there, with the jobs of be_watch
  *		(phy_be_watch.c).
  *
+ * mu		Read, on the BCM6764: whether stations are beamformed, and the
+ *		counters of soundings of a core that is up (be_mu.c).
+ *
  * gapdump	Read, with ax_dbg_gapdump or ax_dbg_gapw only: the BF gap's
  *		reads and writes, a key and a value on each line, under a
  *		"point" line with its up (b67_bfgap_dump()).
@@ -112,6 +115,7 @@
 #include <net/mac80211.h>
 
 #include "b67.h"
+#include "be.h"
 #include "beacon.h"
 #include "bfgap.h"
 #include "main.h"
@@ -168,6 +172,8 @@ B67_DFS_SHOW(gapdump, true, b67_bfgap_dump(wl, s))
 DEFINE_SHOW_ATTRIBUTE(gapdump);
 B67_DFS_SHOW(twt, true, b67_twt_dump(wl, s))
 DEFINE_SHOW_ATTRIBUTE(twt);
+B67_DFS_SHOW(mu, wl->up, b67_be_mu_dump(wl, s))
+DEFINE_SHOW_ATTRIBUTE(mu);
 
 static int b67_dfs_send(struct b67_wl *wl, const char *hex)
 {
@@ -609,6 +615,8 @@ void b67_debugfs_add(struct b67_wl *wl)
 	debugfs_create_bool("rx_gro", 0600, wl->dfs, &wl->rx_gro);
 	if (b67_ulofdma(wl))
 		debugfs_create_file("ul", 0600, wl->dfs, wl, &ul_fops);
+	if (wl->chip->be)
+		debugfs_create_file("mu", 0400, wl->dfs, wl, &mu_fops);
 	if (wl->phywatch || wl->phy_be)
 		debugfs_create_file("phywatch", 0400, wl->dfs, wl,
 				    &phywatch_fops);

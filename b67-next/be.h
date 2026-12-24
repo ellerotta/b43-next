@@ -6,6 +6,7 @@
 #include <linux/types.h>
 
 struct b67_wl;
+struct seq_file;
 
 /*
  * The 802.11be cores of the BCM6764: D11 rev 139 at 5 GHz and rev 140 at 2.4
@@ -46,5 +47,9 @@ int b67_be_cm7_enable(struct b67_wl *wl);
  */
 int b67_be_cm7_suspend(struct b67_wl *wl);
 void b67_be_cm7_resume(struct b67_wl *wl);
+
+/* be_mu.c: beamforming */
+void b67_be_mu_words(struct b67_wl *wl);
+void b67_be_mu_dump(struct b67_wl *wl, struct seq_file *m);
 
 #endif /* B67_BE_H_ */

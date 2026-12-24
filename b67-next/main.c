@@ -2574,6 +2574,8 @@ static void b67_sta_link_now(struct b67_wl *wl, struct ieee80211_sta *sta,
 		.twt = s->twt,
 	};
 	b67_txrec_link_caps(link, sta);
+	if (wl->chip->be && link->bfee && b67_rc_txbf(wl))
+		b67_txrec_link_bf(link, sta);
 	memcpy(link->window, s->agg.window, sizeof(link->window));
 	/* Before a session the limits of HT are by the rates too */
 	link->low = moved ? s->agg.low :
@@ -7229,7 +7231,8 @@ static void b67_band_caps(struct b67_wl *wl)
 	}
 	if (!b67_cap(wl, B67_CAP_STBC))
 		b67_band_no_stbc(wl, false);
-	if (!b67_cap(wl, B67_CAP_TXBF))
+	b67_rc_txbf_be(wl);
+	if (!b67_cap(wl, B67_CAP_TXBF) || (wl->chip->be && !wl->be_txbf))
 		b67_band_no_bf(wl);
 	if (nrx < B67_PHY_AX_CORES)
 		b67_band_rx(wl, nrx);
@@ -8186,7 +8189,7 @@ static const struct b67_chip b67_chips[] = {
 		.cm7_data	= "smac_data_mu139",
 		.phydsp		= "phydsp_11be_2x2_itcm",
 		.chanspec	= { 0xe02a, 0xe02a },	/* 36/80 */
-		.caps		= B67_CAP_AMSDU_TX,
+		.caps		= B67_CAP_AMSDU_TX | B67_CAP_TXBF,
 		.amt_entries	= 512,
 		.pmq_words	= 512,
 		.keys		= 512,
@@ -8209,7 +8212,7 @@ static const struct b67_chip b67_chips[] = {
 		.cm7_data	= "smac_data_mu140",
 		.phydsp		= "phydsp_11be_2x2_itcm",
 		.chanspec	= { 0x1006, 0x1006 },	/* 6/20 */
-		.caps		= B67_CAP_AMSDU_TX,
+		.caps		= B67_CAP_AMSDU_TX | B67_CAP_TXBF,
 		.amt_entries	= 512,
 		.pmq_words	= 512,
 		.keys		= 512,
@@ -10324,10 +10327,12 @@ static int __b67_up(struct b67_wl *wl)
 	if (!err && wl->bfgap)
 		b67_bfgap_up(wl);
 	wl->power_polls = 0;
-	if (!err && be)
+	if (!err && be) {
 		b67_be_mac_words(wl);
-	else if (!err)
+		b67_be_mu_words(wl);
+	} else if (!err) {
 		b67_rx_limit(wl->rx);
+	}
 	if (!err)
 		err = wl->phy->power_set(wl, wl->chanspec, wl->power);
 	if (!err) {

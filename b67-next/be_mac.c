@@ -749,9 +749,8 @@ int b67_be_firmware(struct b67_wl *wl)
 /*
  * What stock writes between the PHY's init and the MAC's enable, and right
  * after it, of the MAC [T2 wl1 #330062-353505, #353927-354109]; the AX cores'
- * are in phy_ax.c. Not those of TXBF and the MU and UL schedulers of the CM7
- * (SHM 0x45c to 0x462, 0x376c; SHMX 0x18, 0x1a, 0x68 to 0x86, 0xf58, 0x12da to
- * 0x12e6, 0x5342, 0x9400 on), which are 0 without them.
+ * are in phy_ax.c. Not those of TXBF and the MU and UL schedulers of the CM7,
+ * which are 0 without them: b67_be_mu_words().
  */
 void b67_be_mac_words(struct b67_wl *wl)
 {

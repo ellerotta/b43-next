@@ -92,6 +92,10 @@
  * such entries and so whatever this is, with an HE NDPA of one STA, as the
  * stock driver's with txbf 0 (ofdma-dl.md 16.23 [M]); that wedged the MAC the
  * same way at an MT7922's report (DLSOUND.md).
+ *
+ * The 802.11be cores have another microcode, which sounds a station for the
+ * same entries [its code]. They take the parameter at the load, with the
+ * capabilities (b67_rc_txbf_be()); off later, it is off for them too.
  */
 static bool modparam_ax_txbf;
 module_param_named(ax_txbf, modparam_ax_txbf, bool, 0644);
@@ -527,6 +531,22 @@ bool b67_rc_bfee(const struct ieee80211_sta *sta, u8 format)
 }
 
 /*
+ * How many streams an NDP to a beamformee may have, less 1, up to 80 MHz. A
+ * VHT station of mac80211 lowers it to its AP's own number, 0 for this driver's
+ * (ieee80211_add_vht_ie()): the stock driver sounds none that has 0 [its code]
+ */
+u8 b67_rc_bfee_nsts(const struct ieee80211_sta *sta, u8 format)
+{
+	const struct ieee80211_link_sta *link = &sta->deflink;
+
+	if (format == B67_FORMAT_VHT)
+		return FIELD_GET(IEEE80211_VHT_CAP_BEAMFORMEE_STS_MASK,
+				 link->vht_cap.cap);
+	return FIELD_GET(IEEE80211_HE_PHY_CAP4_BEAMFORMEE_MAX_STS_UNDER_80MHZ_MASK,
+			 link->he_cap.he_cap_elem.phy_cap_info[4]);
+}
+
+/*
  * Whether the BSS announces the SU beamformer of the format, of VHT and HE. A
  * station need not answer a sounding of an AP that does not: rtw89 sets up its
  * beamformee only for one that does (rtw89_sta_has_beamformer_cap()), and
@@ -545,13 +565,24 @@ static bool b67_rc_bfer(const struct ieee80211_bss_conf *conf, u8 format)
 /*
  * Whether stations may be beamformed, and so sounded: with ax_txbf, until a
  * TX stall comes while one is, or is a user of DL OFDMA (b67_watch_txbf()).
- * Not on the 802.11be cores, where the CM7 does the soundings, in a way that is
- * not known yet.
  */
-static bool b67_rc_txbf(const struct b67_wl *wl)
+bool b67_rc_txbf(const struct b67_wl *wl)
 {
 	return b67_cap(wl, B67_CAP_TXBF) && READ_ONCE(modparam_ax_txbf) &&
+	       (!wl->chip->be || wl->be_txbf) &&
 	       !READ_ONCE(wl->watch.txbf_off);
+}
+
+/*
+ * With the band's capabilities, while the core is down: whether an 802.11be
+ * core may sound. Its next up writes the words for that (b67_be_mac_words()),
+ * and only a BSS that announces the beamformer has stations beamformed
+ * (b67_rc_bfer()), so the parameter turned on later does nothing.
+ */
+void b67_rc_txbf_be(struct b67_wl *wl)
+{
+	wl->be_txbf = wl->chip->be && READ_ONCE(modparam_ax_txbf) &&
+		      wl->ax.txchain == B67_PHY_AX_CORE_MASK;
 }
 
 /*
@@ -595,9 +626,10 @@ bool b67_rc_steered(struct b67_rc *rc)
  * is known with it; returns whether. The stock driver beamforms one stream of
  * VHT and HE to an SU beamformee, and then has no STBC (rates-vht-he.md 8.3).
  * Here that is of the station's own format alone, which its link record has,
- * and not of VHT MCS 8 and 9, which have no beamformed power; from the first
- * ADDBA request on, where the BSS announces it. Neither is of one TX core: the
- * stock driver's records of one have no beamforming (phy/chains.md 6).
+ * and not of VHT MCS 8 and 9 where they have no beamformed power
+ * (b67_rate_bf_power()); from the first ADDBA request on, where the BSS
+ * announces it. Neither is of one TX core: the stock driver's records of one
+ * have no beamforming (phy/chains.md 6).
  */
 static bool b67_rc_add_mcs(struct b67_rc *rc, const struct b67_wl *wl,
 			   const struct ieee80211_sta *sta, u8 format,
@@ -608,7 +640,8 @@ static bool b67_rc_add_mcs(struct b67_rc *rc, const struct b67_wl *wl,
 	bool bf = both && streams == 1 && rc->steer && b67_rc_txbf(wl) &&
 		  format == b67_rc_format(sta) &&
 		  b67_rc_bfee(sta, format) &&
-		  b67_rate_bf_power(format, streams, mcs);
+		  (!wl->chip->be || b67_rc_bfee_nsts(sta, format)) &&
+		  b67_rate_bf_power(wl, format, streams, mcs);
 	bool stbc = both && streams == 1 && !bf && b67_rc_stbc(sta, format);
 	const struct b67_sta *s = b67_sta_priv(sta);
 	struct b67_rc_rate r = {};

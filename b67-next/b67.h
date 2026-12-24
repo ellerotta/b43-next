@@ -1787,6 +1787,7 @@ struct b67_wl {
 	/* For the BSSes, then a station interface's (AP+STA) */
 	struct mac_address addrs[1 + B67_MBSS + 1];
 	u8 mbss;			/* BSSes besides the first, at most */
+	bool be_txbf;			/* BE: ax_txbf, as of the capabilities */
 	/* AP and station interfaces together (ax_apsta), from the probe */
 	bool apsta;
 	struct ieee80211_iface_limit if_limits[2];

@@ -115,6 +115,9 @@ bool b67_rc_mask_longest(const struct b67_rc_mask *mask);
 bool b67_rc_he_ldpc(const struct ieee80211_sta *sta);
 u8 b67_rc_format(const struct ieee80211_sta *sta);
 bool b67_rc_bfee(const struct ieee80211_sta *sta, u8 format);
+u8 b67_rc_bfee_nsts(const struct ieee80211_sta *sta, u8 format);
+bool b67_rc_txbf(const struct b67_wl *wl);
+void b67_rc_txbf_be(struct b67_wl *wl);
 bool b67_rc_steer(struct b67_rc *rc, const struct b67_wl *wl,
 		  const struct ieee80211_sta *sta,
 		  const struct ieee80211_bss_conf *conf);

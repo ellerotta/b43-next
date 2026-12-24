@@ -35,6 +35,7 @@
 #include "m2m.h"
 #include "phy_ax.h"
 #include "plcp.h"
+#include "rc.h"
 #include "txrec.h"
 #include "xmit.h"
 
@@ -316,10 +317,26 @@ static const struct b67_rec_map b67_rec_map_be = {
 /* The packet extension's thresholds: of a station with HE and of another */
 #define B67_LINK_BE_W8_PPET_HE		0x00E38E38
 #define B67_LINK_BE_W8_PPET		0x38E38E38
+/*
+ * How a beamformee is sounded, in the low half of word 10: of the stock
+ * driver's records one of VHT has 0xa021, three users of DL OFDMA of HE have
+ * 0xa226, 0xa626 and 0xe626 [L]. The fields are from its code, and of the
+ * soundings that need no user (B67_LINK_BE_BFI_SU) from the microcode's too.
+ */
+#define B67_LINK_BE_BFI_VHT		1
+#define B67_LINK_BE_BFI_HE		2
+#define B67_LINK_BE_BFI_NC		GENMASK(4, 2)	/* Of HE: streams less 1 */
+#define B67_LINK_BE_BFI_NSTS		GENMASK(7, 5)	/* Of the NDP, less 1 */
+#define B67_LINK_BE_BFI_UNK		BIT(13)
+#define B67_LINK_BE_BFI_HE_UNK		BIT(14)		/* Of HE alone */
+#define B67_LINK_BE_BFI_SU		BIT(15)
 #define B67_LINK_BE_W11_SPACING		GENMASK(25, 20)	/* Of MPDUs, 4 us: 1 */
 #define B67_LINK_BE_W15_HE		GENMASK(19, 16)	/* B67_LINK_HE_* */
 /* Word 1's upper half again, outside the part that most copies have */
 #define B67_LINK_BE_W25_OM		GENMASK(31, 16)
+/* Of a beamformee, there too: its width, and the part of the channel */
+#define B67_LINK_BE_W24_BW		GENMASK(8, 6)
+#define B67_LINK_BE_W24_SUBBAND		GENMASK(31, 28)
 
 /*
  * The bank of the rate records that the host's own loads and stores reach, of
@@ -1130,12 +1147,18 @@ static int b67_rate_gi(const struct b67_rate *rate)
  * The stock driver's have 0x7e there, none, of CCK, of MCS 8 and 9 of VHT and of
  * MCS 8 and 9 of two streams of HE (rates-vht-he.md 9.4). Its steered PPDUs of
  * one stream of VHT MCS 8 went out about 30 dB weaker than those of MCS 7: the
- * hardware takes 0x7e as a power then (9.5, inferred).
+ * hardware takes 0x7e as a power then (9.5, inferred). On the 802.11be cores
+ * those of OFDM have one, as its records of the fixed-rate slot at 6 MBit/s,
+ * and none of two streams [L]; of one stream each MCS of HT, VHT and HE has it
+ * [pmap], which this driver writes with ax_txbf alone.
  */
-bool b67_rate_bf_power(u8 format, u8 streams, u8 mcs)
+bool b67_rate_bf_power(const struct b67_wl *wl, u8 format, u8 streams, u8 mcs)
 {
 	if (format == B67_FORMAT_CCK)
 		return false;
+	if (wl->chip->be)
+		return format == B67_FORMAT_OFDM ||
+		       (streams == 1 && wl->be_txbf);
 	if (format == B67_FORMAT_VHT ||
 	    (format == B67_FORMAT_HE && streams == 2))
 		return mcs != 8 && mcs != 9;
@@ -1146,11 +1169,10 @@ bool b67_rate_bf_power(u8 format, u8 streams, u8 mcs)
  * Whether a record may have the rate. The entries of 12 and 48 MBit/s and of 2
  * and 5.5 MBit/s are not captured (inferred). 9 MBit/s is never used: it is not
  * captured either, and no MCS has its modulation and code rate, by which the
- * power of the other OFDM rates is (rates-ax.md 5 and 11). Nothing is
- * beamformed without a power of its own for that. Of one core, the stock
- * driver's entries differ from those of both in the mask and the power alone,
- * and are of one stream without beamforming (phy/chains.md 6); STBC takes two
- * cores.
+ * power of the other OFDM rates is (rates-ax.md 5 and 11). Of one core, the
+ * stock driver's entries differ from those of both in the mask and the power
+ * alone, and are of one stream without beamforming (phy/chains.md 6); STBC
+ * takes two cores.
  */
 bool b67_rate_known(const struct b67_rate *rate)
 {
@@ -1163,9 +1185,7 @@ bool b67_rate_known(const struct b67_rate *rate)
 	if ((rate->stbc || rate->bf) && rate->cores != B67_RATE_CORES)
 		return false;
 	if (rate->bf && (rate->format < B67_FORMAT_VHT ||
-			 rate->streams != 1 || rate->stbc ||
-			 !b67_rate_bf_power(rate->format, rate->streams,
-					    rate->mcs)))
+			 rate->streams != 1 || rate->stbc))
 		return false;
 	if (rate->format == B67_FORMAT_CCK)
 		return !rate->bw;
@@ -1214,15 +1234,13 @@ static int b67_rate_power(struct b67_wl *wl, u16 chanspec, unsigned int bw,
 /*
  * An entry with the chanspec's power at each bandwidth up to the rate's,
  * within the limit, sent on the part of the channel that has the primary 20
- * MHz. With beamforming it is the same where there is one. A beamformed entry
- * takes that power, and VHT's has 1 in bits 15:12 too, as the stock driver's
- * (rates-vht-he.md 8.3). The microcode then sounds the station, and sends with
+ * MHz. With beamforming it is the same where there is one: nothing is
+ * beamformed without. A beamformed entry takes that power, and VHT's has 1 in
+ * bits 15:12 too, as the stock driver's (rates-vht-he.md 8.3), but not on the
+ * 802.11be cores [pmap]. The microcode then sounds the station, and sends with
  * STBC while it has no steering (inferred). Of one core there is none: the
  * stock driver's entries of one core have 0x7e there, of every rate at
  * 36/20 and at 149/80 (phy/chains.md 6.1), and none of them is beamformed.
- * On the 802.11be cores, where nothing is beamformed yet, there is one of OFDM
- * alone: so are the stock driver's records of the fixed-rate slot at OFDM 6
- * MBit/s, and those of stations at HE, VHT and HT have none [L].
  */
 static int b67_rate_fill(struct b67_wl *wl, u16 chanspec, int limit,
 			 const struct b67_rate *rate, u16 ctl, u32 *entry)
@@ -1233,11 +1251,11 @@ static int b67_rate_fill(struct b67_wl *wl, u16 chanspec, int limit,
 	bool no_bf;
 	int own;
 
-	if (!b67_rate_known(rate))
+	no_bf = !b67_rate_bf_power(wl, rate->format, rate->streams,
+				   rate->mcs) ||
+		rate->cores != B67_RATE_CORES;
+	if (!b67_rate_known(rate) || (rate->bf && no_bf))
 		return -EINVAL;
-	no_bf = !b67_rate_bf_power(rate->format, rate->streams, rate->mcs) ||
-		rate->cores != B67_RATE_CORES ||
-		(wl->chip->be && rate->format != B67_FORMAT_OFDM);
 	for (bw = 0; bw <= rate->bw; bw++) {
 		own = b67_rate_power(wl, chanspec, bw, limit, rate);
 		if (own < 0)
@@ -1248,7 +1266,7 @@ static int b67_rate_fill(struct b67_wl *wl, u16 chanspec, int limit,
 	r.subband = FIELD_GET(B67_CHANSPEC_SB, chanspec) >> rate->bw;
 	if (rate->bf)
 		ctl |= B67_RATE_CTL_BF;
-	if (rate->bf && rate->format == B67_FORMAT_VHT)
+	if (rate->bf && rate->format == B67_FORMAT_VHT && !wl->chip->be)
 		ctl |= FIELD_PREP(B67_RATE_CTL_VHT_BF, 1);
 	if (wl->chip->be)
 		b67_rate_entry_be(entry, &r, ctl, power);
@@ -1386,6 +1404,26 @@ void b67_txrec_link_caps(struct b67_link *link,
 }
 
 /*
+ * How the microcode of the 802.11be cores sounds a beamformee: the NDP has as
+ * many streams as the station takes there, two at most, and it is not sounded
+ * with less [the stock driver's code]
+ */
+void b67_txrec_link_bf(struct b67_link *link, const struct ieee80211_sta *sta)
+{
+	u8 nsts = b67_rc_bfee_nsts(sta, link->format);
+
+	if (link->format == B67_FORMAT_VHT)
+		link->bfi = B67_LINK_BE_BFI_VHT;
+	else
+		link->bfi = B67_LINK_BE_BFI_HE | B67_LINK_BE_BFI_HE_UNK |
+			    FIELD_PREP(B67_LINK_BE_BFI_NC, link->nss - 1);
+	link->bfi |= B67_LINK_BE_BFI_UNK |
+		     FIELD_PREP(B67_LINK_BE_BFI_NSTS, min_t(u8, nsts, 1));
+	if (nsts)
+		link->bfi |= B67_LINK_BE_BFI_SU;
+}
+
+/*
  * The algorithm in bits 3:0 and the entry in 13:4; 0 without a key [pmap: 17
  * algorithms, 8 entries]. A key word has the slot from bit 13 on, which is not
  * for here: with it the MAC took another entry for the frames of slot 1 and of
@@ -1403,9 +1441,11 @@ static u32 b67_link_be_key(u16 key)
  * A station's link record of the 802.11be cores, but for the count of the
  * slot. Of the stock driver's words these stay 0: what the MAC knows of the
  * sessions of frames from the station (word 9, of windows above 64, which
- * this driver does not take), and those of beamforming (10 and 24).
+ * this driver does not take), and without ax_txbf those of beamforming (10 and
+ * 24). SUBBAND is the 20 MHz channel of the chanspec that is the primary one.
  */
-static void b67_link_words_be(u32 *words, const struct b67_link *link)
+static void b67_link_words_be(u32 *words, const struct b67_link *link,
+			      u8 subband)
 {
 	bool he = link->format == B67_FORMAT_HE;
 	unsigned int tid;
@@ -1425,6 +1465,12 @@ static void b67_link_words_be(u32 *words, const struct b67_link *link)
 		words[7] = FIELD_PREP(B67_LINK_BE_W7_TIDS, 1);
 		words[15] = FIELD_PREP(B67_LINK_BE_W15_HE, link->he_caps);
 		words[25] = om & B67_LINK_BE_W25_OM;
+	}
+	if (link->bfi) {
+		words[10] = link->bfi;
+		words[24] = FIELD_PREP(B67_LINK_BE_W24_BW, link->bw) |
+			    FIELD_PREP(B67_LINK_BE_W24_SUBBAND,
+				       subband >> link->bw);
 	}
 	if (!link->agg)
 		return;
@@ -1463,7 +1509,9 @@ int b67_txrec_sta_link(struct b67_txrec *txrec, u8 slot,
 	unsigned int tid;
 
 	if (txrec->wl->chip->be) {
-		b67_link_words_be(be_words, link);
+		b67_link_words_be(be_words, link,
+				  FIELD_GET(B67_CHANSPEC_SB,
+					    txrec->wl->chanspec));
 		return b67_txrec_copy_link_be(txrec, slot, first, be_words,
 					      part ? B67_REC_BE_LINK_PART_WORDS :
 						     B67_REC_BE_LINK_WORDS);
