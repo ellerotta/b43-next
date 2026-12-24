@@ -5746,7 +5746,7 @@ static int b67_survey_idx(const struct b67_wl *wl, u16 chanspec)
 {
 	unsigned int bw = FIELD_GET(B67_CHANSPEC_BW, chanspec), num, i;
 
-	if (bw < B67_CHANSPEC_BW_20 || bw > B67_CHANSPEC_BW_80)
+	if (bw < B67_CHANSPEC_BW_20 || bw > B67_CHANSPEC_BW_160)
 		return -1;
 	num = FIELD_GET(B67_CHANSPEC_CHAN, b67_phy_ax_primary(chanspec));
 	for (i = 0; i < wl->sband.n_channels; i++)
@@ -6741,16 +6741,23 @@ static int b67_bsses_power(const struct b67_wl *wl)
 	return b67_bss_power(wl->mgd.vif, true, power);
 }
 
-/* The band's channel of a 20 MHz chanspec, if it is listed */
-static const struct ieee80211_channel *
-b67_band_chan(const struct b67_wl *wl, u16 chanspec)
+/* The place in the band of a 20 MHz chanspec's channel, or -1: not listed */
+static int b67_band_idx(const struct b67_wl *wl, u16 chanspec)
 {
 	unsigned int i;
 
 	for (i = 0; i < wl->sband.n_channels; i++)
 		if (wl->channels[i].hw_value == chanspec)
-			return &wl->channels[i];
-	return NULL;
+			return i;
+	return -1;
+}
+
+static const struct ieee80211_channel *
+b67_band_chan(const struct b67_wl *wl, u16 chanspec)
+{
+	int i = b67_band_idx(wl, chanspec);
+
+	return i < 0 ? NULL : &wl->channels[i];
 }
 
 /* The 20 MHz chanspec of a chanspec's subchannel @sb, from the lowest on */
@@ -6831,6 +6838,9 @@ static int b67_chandef_chanspec(const struct cfg80211_chan_def *def)
 		break;
 	case NL80211_CHAN_WIDTH_80:
 		bw = 2;
+		break;
+	case NL80211_CHAN_WIDTH_160:
+		bw = 3;
 		break;
 	default:
 		return -EOPNOTSUPP;
@@ -7799,7 +7809,10 @@ static struct ieee80211_channel *b67_add_channel(struct b67_wl *wl,
 		return NULL;
 	chan = &wl->channels[sband->n_channels++];
 	chan->hw_value = chanspec;
-	/* HT40+ and HT40- are the notifier's (b67_chan_ht40()) */
+	/*
+	 * HT40+ and HT40- are the notifier's (b67_chan_ht40()); 160 MHz goes
+	 * with its chanspecs (b67_band_add_inner())
+	 */
 	chan->flags = IEEE80211_CHAN_NO_160MHZ;
 	/* mac80211 has no VHT without 80 MHz channels */
 	if (!sband->vht_cap.vht_supported)
@@ -7871,6 +7884,43 @@ static void b67_vht_cap(struct ieee80211_sta_vht_cap *vht)
 		   IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_SHIFT;
 	vht->vht_mcs.rx_mcs_map = cpu_to_le16(0xFFFA);
 	vht->vht_mcs.tx_mcs_map = cpu_to_le16(0xFFFA);
+}
+
+/* Whether the PHY has a chanspec of 160 MHz: never on the 802.11ax cores */
+static bool b67_has_160(const struct b67_wl *wl)
+{
+	unsigned int i;
+	u32 flags;
+	u16 cs;
+
+	if (b67_band_2g(wl))
+		return false;
+	for (i = 0; wl->phy->chandata(i, &cs, &flags); i++)
+		if (b67_chanspec_bw(cs) == 3)
+			return true;
+	return false;
+}
+
+/*
+ * 160 MHz too: of the VHT and HE that the band has, the same two streams and
+ * GIs, and no 80+80 MHz, for which the 802.11be cores have no chanspec [D]
+ */
+static void b67_band_160(struct b67_wl *wl)
+{
+	struct ieee80211_sta_he_cap *he;
+	unsigned int i;
+
+	wl->sband.vht_cap.cap |= IEEE80211_VHT_CAP_SUPP_CHAN_WIDTH_160MHZ |
+				 IEEE80211_VHT_CAP_SHORT_GI_160;
+	if (!b67_tx_enabled())
+		return;
+	for (i = 0; i < ARRAY_SIZE(wl->iftype_data); i++) {
+		he = &wl->iftype_data[i].he_cap;
+		he->he_cap_elem.phy_cap_info[0] |=
+			IEEE80211_HE_PHY_CAP0_CHANNEL_WIDTH_SET_160MHZ_IN_5G;
+		he->he_mcs_nss_supp.rx_mcs_160 = he->he_mcs_nss_supp.rx_mcs_80;
+		he->he_mcs_nss_supp.tx_mcs_160 = he->he_mcs_nss_supp.tx_mcs_80;
+	}
 }
 
 /*
@@ -7983,13 +8033,13 @@ static void b67_ul_he_caps(struct b67_wl *wl,
 
 /*
  * The PPE thresholds of @nss streams at the RU sizes of ru, BIT(0) for 242
- * tones (and fewer), BIT(1) for 484 and BIT(2) for 996: at each PPET16 of BPSK
- * and PPET8 of none, so 16 us of packet extension at every constellation, as
- * the nominal padding has it. The stock driver's are the same, of two streams,
- * of 242 and 484 tones on 2.4 GHz, even in a BSS of 20 MHz, and of all four
- * sizes on 5 GHz, 2x996 too, which is not sent here (rates-vht-he.md 6). They
- * are of the streams received: of fewer RX cores, of as many streams as they
- * take, as mt76's are of its chains.
+ * tones (and fewer), BIT(1) for 484, BIT(2) for 996 and BIT(3) for 2x996: at
+ * each PPET16 of BPSK and PPET8 of none, so 16 us of packet extension at every
+ * constellation, as the nominal padding has it. The stock driver's are the
+ * same, of two streams, of 242 and 484 tones on 2.4 GHz, even in a BSS of 20
+ * MHz, and of all four sizes on 5 GHz, 2x996 too, which here goes with 160 MHz
+ * (rates-vht-he.md 6). They are of the streams received: of fewer RX cores, of
+ * as many streams as they take, as mt76's are of its chains.
  */
 static void b67_he_ppe(u8 *ppe, u8 ru, unsigned int nss)
 {
@@ -8151,6 +8201,7 @@ static void b67_band_caps(struct b67_wl *wl)
 	unsigned int nrx = hweight8(wl->ax.rxchain);
 	struct ieee80211_supported_band *sband = &wl->sband;
 	struct ieee80211_sta_he_cap *he;
+	bool wide = b67_has_160(wl);
 	unsigned int i;
 
 	b67_ht_cap(&sband->ht_cap, b67_band_2g(wl));
@@ -8169,7 +8220,7 @@ static void b67_band_caps(struct b67_wl *wl)
 			b67_ul_he_caps(wl, &wl->iftype_data[i]);
 			b67_he_ppe(he->ppe_thres,
 				   b67_band_2g(wl) ? GENMASK(1, 0) :
-						     GENMASK(2, 0), nrx);
+				   wide ? GENMASK(3, 0) : GENMASK(2, 0), nrx);
 		}
 		_ieee80211_set_sband_iftype_data(sband, wl->iftype_data,
 						 ARRAY_SIZE(wl->iftype_data));
@@ -8182,26 +8233,39 @@ static void b67_band_caps(struct b67_wl *wl)
 		b67_band_rx(wl, nrx);
 	if (ntx == 1)
 		b67_band_one(wl);
+	/* From what is left at 80 MHz */
+	if (wide)
+		b67_band_160(wl);
 	if (ntx != nrx)
 		sband->ht_cap.mcs.tx_params |=
 			IEEE80211_HT_MCS_TX_RX_DIFF |
 			FIELD_PREP(IEEE80211_HT_MCS_TX_MAX_STREAMS_MASK, ntx - 1);
 }
 
-/* The 20 MHz channels of @chanspec that the band does not list yet */
+/*
+ * The 20 MHz channels of @chanspec that the band does not list yet; one of 160
+ * MHz allows that width on all of its
+ */
 static void b67_band_add_inner(struct b67_wl *wl, u16 chanspec)
 {
 	struct ieee80211_channel *chan;
 	unsigned int sb;
 	u16 sub;
+	int i;
 
 	for (sb = 0; sb < BIT(b67_chanspec_bw(chanspec)); sb++) {
 		sub = b67_chanspec_sub(chanspec, sb);
-		if (b67_band_chan(wl, sub))
-			continue;
-		chan = b67_add_channel(wl, sub);
-		if (chan)
+		i = b67_band_idx(wl, sub);
+		if (i >= 0) {
+			chan = &wl->channels[i];
+		} else {
+			chan = b67_add_channel(wl, sub);
+			if (!chan)
+				continue;
 			chan->flags |= IEEE80211_CHAN_NO_20MHZ;
+		}
+		if (b67_chanspec_bw(chanspec) == 3)
+			chan->flags &= ~IEEE80211_CHAN_NO_160MHZ;
 	}
 }
 
@@ -11074,9 +11138,12 @@ static void b67_tx_ifs(struct b67_wl *wl, u16 chanspec)
 
 	/*
 	 * Its halves in a word each, and no register [T wl1 #394456-394461]; at
-	 * 40 MHz 3 and 3 [1223-1829 wl1 #2025310-2025315, wl0 #4000060-4000065]
+	 * 40 MHz 3 and 3 [1223-1829 wl1 #2025310-2025315, wl0 #4000060-4000065],
+	 * at 160 MHz 0xff and 0xff [D wlc_bmac_ifsctl_vht_set]
 	 */
 	if (wl->chip->be) {
+		if (b67_chanspec_bw(chanspec) == 3)
+			ifs = 0xFFFF;
 		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_IFSCTL1,
 				ifs & 0xff);
 		b67_shm_write16(wl, B67_SHM_SHARED, B67_SHM_SH_BE_IFSCTL2,

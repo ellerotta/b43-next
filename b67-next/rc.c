@@ -83,9 +83,9 @@ static const u8 b67_rc_bits[] = {
 	3, 6, 9, 12, 18, 24, 27, 30, 36, 40, 45, 50,
 };
 
-/* The data subcarriers of 20, 40 and 80 MHz */
-static const u16 b67_rc_tones[] = { 52, 108, 234 };
-static const u16 b67_rc_he_tones[] = { 234, 468, 980 };
+/* The data subcarriers of 20, 40, 80 and 160 MHz */
+static const u16 b67_rc_tones[] = { 52, 108, 234, 468 };
+static const u16 b67_rc_he_tones[] = { 234, 468, 980, 1960 };
 
 /*
  * The GIs of the rates, as the columns of the known ones (b67_rate_known()):
@@ -367,11 +367,16 @@ u8 b67_rc_format(const struct ieee80211_sta *sta)
 	return B67_FORMAT_OFDM;
 }
 
-/* Those of a format that the station has, a bit for each MCS of a stream */
+/*
+ * Those of a format that the station has at a bandwidth, a bit for each MCS of
+ * a stream
+ */
 static u16 b67_rc_sta_mcs(const struct ieee80211_sta *sta, u8 format,
-			  unsigned int s)
+			  u8 bw, unsigned int s)
 {
 	const struct ieee80211_link_sta *link = &sta->deflink;
+	const struct ieee80211_he_mcs_nss_supp *he =
+		&link->he_cap.he_mcs_nss_supp;
 	unsigned int map;
 
 	/* Of VHT and HE two bits a stream count, with the same for none */
@@ -386,7 +391,7 @@ static u16 b67_rc_sta_mcs(const struct ieee80211_sta *sta, u8 format,
 		return map == IEEE80211_VHT_MCS_NOT_SUPPORTED ?
 		       0 : GENMASK(7 + map, 0);
 	default:
-		map = le16_to_cpu(link->he_cap.he_mcs_nss_supp.rx_mcs_80);
+		map = le16_to_cpu(bw == 3 ? he->rx_mcs_160 : he->rx_mcs_80);
 		map = map >> 2 * s & 3;
 		return map == IEEE80211_HE_MCS_NOT_SUPPORTED ?
 		       0 : GENMASK(7 + 2 * map, 0);
@@ -418,7 +423,9 @@ static u8 b67_rc_gis(const struct b67_wl *wl,
 			gis &= ~BIT(B67_RC_GI_LONGEST);
 		return gis;
 	}
-	if (bw == 2)
+	if (bw == 3)
+		sgi = link->vht_cap.cap & IEEE80211_VHT_CAP_SHORT_GI_160;
+	else if (bw == 2)
 		sgi = link->vht_cap.cap & IEEE80211_VHT_CAP_SHORT_GI_80;
 	else
 		sgi = link->ht_cap.cap & ht[bw];
@@ -617,7 +624,7 @@ static void b67_rc_init_mcs(struct b67_rc *rc, const struct b67_wl *wl,
 		streams = 1;
 	streams = min_t(unsigned int, streams, hweight8(wl->ax.txchain));
 	for (s = 0; s < streams; s++) {
-		left = b67_rc_sta_mcs(sta, format, s) &
+		left = b67_rc_sta_mcs(sta, format, bw, s) &
 		       b67_rc_mask_mcs(&wl->ap.mask, format, s);
 		for (mcs = 0; mcs < B67_RC_MCSES; mcs++)
 			for (g = 0; g < B67_RC_GIS; g++)
@@ -718,7 +725,7 @@ static void b67_rc_chain_mcs(struct b67_rc *rc,
 	} else if (rc->n > 1 && rc->r[rc->n - 1].rate.bw) {
 		format = rc->r[rc->n - 1].rate.format;
 		gis = b67_rc_gis(wl, sta, format, 0);
-		if (b67_rc_sta_mcs(sta, format, 0) &
+		if (b67_rc_sta_mcs(sta, format, 0, 0) &
 		    b67_rc_mask_mcs(&wl->ap.mask, format, 0) & BIT(0))
 			for (i = 0; i < ARRAY_SIZE(last); i++)
 				if (gis & BIT(last[i]) &&
@@ -872,7 +879,7 @@ static void b67_rc_rate_info(const struct b67_rc_rate *r,
 			     struct rate_info *info)
 {
 	static const u8 bw[] = { RATE_INFO_BW_20, RATE_INFO_BW_40,
-				 RATE_INFO_BW_80 };
+				 RATE_INFO_BW_80, RATE_INFO_BW_160 };
 	static const u8 he_gi[B67_RC_GIS] = {
 		NL80211_RATE_INFO_HE_GI_1_6, NL80211_RATE_INFO_HE_GI_0_8,
 		NL80211_RATE_INFO_HE_GI_3_2,

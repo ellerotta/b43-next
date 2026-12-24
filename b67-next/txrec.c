@@ -387,6 +387,11 @@ static const struct {
 	{ B67_FORMAT_VHT, 2, 1, true, false, { 0x3fe, 0x004 } },
 	{ B67_FORMAT_VHT, 2, 2, false, false, { 0x3ff, 0x2ff } },
 	{ B67_FORMAT_VHT, 2, 2, true, false, { 0x3ff, 0x200 } },
+	/* Of 160 MHz [pmap: the stock driver's entries of them] */
+	{ B67_FORMAT_VHT, 1, 3, false, false, { 0x3ff, 0x3ff } },
+	{ B67_FORMAT_VHT, 1, 3, true, false, { 0x3ff, 0x3ff } },
+	{ B67_FORMAT_VHT, 2, 3, false, false, { 0x3ff, 0x3ff } },
+	{ B67_FORMAT_VHT, 2, 3, true, false, { 0x3ff, 0x3ff } },
 	{ B67_FORMAT_HE, 1, 0, false, false, { 0x000, 0x3ff, 0x3ff } },
 	{ B67_FORMAT_HE, 1, 0, true, false, { 0xfff, 0xffe, 0xfff } },
 	{ B67_FORMAT_HE, 1, 1, true, false, { 0x7ff, 0xfff, 0xfff } },
@@ -395,6 +400,8 @@ static const struct {
 	{ B67_FORMAT_HE, 2, 0, true, false, { 0xfff, 0xcdf, 0xfff } },
 	{ B67_FORMAT_HE, 2, 1, true, false, { 0xfff, 0xfff, 0xfff } },
 	{ B67_FORMAT_HE, 2, 2, true, false, { 0xfff, 0xfff, 0xfff } },
+	{ B67_FORMAT_HE, 1, 3, true, false, { 0xfff, 0xfff, 0xfff } },
+	{ B67_FORMAT_HE, 2, 3, true, false, { 0xfff, 0xfff, 0xfff } },
 };
 
 /*
@@ -1024,7 +1031,7 @@ static void b67_rate_entry_be(u32 *entry, const struct b67_rate *rate,
 {
 	const u8 none = B67_RATE_POWER_NONE;
 	u64 plcp = b67_rate_plcp(rate);
-	u8 pwr[3][2], own;
+	u8 pwr[4][2], own;
 
 	memset(pwr, none, sizeof(pwr));
 	memcpy(pwr, power, (rate->bw + 1) * sizeof(pwr[0]));
@@ -1043,7 +1050,7 @@ static void b67_rate_entry_be(u32 *entry, const struct b67_rate *rate,
 		   FIELD_PREP(B67_RATE_BE_W3_CORES, rate->cores);
 	entry[4] = b67_rate_bytes(own, own, own, own);
 	entry[5] = b67_rate_bytes(0, 0, pwr[0][0], pwr[1][0]);
-	entry[6] = b67_rate_bytes(pwr[2][0], none, none, none);
+	entry[6] = b67_rate_bytes(pwr[2][0], pwr[3][0], none, none);
 	entry[7] = b67_rate_bytes(pwr[0][0], pwr[0][1], pwr[1][0],
 				  pwr[1][1]);
 }
@@ -1172,7 +1179,7 @@ static int b67_rate_fill(struct b67_wl *wl, u16 chanspec, int limit,
 			 const struct b67_rate *rate, u16 ctl, u32 *entry)
 {
 	struct b67_rate r = *rate;
-	u8 power[3][2];
+	u8 power[4][2];
 	unsigned int bw;
 	bool no_bf;
 	int own;

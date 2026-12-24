@@ -512,13 +512,15 @@ b67_radar_comb(struct b67_wl *wl, const struct ieee80211_iface_combination *c)
 /*
  * Whether the channel of @chanspec is listed: those of DFS, 52-144, only with
  * the detector (ax_dfs). cfg80211 sets their radar flag from the regulatory
- * domain.
+ * domain. 160 MHz around channel 50 is, for the domains that ask for no radar
+ * detection up to 64: without the detector cfg80211 lets no BSS on it where one
+ * does.
  */
 bool b67_radar_listed(const struct b67_wl *wl, u16 chanspec)
 {
 	unsigned int chan = FIELD_GET(B67_CHANSPEC_CHAN, chanspec);
 
-	return wl->radar || !b67_chanspec_5g(chanspec) || chan < 50 ||
+	return wl->radar || !b67_chanspec_5g(chanspec) || chan <= 50 ||
 	       chan > 146;
 }
 
