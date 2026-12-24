@@ -319,9 +319,12 @@ static const struct b67_rec_map b67_rec_map_be = {
 #define B67_LINK_BE_W8_PPET		0x38E38E38
 /*
  * How a beamformee is sounded, in the low half of word 10: of the stock
- * driver's records one of VHT has 0xa021, three users of DL OFDMA of HE have
- * 0xa226, 0xa626 and 0xe626 [L]. The fields are from its code, and of the
- * soundings that need no user (B67_LINK_BE_BFI_SU) from the microcode's too.
+ * driver's records one of VHT has 0xa021, users of DL OFDMA of HE have 0xa222
+ * with one stream, 0xa226, 0xa626 and 0xe626 with two, and one of HE that is
+ * no user has 0xe022 [L]; with 0xa222 and 0xe022 it was sounded. The fields
+ * are from its code, and of the soundings that need no user
+ * (B67_LINK_BE_BFI_SU) from the microcode's too. The two with bit 10 have bit
+ * 22 as well, which is not known and is 0 here.
  */
 #define B67_LINK_BE_BFI_VHT		1
 #define B67_LINK_BE_BFI_HE		2

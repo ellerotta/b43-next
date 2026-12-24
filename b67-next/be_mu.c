@@ -7,7 +7,10 @@
  * is beamformed, of a station whose link record says how (b67_txrec_link_bf()):
  * it takes one of 16 places of the steering memory for the station, and sounds
  * it again once what is there is older than the period here [its code]. The CM7
- * has no part in that.
+ * has no part in that. The stock driver sounded a station of one stream so,
+ * at 20 MHz, all of whose rates were beamformed, and none of two streams [L].
+ * A user of DL OFDMA with such rates was sounded by the CM7, every 1.6 s, with
+ * nothing more from the host than its link record [L, T4 wl0].
  *
  * The CM7 schedules DL OFDMA [its code]: among the queues of an access category
  * that have frames it looks for stations whose link records have the bits of a
@@ -18,8 +21,8 @@
  * It makes the triggers of UL OFDMA too, for the stations that the host takes
  * in with a descriptor on a queue of its own (xmit.c b67_be_ul_frame()).
  *
- * [T] is a record of the capture of 1223-1803. The names of the counters are
- * the stock driver's.
+ * [T] is a record of the capture of 1223-1803, [T4] the capture of 1224, [L]
+ * its dumps. The names of the counters are the stock driver's.
  */
 
 #include <linux/kernel.h>
@@ -62,8 +65,7 @@
 #define B67_SHMX_BSSES			0x1922
 
 /*
- * Without soundings of the CM7's own: those are of MU-MIMO, which has no users
- * here, but the stock driver has them on, and with them it ran DL OFDMA. The
+ * With the words of the CM7's soundings, of users with beamformed rates. The
  * table for 160 MHz is another one and is not here, nor are users of that
  * width.
  */

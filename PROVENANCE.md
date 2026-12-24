@@ -37,7 +37,7 @@ Paths below are relative to `43602/src`.
 b67's support for the BCM6764 comes from the stock driver of a Cudy WR3600E,
 `wl.ko` and `hnd.ko` 17.10.369.61. What it is built on:
 
-1. Five captures of the driver's register accesses on that router, listed in
+1. Six captures of the driver's register accesses on that router, listed in
    [`docs/bcm6764.md`](docs/bcm6764.md#the-captures). **They are not
    published**, because they hold the firmware uploads. The decoder, the
    simulator and the generator of the PHY tables are not published either.
@@ -68,16 +68,22 @@ nothing else, the code of `wl.ko` is the only evidence.
 | `phy_be_watch.c` | the thresholds by the noise, the temperature's scale, the steps and limits under interference, how often the noise is measured in a scan |
 | `be_mac.c` | the clock of the MAC and the formula of the TSF's fraction, the pauses of the PHY's reset, when a running processor is reset first, one bit that is set in any mode, the wait for the CM7, the name of one interrupt |
 | `be_hwa.c` | that the MLC core is used with multi-link alone, the masks of the status engines' control, their idle bits, the marks of a missing PHY status |
-| `main.c` | the interframe space at 40 MHz, the CM7 suspended around a channel change, that 16 BSSes fit, the group key of each in its link record |
-| `txrec.c`, `txrec.h` | the fields of the rate and link records, the station's capabilities in them, the count of the copies, the slots of the BSSes' link records |
-| `xmit.c`, `xmit.h` | fields of the TX status and the TX header, when a frame counts as received, the AQM index, the reset of a queue |
+| `main.c` | the interframe space at 40 MHz, the CM7 suspended around a channel change, that 16 BSSes fit, the group key of each in its link record; which stations may be users of DL OFDMA, and that the host finds the rate of UL OFDMA |
+| `be_mu.c` | the streams of the NDPs, the chanspec of the UL scheduler with each channel |
+| `rc.c` | which stations and rates may be beamformed |
+| `txrec.c`, `txrec.h` | the fields of the rate and link records, the station's capabilities in them, the count of the copies, the slots of the BSSes' link records, the word of the soundings and of the users of OFDMA in the link record |
+| `xmit.c`, `xmit.h` | fields of the TX status and the TX header, when a frame counts as received, the AQM index, the reset of a queue, the fields of the descriptors of UL OFDMA |
 | `beacon.c` | the wait for the hand-over of the templates, no group bits in shared memory, the address of the BSSes after the first |
 
 From the PSM's microcode, which `wl.ko` carries, I have read what it does
 with several BSSes: which beacons it sends at a TBTT and which addresses it
-takes for its own, the order of the group frames after them, and the
-transmitter address of its control frames. The comments say "the
-microcode's code" or "its code".
+takes for its own, the order of the group frames after them, the transmitter
+address of its control frames, and when it sounds a station by itself. The
+comments say "the microcode's code" or "its code".
+
+From the CM7's program, which `wl.ko` carries too, I have read how it picks
+the users of DL OFDMA and what it takes from a descriptor of UL OFDMA. There
+"its code" and "the CM7's code" stand for that.
 
 Many of these are also seen in a capture or in the driver's memory, which
 the comment then names. The writes to the PHY DSP's data memory are in no
