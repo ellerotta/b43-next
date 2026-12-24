@@ -44,6 +44,9 @@ MODULE_PARM_DESC(be_watch,
  */
 #define B67_BE_FIRST_MS			50
 
+/* The next tick after the MAC could not be suspended */
+#define B67_BE_STUCK_MS			60000
+
 /**************************************************
  * The noise
  **************************************************/
@@ -260,6 +263,23 @@ static int b67_be_quiet(const struct b67_phy_be *be, unsigned int core)
 }
 
 /*
+ * The MAC suspended for a job. One that does not stop is the watch's to
+ * restart: it is let on, and the next tick is that of the restart, or a minute
+ * away, as each try takes B67_SUSPEND_TIMEOUT_US and a line of the log.
+ */
+static bool b67_be_watch_suspend(struct b67_wl *wl)
+{
+	struct b67_phy_be *be = wl->phy_be;
+
+	if (!b67_mac_suspend(wl))
+		return true;
+	b67_mac_resume(wl);
+	be->watch_errs++;
+	be->due = jiffies + msecs_to_jiffies(B67_BE_STUCK_MS);
+	return false;
+}
+
+/*
  * A tick's quietest measurement, the one with the least sum of the cores,
  * goes in; the thresholds move when a core's level is 2 dB or more from the
  * one it last moved them at. The level is the noise behind the initial gain,
@@ -288,10 +308,8 @@ static void b67_be_noise_follow(struct b67_wl *wl, const s8 *noise)
 	}
 	if (!move || !(b67_modparam_be_watch & B67_BE_JOB_CRS))
 		return;
-	if (b67_mac_suspend(wl)) {
-		be->watch_errs++;
+	if (!b67_be_watch_suspend(wl))
 		return;
-	}
 	for (core = 0; core < B67_PHY_AX_CORES; core++) {
 		be->level[core] = level[core];
 		if (moved[core])
@@ -596,10 +614,8 @@ static void b67_be_desense_tick(struct b67_wl *wl)
 	if (!b67_be_desense_step(d, d->count, b67_be_desense_limit(wl)))
 		return;
 	be->desense_steps++;
-	if (b67_mac_suspend(wl)) {
-		be->watch_errs++;
+	if (!b67_be_watch_suspend(wl))
 		return;
-	}
 	b67_be_desense_apply(wl);
 	b67_mac_resume(wl);
 }
@@ -807,10 +823,8 @@ static void b67_be_temp_tick(struct b67_wl *wl)
 {
 	struct b67_phy_be *be = wl->phy_be;
 
-	if (b67_mac_suspend(wl)) {
-		be->watch_errs++;
+	if (!b67_be_watch_suspend(wl))
 		return;
-	}
 	if (b67_be_temp_read(wl)) {
 		be->temp_max = be->temp_runs ? max(be->temp_max, be->temp) :
 					       be->temp;
