@@ -63,23 +63,26 @@ nothing else, the code of `wl.ko` is the only evidence.
 
 | file in `b67-next/` | read from the stock driver's code |
 |---|---|
-| `phy_be.c` | the order and the masks of the radio's and the ADCs' calibrations, their waits and fallback values, the range of the resistor's code, the formula of the RC constant; the RF sequencer's and the carrier search's steps; which memory has the power by rate |
+| `phy_be.c` | the colour of a station's access point in the PHY; the order and the masks of the radio's and the ADCs' calibrations, their waits and fallback values, the range of the resistor's code, the formula of the RC constant; the RF sequencer's and the carrier search's steps; which memory has the power by rate |
 | `phy_be_power.c` | the formula of the detector's tables and its rounding; its results equal the captured tables |
 | `phy_be_watch.c` | the thresholds by the noise, the temperature's scale, the steps and limits under interference, how often the noise is measured in a scan |
 | `be_mac.c` | the clock of the MAC and the formula of the TSF's fraction, the pauses of the PHY's reset, when a running processor is reset first, one bit that is set in any mode, the wait for the CM7, the name of one interrupt |
 | `be_hwa.c` | that the MLC core is used with multi-link alone, the masks of the status engines' control, their idle bits, the marks of a missing PHY status |
-| `main.c` | the interframe space at 40 MHz, the CM7 suspended around a channel change, that 16 BSSes fit, the group key of each in its link record; which stations may be users of DL OFDMA, and that the host finds the rate of UL OFDMA |
+| `main.c` | the interframe space at 40 MHz, the CM7 suspended around a channel change, that 16 BSSes fit, the group key of each in its link record, the group key of a station's access point in the default key words; which stations may be users of DL OFDMA, and that the host finds the rate of UL OFDMA |
 | `be_mu.c` | the streams of the NDPs, the chanspec of the UL scheduler with each channel |
 | `rc.c` | which stations and rates may be beamformed |
 | `txrec.c`, `txrec.h` | the fields of the rate and link records, the station's capabilities in them, the count of the copies, the slots of the BSSes' link records, the word of the soundings and of the users of OFDMA in the link record |
 | `xmit.c`, `xmit.h` | fields of the TX status and the TX header, when a frame counts as received, the AQM index, the reset of a queue, the fields of the descriptors of UL OFDMA |
-| `beacon.c` | the wait for the hand-over of the templates, no group bits in shared memory, the address of the BSSes after the first |
+| `beacon.c` | the wait for the hand-over of the templates, no group bits in shared memory, the address of the BSSes after the first, that a station has the first one's |
 
 From the PSM's microcode, which `wl.ko` carries, I have read what it does
 with several BSSes: which beacons it sends at a TBTT and which addresses it
 takes for its own, the order of the group frames after them, the transmitter
-address of its control frames, and when it sounds a station by itself. The
-comments say "the microcode's code" or "its code".
+address of its control frames, and when it sounds a station by itself. Of a
+station interface I have read what the rows of the address match table mean,
+when the TSF follows a beacon, which frames reach the host, where the key of a
+received frame is looked for, and that the power management bit of each frame
+is the register's. The comments say "the microcode's code" or "its code".
 
 From the CM7's program, which `wl.ko` carries too, I have read how it picks
 the users of DL OFDMA and what it takes from a descriptor of UL OFDMA. There
