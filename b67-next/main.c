@@ -483,6 +483,16 @@ MODULE_PARM_DESC(be_sta,
 		 "802.11be: a station interface of each radio; not validated (default off)");
 
 /*
+ * The 802.11be (EHT) rates to and from the stations of the access points, on a
+ * single link (b67_band_eht()). What they need of the registers is there
+ * without: the stock driver of all captures announced EHT.
+ */
+static bool modparam_be_eht;
+module_param_named(be_eht, modparam_be_eht, bool, 0444);
+MODULE_PARM_DESC(be_eht,
+		 "802.11be: EHT rates up to MCS 13 for access points, on a single link (default off)");
+
+/*
  * Multiple BSSID sets: the BSSes in addition as nontransmitted BSSes, whose
  * profiles are in the beacons of their transmitted BSS, with none of their
  * own (b67_nontx_start()). The stock driver sends a beacon for each BSS
@@ -3008,7 +3018,7 @@ void b67_stas_color(struct b67_wl *wl, int color)
 	if (b67_mac_suspend(wl))
 		return;
 	b67_for_each_sta(&wl->ap, s, slot) {
-		if (!s->rates || s->format != B67_FORMAT_HE)
+		if (!s->rates || s->format < B67_FORMAT_HE)
 			continue;
 		sta = b67_sta_to_sta(s);
 		err = __b67_sta_link(wl, sta, true, false);
@@ -3023,7 +3033,7 @@ void b67_stas_color(struct b67_wl *wl, int color)
 	b67_mac_resume(wl);
 
 	b67_for_each_sta(&wl->ap, s, slot) {
-		if (!s->rates || s->format != B67_FORMAT_HE)
+		if (!s->rates || s->format < B67_FORMAT_HE)
 			continue;
 		b67_rc_color(&s->rc, b67_sta_color(wl, s));
 		err = b67_sta_record(wl, s);
@@ -3359,6 +3369,7 @@ static void b67_sta_dump(struct b67_wl *wl, struct b67_sta *s,
 	const struct ieee80211_sta *sta = b67_sta_to_sta(s);
 	const struct ieee80211_sta_vht_cap *vht = &sta->deflink.vht_cap;
 	const struct ieee80211_sta_he_cap *he = &sta->deflink.he_cap;
+	const struct ieee80211_sta_eht_cap *eht = &sta->deflink.eht_cap;
 	const struct ieee80211_sta_ht_cap *ht = &sta->deflink.ht_cap;
 	const char *refusal = b67_agg_refusal(sta);
 	struct b67_turns turns;
@@ -3392,6 +3403,14 @@ static void b67_sta_dump(struct b67_wl *wl, struct b67_sta *s,
 			   (int)sizeof(he->he_cap_elem.phy_cap_info),
 			   he->he_cap_elem.phy_cap_info,
 			   le16_to_cpu(he->he_mcs_nss_supp.rx_mcs_80));
+	if (eht->has_eht)
+		seq_printf(m, "EHT: capabilities %*phN %*phN, MCS and streams %*phN\n",
+			   (int)sizeof(eht->eht_cap_elem.mac_cap_info),
+			   eht->eht_cap_elem.mac_cap_info,
+			   (int)sizeof(eht->eht_cap_elem.phy_cap_info),
+			   eht->eht_cap_elem.phy_cap_info,
+			   (int)sizeof(eht->eht_mcs_nss_supp),
+			   &eht->eht_mcs_nss_supp);
 	if (b67_ulofdma(wl))
 		b67_ul_sta_dump(wl, s, m);
 	else
@@ -7286,6 +7305,41 @@ static u8 b67_he_widths(const struct b67_wl *wl)
 }
 
 /*
+ * EHT of the access points of the 802.11be cores (be_eht), of PPDUs to and from
+ * one station: MCS 0 to 13 at @ntx streams to send and @nrx to receive, at the
+ * widths of HE. The stock driver's beacons have the same MCS and streams, and a
+ * nominal packet padding of 16 us for all of them [T4 wl0 #244], [L], which is
+ * all that is taken of them. They also announce the beamformer and the
+ * beamformee, OFDMA and MU-MIMO, SCS and OM Control, which b67 has not, or not
+ * in EHT. MCS 14 (EHT DUP) is of 6 GHz [std], and stock has no MCS 15 either.
+ */
+static void b67_band_eht(struct b67_wl *wl, unsigned int ntx, unsigned int nrx)
+{
+	u8 nss = u8_encode_bits(nrx, IEEE80211_EHT_MCS_NSS_RX) |
+		 u8_encode_bits(ntx, IEEE80211_EHT_MCS_NSS_TX);
+	const struct ieee80211_eht_mcs_nss_supp_bw map = {
+		.rx_tx_mcs9_max_nss = nss,
+		.rx_tx_mcs11_max_nss = nss,
+		.rx_tx_mcs13_max_nss = nss,
+	};
+	struct ieee80211_sta_eht_cap *eht;
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(wl->iftype_data); i++) {
+		if (!(wl->iftype_data[i].types_mask & BIT(NL80211_IFTYPE_AP)))
+			continue;
+		eht = &wl->iftype_data[i].eht_cap;
+		eht->has_eht = true;
+		eht->eht_cap_elem.phy_cap_info[5] =
+			u8_encode_bits(IEEE80211_EHT_PHY_CAP5_COMMON_NOMINAL_PKT_PAD_16US,
+				       IEEE80211_EHT_PHY_CAP5_COMMON_NOMINAL_PKT_PAD_MASK);
+		eht->eht_mcs_nss_supp.bw._80 = map;
+		if (b67_has_160(wl))
+			eht->eht_mcs_nss_supp.bw._160 = map;
+	}
+}
+
+/*
  * The capabilities: HT of what is received, and so is VHT on 5 GHz, without
  * which mac80211 has no channel of 80 MHz: a monitor without TX has it too,
  * as the stock driver receives at 80 MHz (monitor.md 3), and without TX no
@@ -7341,6 +7395,8 @@ static void b67_band_caps(struct b67_wl *wl)
 	/* From what is left at 80 MHz */
 	if (wide)
 		b67_band_160(wl);
+	if (b67_tx_enabled() && wl->chip->be && modparam_be_eht)
+		b67_band_eht(wl, ntx, nrx);
 	if (ntx != nrx)
 		sband->ht_cap.mcs.tx_params |=
 			IEEE80211_HT_MCS_TX_RX_DIFF |
