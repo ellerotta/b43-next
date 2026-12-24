@@ -2413,9 +2413,11 @@ int b67_stas_weakest_signal(struct b67_wl *wl)
  * slot as one of the first. The AP of the station interface, before the
  * authentication, has one as a client of an AP has: which slot and AMT
  * attribute the stock driver gives it is not known (sta-mode.md row 10 [U],
- * S-4). So has a TDLS peer of the interface (ax_tdls), which the supplicant
- * adds at its setup, the AP's slot taken: its frames come with its address in
- * A2, as a client's to an AP, and those to it have its slot [I].
+ * S-4), but on the 802.11be cores the same as a client's: slot 0 there
+ * [T of 2026-12-24 wl1 #5598279, L]. So has a TDLS peer of the interface
+ * (ax_tdls), which the supplicant adds at its setup, the AP's slot taken: its
+ * frames come with its address in A2, as a client's to an AP, and those to it
+ * have its slot [I].
  */
 static int b67_sta_add(struct b67_wl *wl, struct ieee80211_vif *vif,
 		       struct ieee80211_sta *sta)

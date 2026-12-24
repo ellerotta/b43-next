@@ -1468,14 +1468,17 @@ static int b67_phy_be_init_chanspec(struct b67_wl *wl, u16 chanspec)
 }
 
 /*
- * The colour of the station interface's AP and the own AID, as stock's code
- * writes them at a join (phy_ac_hecap_write_bsscolor()). Of a disabled colour,
- * the two bits of the control register are 0 there; so here next to a BSS,
- * whose clients and AP then are heard whatever their colours [I].
+ * The colour of the station interface's AP and the own AID, as stock writes
+ * them at a join [T of 2026-12-24 wl1 #5599797-5599835], of an AP with a
+ * disabled colour: that is not written then, and the two bits of the control
+ * register are 0. The rest is from stock's code
+ * (phy_ac_hecap_write_bsscolor()). The bits are 0 here also next to a BSS, so
+ * that its clients and the AP are heard whatever their colours [I].
  */
 static void b67_phy_be_sta_color_write(struct b67_wl *wl)
 {
 	const struct ieee80211_vif *vif = wl->mgd.vif;
+	bool color = vif->bss_conf.he_bss_color.enabled;
 	const struct b67_phy_ax *ax = &wl->ax;
 	const u16 ids[] = {
 		0, B67_PHY_AX_STA_ID_MASK, 0,
@@ -1486,13 +1489,13 @@ static void b67_phy_be_sta_color_write(struct b67_wl *wl)
 	for (i = 0; i < ARRAY_SIZE(ids); i++)
 		b67_phy_rmw(wl, B67_PHY_AX_STA_ID(i), B67_PHY_AX_STA_ID_MASK,
 			    ids[i]);
-	b67_phy_rmw(wl, B67_PHY_AX_STA_COLOR, B67_PHY_AX_STA_COLOR_UNK |
-		    B67_PHY_AX_BSS_COLOR_MASK, 0x4000 |
-		    (ax->color_off ? B67_PHY_AX_STA_COLOR_RESET :
-				     ax->sta_color));
+	b67_phy_rmw(wl, B67_PHY_AX_STA_COLOR, B67_PHY_AX_STA_COLOR_UNK, 0x4000);
+	if (color)
+		b67_phy_rmw(wl, B67_PHY_AX_STA_COLOR, B67_PHY_AX_BSS_COLOR_MASK,
+			    ax->color_off ? B67_PHY_AX_STA_COLOR_RESET :
+					    ax->sta_color);
 	b67_phy_rmw(wl, B67_PHY_AX_COLOR_CTL, B67_PHY_AX_COLOR_CTL_BITS,
-		    !wl->ap.on && vif->bss_conf.he_bss_color.enabled ?
-		    B67_PHY_AX_COLOR_CTL_STA : 0);
+		    color && !wl->ap.on ? B67_PHY_AX_COLOR_CTL_STA : 0);
 }
 
 /* Without the colour the AID is gone too, and the control bits are as before */

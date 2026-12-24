@@ -3583,13 +3583,13 @@ static void b67_mgd_addr(struct b67_wl *wl, const u8 *addr)
  * written back (sta-mode.md 6.2 "Stock session 6b" join steps 3-4 and "Bit 19
  * as a station" [M]; their meaning [U]). With the MAC suspended.
  *
- * On the 802.11be cores the stock driver's code has the same two, and their
- * microcode's says what they are. Bits 1 to 3 have the row match address 3, 2
- * and 1 of a frame. The word's bit 2 leaves a frame that it matches by address
- * 1 to others, else the core would acknowledge those to its AP (RX_CHKRA). By
- * address 3 the MAC takes the beacons of the BSS, and their TSF (RX_BPRS3). The
- * key of a transmitter with this row and one of its slot is the slot's
- * (RX_TA_SEARCH).
+ * On the 802.11be cores the stock driver writes the same two
+ * [T of 2026-12-24 wl1 #5599183-5599206], and the code of their microcode says
+ * what they are. Bits 1 to 3 have the row match address 3, 2 and 1 of a frame.
+ * The word's bit 2 leaves a frame that it matches by address 1 to others, else
+ * the core would acknowledge those to its AP (RX_CHKRA). By address 3 the MAC
+ * takes the beacons of the BSS, and their TSF (RX_BPRS3). The key of a
+ * transmitter with this row and one of its slot is the slot's (RX_TA_SEARCH).
  */
 static void b67_mgd_bssid(struct b67_wl *wl, const u8 *bssid)
 {
@@ -3642,7 +3642,9 @@ static bool b67_mgd_row(const struct b67_wl *wl)
  * What the 802.11be cores have of a station interface but its BSSID, as it is
  * to be now, also once it has gone: the own address and the link record of the
  * fixed-rate slot, if no BSS has them, or its block; and the TSF free to follow
- * its AP's beacons without a BSS. With the MAC suspended.
+ * its AP's beacons without a BSS, by the microcode's code: the stock driver's
+ * station of the capture still had the flag from its APs, and wrote the TSF at
+ * the join. With the MAC suspended.
  */
 static void b67_mgd_words_be(struct b67_wl *wl)
 {
@@ -3669,7 +3671,8 @@ static void b67_mgd_words_be(struct b67_wl *wl)
 /*
  * The header of the QoS Null that the microcode of the 802.11be cores answers
  * a trigger with, in the template memory: the addresses, and the rest 0, as the
- * stock driver's code writes it with the BSSID (the microcode's TX_STRT_QNULL)
+ * stock driver writes it after the BSSID [T of 2026-12-24 wl1 #5599207-5599214].
+ * What it is for is from the microcode's code (TX_STRT_QNULL).
  */
 static void b67_mgd_null_be(struct b67_wl *wl, const u8 *bssid)
 {

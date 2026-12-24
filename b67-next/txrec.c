@@ -298,9 +298,10 @@ static const struct b67_rec_map b67_rec_map_be = {
 #define B67_LINK_BE_W0_VALID		BIT(15)
 #define B67_LINK_BE_W0_AID		GENMASK(27, 16)
 /*
- * All but the AP of a station interface have it, whose AID is the own one, and
- * the own slot has it but as a station's (stock's code). Without it the
- * microcode takes the trigger frames of the peer (its code, CHK_RX_TRIG).
+ * All but the AP of a station interface have it, whose AID is the own one
+ * [T of 2026-12-24 wl1 #5598569], and the own slot has it but as a station's
+ * [L of the same]. Without it the microcode takes the trigger frames of the
+ * peer (its code, CHK_RX_TRIG).
  */
 #define B67_LINK_BE_W0_CLIENT		BIT(31)
 /* The key word without a slot: the algorithm and the entry of the key table */
