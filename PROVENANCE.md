@@ -68,10 +68,16 @@ nothing else, the code of `wl.ko` is the only evidence.
 | `phy_be_watch.c` | the thresholds by the noise, the temperature's scale, the steps and limits under interference, how often the noise is measured in a scan |
 | `be_mac.c` | the clock of the MAC and the formula of the TSF's fraction, the pauses of the PHY's reset, when a running processor is reset first, one bit that is set in any mode, the wait for the CM7, the name of one interrupt |
 | `be_hwa.c` | that the MLC core is used with multi-link alone, the masks of the status engines' control, their idle bits, the marks of a missing PHY status |
-| `main.c` | the interframe space at 40 MHz, the CM7 suspended around a channel change |
-| `txrec.c` | the fields of the rate and link records, the station's capabilities in them, the count of the copies |
+| `main.c` | the interframe space at 40 MHz, the CM7 suspended around a channel change, that 16 BSSes fit, the group key of each in its link record |
+| `txrec.c`, `txrec.h` | the fields of the rate and link records, the station's capabilities in them, the count of the copies, the slots of the BSSes' link records |
 | `xmit.c`, `xmit.h` | fields of the TX status and the TX header, when a frame counts as received, the AQM index, the reset of a queue |
-| `beacon.c` | the wait for the hand-over of the templates, no group bits in shared memory |
+| `beacon.c` | the wait for the hand-over of the templates, no group bits in shared memory, the address of the BSSes after the first |
+
+From the PSM's microcode, which `wl.ko` carries, I have read what it does
+with several BSSes: which beacons it sends at a TBTT and which addresses it
+takes for its own, the order of the group frames after them, and the
+transmitter address of its control frames. The comments say "the
+microcode's code" or "its code".
 
 Many of these are also seen in a capture or in the driver's memory, which
 the comment then names. The writes to the PHY DSP's data memory are in no
