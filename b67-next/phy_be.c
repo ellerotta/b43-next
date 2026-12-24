@@ -1423,7 +1423,8 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running)
 	b67_phy_be_switch_analog(wl, true);
 	bcmn_awrite32(core, BCMN_IOCTL,
 		      (bcmn_aread32(core, BCMN_IOCTL) &
-		       ~B67_BCMA_IOCTL_BE_PHY_BW) | bw[b67_chanspec_bw(chanspec)]);
+		       ~B67_BCMA_IOCTL_BE_PHY_BW) |
+		      bw[b67_chanspec_bw(chanspec)]);
 
 	err = b67_be_run_list(wl, list ?: cs->init);
 	if (err) {
