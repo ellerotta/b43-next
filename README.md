@@ -13,7 +13,7 @@ BCM4313 and the LP-PHY of the BCM4312 against wl: see below. The same
 module carries b67 (`b67-next/`), the driver of the 802.11ax cores of the
 BCA SoCs (core rev 130, radio 20704), on bcma-next's host for their
 integrated WLAN. b67 also takes the BCM6764's 802.11be radios (core revs 139
-and 140), as 802.11ax ones: see [`docs/bcm6764.md`](docs/bcm6764.md).
+and 140), as 802.11ax ones by default: see [`docs/bcm6764.md`](docs/bcm6764.md).
 
 ## PHY families
 

@@ -48,7 +48,9 @@ b67's support for the BCM6764 comes from the stock driver of a Cudy WR3600E,
 4. `wl.ko` run in an emulator. For two PHY inits it ran against the capture,
    which gives the masks of the register updates. For the other 54 it ran on
    a model of the registers. `b67-next/tables_phy_be.c` is generated from
-   these runs.
+   these runs. For `txrec.c` its functions that make the rate and link records
+   ran on a copy of the router's memory, with one input changed at a time: the
+   802.11be rates and stations, of which there is no capture, are from there.
 5. Names of registers and structures from the headers of the Broadcom driver
    in [asuswrt-merlin.ng](https://github.com/RMerl/asuswrt-merlin.ng)
    (`release/src-rt-5.04behnd.4916`), for the names only.
@@ -71,6 +73,7 @@ nothing else, the code of `wl.ko` is the only evidence.
 | `main.c` | the interframe space at 40 MHz, the CM7 suspended around a channel change, that 16 BSSes fit, the group key of each in its link record, the group key of a station's access point in the default key words; which stations may be users of DL OFDMA, and that the host finds the rate of UL OFDMA |
 | `be_mu.c` | the streams of the NDPs, the chanspec of the UL scheduler with each channel |
 | `rc.c` | which stations and rates may be beamformed |
+| `plcp.c`, `plcp.h` | the rate of a received 802.11be PPDU: the places of its fields and its types |
 | `txrec.c`, `txrec.h` | the fields of the rate and link records, the station's capabilities in them, the count of the copies, the slots of the BSSes' link records, the word of the soundings and of the users of OFDMA in the link record |
 | `xmit.c`, `xmit.h` | fields of the TX status and the TX header, when a frame counts as received, the AQM index, the reset of a queue, the fields of the descriptors of UL OFDMA |
 | `beacon.c` | the wait for the hand-over of the templates, no group bits in shared memory, the address of the BSSes after the first, that a station has the first one's |
