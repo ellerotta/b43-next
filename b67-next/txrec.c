@@ -30,6 +30,7 @@
 #include <linux/string.h>
 
 #include "b67.h"
+#include "beacon.h"
 #include "main.h"
 #include "rx.h"
 #include "m2m.h"
@@ -296,7 +297,12 @@ static const struct b67_rec_map b67_rec_map_be = {
 #define B67_LINK_BE_W0_COLOR		GENMASK(13, 8)
 #define B67_LINK_BE_W0_VALID		BIT(15)
 #define B67_LINK_BE_W0_AID		GENMASK(27, 16)
-#define B67_LINK_BE_W0_UNK		BIT(31)
+/*
+ * All but the AP of a station interface have it, whose AID is the own one, and
+ * the own slot has it but as a station's (stock's code). Without it the
+ * microcode takes the trigger frames of the peer (its code, CHK_RX_TRIG).
+ */
+#define B67_LINK_BE_W0_CLIENT		BIT(31)
 /* The key word without a slot: the algorithm and the entry of the key table */
 #define B67_LINK_BE_W1_KEY		GENMASK(13, 0)
 /* As the operating mode of a station (OM Control), in the upper half */
@@ -1489,7 +1495,8 @@ static void b67_link_words_be(u32 *words, const struct b67_link *link,
 		om |= B67_LINK_BE_W1_UNK_25 |
 		      FIELD_PREP(B67_LINK_BE_W1_RX_NSS, link->nss - 1) |
 		      FIELD_PREP(B67_LINK_BE_W1_TX_NSS, link->nss - 1);
-	words[0] = B67_LINK_BE_W0_UNK | B67_LINK_BE_W0_VALID | link->bss |
+	words[0] = (link->ap ? 0 : B67_LINK_BE_W0_CLIENT) |
+		   B67_LINK_BE_W0_VALID | link->bss |
 		   FIELD_PREP(B67_LINK_BE_W0_AID, link->aid);
 	words[1] = b67_link_be_key(link->key) | om;
 	words[8] = he ? B67_LINK_BE_W8_PPET_HE : B67_LINK_BE_W8_PPET;
@@ -1643,12 +1650,12 @@ static bool b67_txrec_link_own(struct b67_txrec *txrec)
  * The BSS index of the fixed-rate slot's link record without a BSS: of the
  * 802.11be cores that of the own address, which the first BSS's is: 0 of wl0,
  * whose address ends in 0, and 1 of wl1, whose ends in 1 [L],
- * [T2 wl0 #670331, wl1 #1115891]
+ * [T2 wl0 #670331, wl1 #1115891]; or that of the station interface
  */
 u8 b67_txrec_idle_bss(const struct b67_txrec *txrec)
 {
 	if (txrec->wl->chip->be)
-		return b67_bss_idx(txrec->wl->addr);
+		return b67_bss_idx(b67_own_addr(txrec->wl));
 	return b67_band_2g(txrec->wl) ? 0 : B67_LINK_W0_BSS_5G;
 }
 
@@ -1656,7 +1663,11 @@ u8 b67_txrec_idle_bss(const struct b67_txrec *txrec)
 static void b67_txrec_link_idle(const struct b67_txrec *txrec,
 				u32 *words)
 {
+	const struct b67_mgd *mgd = &txrec->wl->mgd;
+
 	words[0] = B67_LINK_W0 | b67_txrec_idle_bss(txrec);
+	if (mgd->vif && mgd->own)
+		words[0] &= ~B67_LINK_BE_W0_CLIENT;
 	words[1] = txrec->wl->chip->be ? 0 : modparam_ax_rec_link_key;
 }
 

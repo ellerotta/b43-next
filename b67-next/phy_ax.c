@@ -6703,7 +6703,8 @@ void b67_phy_ax_sta_color(struct b67_wl *wl, int color)
  * association response and before the AP's first NDPA, of an HT AP too; its
  * leave left them (sta-mode.md 6.3.3 [M]). Whether the microcode takes the AID
  * of an NDPA from here or from the AP's link record is not known [U]. With the
- * mutex held and the MAC suspended.
+ * mutex held and the MAC suspended. On the 802.11be cores it goes with the
+ * colour (b67_phy_be_sta_color()).
  */
 void b67_phy_ax_sta_aid(struct b67_wl *wl, u16 aid)
 {
@@ -6711,7 +6712,7 @@ void b67_phy_ax_sta_aid(struct b67_wl *wl, u16 aid)
 	static const u16 up[] = { 0, 0, 0x0036, 0 };
 	unsigned int i;
 
-	if (!aid && !wl->ax.sta_aid)
+	if (wl->chip->be || (!aid && !wl->ax.sta_aid))
 		return;
 	wl->ax.sta_aid = aid;
 	for (i = 0; i < ARRAY_SIZE(up); i++)

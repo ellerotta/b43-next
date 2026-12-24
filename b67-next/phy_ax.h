@@ -79,6 +79,7 @@
  */
 #define B67_PHY_AX_STA_COLOR			0x1324
 #define  B67_PHY_AX_STA_COLOR_RESET		5
+#define  B67_PHY_AX_STA_COLOR_UNK		0x7000	/* 0x4000 by stock's code */
 /*
  * Bit 5 goes with the own colour: a calibration's B9t sets it, 0x0021 with
  * every AP (calibration.md 5.7 [M]); bit 4 instead with the colour of the

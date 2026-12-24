@@ -65,6 +65,7 @@
 #define B67_TPL_BE_LEN			4	/* A word before the PLCP header */
 
 #define B67_TPL_BASE			0x0200
+#define B67_TPL_BE_NULL			0x002C	/* b67_mgd_null_be() */
 
 #define B67_SHM_SH_BEACUS		0x002C	/* Air time of a beacon, in us */
 #define B67_SHM_SH_TPL_LEN(idx)		(0x0160 + 2 * (idx))
@@ -124,7 +125,11 @@ static void b67_bss_block(u8 *block, const u8 *addr)
 #define B67_SHM_SH_PWR_CCK_STEP		0x22
 
 #define B67_HOSTF1_BSS			0x0004	/* Without it no DTIM_TBTT, no beacon */
-#define B67_HOSTF2_BE_AP		0x0010	/* [T wl1 #1428166] */
+/*
+ * Set at an AP's start [T wl1 #1428166]: the TSF does not follow the beacons
+ * of the BSSID row (the microcode's code, RX_BPRS4)
+ */
+#define B67_HOSTF2_BE_AP		0x0010
 /*
  * The beacons' PHY control: the rate's byte, the PLCP code of b67's hw_value,
  * above 0x40 and the format, as in the rate entries' +8 and +9 (ap.md 12.4
@@ -1817,7 +1822,8 @@ static int b67_bss_begin(struct b67_wl *wl)
 	bool own = b67_bss_own(bss);
 	int err;
 
-	b67_write_addr(wl, B67_SHM_SH_MACADDR, own ? vif->addr : wl->addr);
+	b67_write_addr(wl, B67_SHM_SH_MACADDR,
+		       own ? vif->addr : b67_own_addr(wl));
 	b67_pretbtt2_word(wl);
 	b67_write_ssid(wl, bss->idx, vif->cfg.ssid, vif->cfg.ssid_len);
 	b67_tpl_end_word(wl);
@@ -1922,8 +1928,8 @@ static void b67_bss_end(struct b67_wl *wl)
 	b67_maskset32(wl, B67_MMIO_MACCTL, ~0, B67_MACCTL_DISCPMQ);
 	b67_maskset32(wl, B67_MMIO_MACCTL, ~0, wl->filter);
 	b67_amt_write(wl, B67_AMT_BSSID, NULL, 0);
-	b67_amt_write(wl, B67_AMT_SELF, wl->addr, B67_AMT_F_SELF);
-	b67_write_addr(wl, B67_SHM_SH_MACADDR, wl->addr);
+	b67_amt_write(wl, B67_AMT_SELF, b67_own_addr(wl), B67_AMT_F_SELF);
+	b67_write_addr(wl, B67_SHM_SH_MACADDR, b67_own_addr(wl));
 	if (wl->tuned)
 		b67_mac_resume(wl);
 	/*
@@ -1972,6 +1978,8 @@ static u16 b67_bsses(const struct b67_wl *wl)
 	return bsses;
 }
 
+static void b67_mgd_bssid(struct b67_wl *wl, const u8 *bssid);
+
 /*
  * A BSS in addition to the first, in the stock driver's order: its words, then
  * its slot, or the own address's set as at the last BSS's stop
@@ -2014,9 +2022,13 @@ static void b67_mbss_end(struct b67_wl *wl, struct b67_bss *bss)
 						 *b67_group_kept(&wl->ap,
 								 bss->slot));
 			b67_amt_write(wl, B67_AMT_BSSID, NULL, 0);
-			b67_amt_write(wl, B67_AMT_SELF, wl->addr,
+			b67_amt_write(wl, B67_AMT_SELF, b67_own_addr(wl),
 				      B67_AMT_F_SELF);
-			b67_write_addr(wl, B67_SHM_SH_MACADDR, wl->addr);
+			b67_write_addr(wl, B67_SHM_SH_MACADDR,
+				       b67_own_addr(wl));
+			/* The row is that of the station interface's AP now */
+			if (wl->chip->be && wl->mgd.vif)
+				b67_mgd_bssid(wl, wl->mgd.vif->bss_conf.bssid);
 		} else {
 			/* As a station's: the mailbox without a copy, then 0x874 */
 			err = b67_txrec_sta_free(wl->txrec, bss->slot);
@@ -2079,6 +2091,20 @@ static const struct b67_bss *b67_bss_other(const struct b67_ap *ap,
 }
 
 /*
+ * The address of the core's own set: that of the BSS which has it
+ * (b67_bss_own()), on the 802.11be cores else that of the station interface if
+ * it has it (b67_mgd_own()), else the up's
+ */
+const u8 *b67_own_addr(const struct b67_wl *wl)
+{
+	const struct b67_bss *bss = b67_bss_other(&wl->ap, NULL, true);
+
+	if (bss)
+		return bss->vif->addr;
+	return wl->mgd.vif && wl->mgd.own ? wl->mgd.vif->addr : wl->addr;
+}
+
+/*
  * The slot of the link record of BSS, which starts: B67_TXH_SLOT_SELF for the
  * one with the own address's set (b67_bss_own()), or 0 if it has no place. On
  * AX it is the first BSS's, and another one takes its place when it stops
@@ -2086,33 +2112,39 @@ static const struct b67_bss *b67_bss_other(const struct b67_ap *ap,
  * one in the block of the BSSes in addition, which is that of their addresses
  * or else the own address's as a locally administered one, has a link record
  * of its own, on its own too, so that the others may come and go. Any other
- * address has the own set while that is free, and else the block.
+ * address has the own set while that is free, and else the block. A station
+ * interface in AP+STA has one of the two as well (b67_mgd_own()).
  */
 static u8 b67_bss_slot(const struct b67_wl *wl, const struct b67_bss *bss)
 {
+	const struct ieee80211_vif *mgd = wl->mgd.vif;
+	const u8 *addr = bss->vif->addr, *block = NULL;
 	const struct b67_ap *ap = &wl->ap;
 	const struct b67_bss *other;
-	const u8 *addr = bss->vif->addr;
-	bool in;
+	bool in, own;
 
 	if (!wl->chip->be)
 		return bss == ap->first ? B67_TXH_SLOT_SELF :
 					  B67_SLOT_MBSS + bss->n;
-	if (!wl->mbss)
+	if (!wl->mbss && !mgd)
 		return B67_TXH_SLOT_SELF;
 	other = b67_bss_other(ap, bss, false);
-	in = ether_addr_equal_masked(addr, other ? other->vif->addr :
-						   wl->addrs[1].addr,
+	if (other)
+		block = other->vif->addr;
+	else if (mgd && !wl->mgd.own)
+		block = mgd->addr;
+	in = ether_addr_equal_masked(addr, block ?: wl->addrs[1].addr,
 				     b67_bss_addr_mask);
-	if (!b67_bss_other(ap, bss, true) &&
-	    (!in || ether_addr_equal(addr, wl->addr)))
+	own = b67_bss_other(ap, bss, true) || (mgd && wl->mgd.own);
+	if (!own && (!in || ether_addr_equal(addr, wl->addr)))
 		return B67_TXH_SLOT_SELF;
-	return in || !other ? B67_SLOT_BE_BSS(bss->idx) : 0;
+	return in || !block ? B67_SLOT_BE_BSS(bss->idx) : 0;
 }
 
 static void b67_mgd_block(struct b67_wl *wl, const u8 *addr);
 static void b67_mgd_alone(struct b67_wl *wl);
 static void b67_ap_watch(struct b67_wl *wl, u64 to);
+static void b67_mgd_color(struct b67_wl *wl, struct ieee80211_vif *vif);
 
 static int b67_ap_start(struct b67_wl *wl,
 			struct ieee80211_bss_conf *conf)
@@ -2135,6 +2167,11 @@ static int b67_ap_start(struct b67_wl *wl,
 	err = -EBUSY;
 	if (wl->mgd.vif && bss->idx == b67_bss_idx(wl->mgd.vif->addr)) {
 		dev_err(&wl->core->dev, "no BSS %pM: the station interface has its index, the low nibble of the address\n",
+			bss->vif->addr);
+		goto out;
+	}
+	if (!bss->slot) {
+		dev_err(&wl->core->dev, "no BSS %pM: its address is not the station interface's but in the low nibble\n",
 			bss->vif->addr);
 		goto out;
 	}
@@ -2184,7 +2221,7 @@ static int b67_ap_start(struct b67_wl *wl,
 	b67_survey_end(wl, false);
 	err = b67_bss_begin(wl);
 	/* The station interface's address in AP+STA, after the BSS's */
-	if (!err && wl->mgd.vif)
+	if (!err && wl->mgd.vif && !wl->mgd.own)
 		b67_mgd_block(wl, wl->mgd.vif->addr);
 	if (!err)
 		err = b67_mac_suspend(wl);
@@ -2224,6 +2261,9 @@ static int b67_ap_start(struct b67_wl *wl,
 	b67_irq_set(wl, B67_IRQ_AP, true);
 	b67_ap_watch(wl, bss->beacon.tbtt);
 	b67_mac_resume(wl);
+	/* On the 802.11be cores next to the BSS's (b67_phy_be_sta_color()) */
+	if (wl->chip->be && wl->mgd.vif)
+		b67_mgd_color(wl, wl->mgd.vif);
 	b67_key_group_sync(wl, bss->slot);
 	/* mac80211's replay of a restart gives no BSS_CHANGED_HE_OBSS_PD */
 	b67_sr_update(wl);
@@ -2684,7 +2724,9 @@ static const char *b67_mbss_refusal(struct b67_wl *wl,
 	if (wl->mgd.vif) {
 		if (bss->idx == b67_bss_idx(wl->mgd.vif->addr))
 			return "the station interface has its index, the low nibble of the address";
-		if (!ether_addr_equal_masked(bss->vif->addr,
+		/* On the 802.11be cores b67_bss_slot() has seen to it */
+		if (!wl->chip->be &&
+		    !ether_addr_equal_masked(bss->vif->addr,
 					     wl->mgd.vif->addr,
 					     b67_bss_addr_mask))
 			return "its address is not the station interface's but in the low nibble";
@@ -3540,6 +3582,14 @@ static void b67_mgd_addr(struct b67_wl *wl, const u8 *addr)
  * SHM 0x15d4 = 4, then the row with attr 0x800e (bits 1, 2, 3, 15), never
  * written back (sta-mode.md 6.2 "Stock session 6b" join steps 3-4 and "Bit 19
  * as a station" [M]; their meaning [U]). With the MAC suspended.
+ *
+ * On the 802.11be cores the stock driver's code has the same two, and their
+ * microcode's says what they are. Bits 1 to 3 have the row match address 3, 2
+ * and 1 of a frame. The word's bit 2 leaves a frame that it matches by address
+ * 1 to others, else the core would acknowledge those to its AP (RX_CHKRA). By
+ * address 3 the MAC takes the beacons of the BSS, and their TSF (RX_BPRS3). The
+ * key of a transmitter with this row and one of its slot is the slot's
+ * (RX_TA_SEARCH).
  */
 static void b67_mgd_bssid(struct b67_wl *wl, const u8 *bssid)
 {
@@ -3556,6 +3606,82 @@ static void b67_mgd_bssid(struct b67_wl *wl, const u8 *bssid)
 }
 
 /*
+ * Whether a station interface of address ADDR gets the core's own set on the
+ * 802.11be cores: SHM 0x388, the SELF row and the link record of the fixed-rate
+ * slot, as the stock driver's has it, whose BSS is the first one (its code). In
+ * AP+STA it has either that or the block of SHM 0x308, by the rules of a BSS
+ * that starts (b67_bss_slot()), and keeps it, so that the BSSes may come and
+ * go: the microcode takes any address of the block for one of the core
+ * (RX_CHKRA1). With the mutex held.
+ */
+static bool b67_mgd_own(const struct b67_wl *wl, const u8 *addr)
+{
+	const struct b67_bss *other = b67_bss_other(&wl->ap, NULL, false);
+
+	if (!wl->apsta)
+		return true;
+	if (b67_bss_other(&wl->ap, NULL, true))
+		return false;
+	return ether_addr_equal(addr, wl->addr) ||
+	       !ether_addr_equal_masked(addr, other ? other->vif->addr :
+						      wl->addrs[1].addr,
+					b67_bss_addr_mask);
+}
+
+/*
+ * Whether the BSSID row is the station interface's: on the 802.11be cores also
+ * next to BSSes, unless one of them has the own address's set
+ */
+static bool b67_mgd_row(const struct b67_wl *wl)
+{
+	return !wl->ap.on ||
+	       (wl->chip->be && !b67_bss_other(&wl->ap, NULL, true));
+}
+
+/*
+ * What the 802.11be cores have of a station interface but its BSSID, as it is
+ * to be now, also once it has gone: the own address and the link record of the
+ * fixed-rate slot, if no BSS has them, or its block; and the TSF free to follow
+ * its AP's beacons without a BSS. With the MAC suspended.
+ */
+static void b67_mgd_words_be(struct b67_wl *wl)
+{
+	const u8 *own = b67_own_addr(wl);
+	int err;
+
+	if (!b67_bss_other(&wl->ap, NULL, true)) {
+		b67_write_addr(wl, B67_SHM_SH_MACADDR, own);
+		b67_amt_write(wl, B67_AMT_SELF, own, B67_AMT_F_SELF);
+		err = b67_txrec_bss_stop(wl->txrec,
+					 *b67_group_kept(&wl->ap,
+							 B67_TXH_SLOT_SELF));
+		if (err)
+			dev_err(&wl->core->dev, "no link record of the own address (%d)\n",
+				err);
+	}
+	if (wl->mgd.vif && !wl->mgd.own)
+		b67_mgd_block(wl, wl->mgd.vif->addr);
+	if (!wl->ap.on)
+		b67_shm_maskset16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF2,
+				  (u16)~B67_HOSTF2_BE_AP, 0);
+}
+
+/*
+ * The header of the QoS Null that the microcode of the 802.11be cores answers
+ * a trigger with, in the template memory: the addresses, and the rest 0, as the
+ * stock driver's code writes it with the BSSID (the microcode's TX_STRT_QNULL)
+ */
+static void b67_mgd_null_be(struct b67_wl *wl, const u8 *bssid)
+{
+	struct ieee80211_hdr_3addr hdr = { };
+
+	ether_addr_copy(hdr.addr1, bssid);
+	ether_addr_copy(hdr.addr2, wl->mgd.vif->addr);
+	ether_addr_copy(hdr.addr3, bssid);
+	b67_tpl_write(wl, B67_TPL_BE_NULL, (const u8 *)&hdr, sizeof(hdr));
+}
+
+/*
  * The own address, if not NULL, and the BSSID, of a core that is up; with the
  * mutex held
  */
@@ -3567,9 +3693,12 @@ static void b67_mgd_write(struct b67_wl *wl, const u8 *addr,
 	if (!wl->up)
 		return;
 	suspended = b67_mac_hold(wl);
-	if (addr)
+	if (addr && wl->chip->be)
+		b67_mgd_words_be(wl);
+	else if (addr)
 		b67_mgd_addr(wl, addr);
-	b67_mgd_bssid(wl, bssid);
+	if (b67_mgd_row(wl))
+		b67_mgd_bssid(wl, bssid);
 	if (suspended)
 		b67_mac_resume(wl);
 }
@@ -3591,6 +3720,13 @@ u32 b67_mgd_filter(const struct b67_wl *wl)
 	 */
 	if (!wl->mgd.on)
 		return B67_MACCTL_BEACPROMISC;
+	/*
+	 * The microcode of the 802.11be cores passes what is needed: the beacons
+	 * by the BSSID row, else a BSS has all of them pass, and the group frames
+	 * of a transmitter with a row (its code, RX_MEND9 to RX_MEND16)
+	 */
+	if (wl->chip->be)
+		return 0;
 	return modparam_ax_sta_promisc ? B67_MACCTL_PROMISC : 0;
 }
 
@@ -3637,16 +3773,21 @@ static void b67_mgd_block(struct b67_wl *wl, const u8 *addr)
  */
 static const char *b67_apsta_refusal(const struct b67_wl *wl, const u8 *addr)
 {
+	const struct b67_bss *bss = b67_bss_other(&wl->ap, NULL, false);
 	const struct b67_ap *ap = &wl->ap;
-	const struct b67_bss *bss;
 	unsigned int n;
 
+	/* On the 802.11be cores only those with the block of SHM 0x308 share it */
+	if (wl->chip->be && bss && !b67_mgd_own(wl, addr) &&
+	    !ether_addr_equal_masked(addr, bss->vif->addr, b67_bss_addr_mask))
+		return "its address is not a BSS's in addition but in the low nibble";
 	if (ap->on && b67_bss_idx(addr) == ap->first->idx)
 		return "the first BSS has its index, the low nibble of the address";
 	for (n = 0; (bss = b67_bss_next_on(ap, &n)); n++) {
 		if (b67_bss_idx(addr) == bss->idx)
 			return "a BSS has its index, the low nibble of the address";
-		if (!ether_addr_equal_masked(addr, bss->vif->addr,
+		if (!wl->chip->be &&
+		    !ether_addr_equal_masked(addr, bss->vif->addr,
 					     b67_bss_addr_mask))
 			return "its address is not a BSS's in addition but in the low nibble";
 	}
@@ -3675,10 +3816,12 @@ static void b67_mgd_alone(struct b67_wl *wl)
 		b67_bss_rates(wl, conf);
 		if (vif->cfg.assoc)
 			b67_phy_ax_sta_aid(wl, vif->cfg.aid);
-		if (vif->cfg.assoc && b67_own_color(conf))
+		if (!wl->chip->be && vif->cfg.assoc && b67_own_color(conf))
 			wl->phy->sta_color(wl, conf->he_bss_color.color);
 		b67_mac_resume(wl);
 	}
+	if (wl->chip->be)
+		b67_mgd_color(wl, vif);
 	b67_filter_update(wl);
 }
 
@@ -3727,6 +3870,19 @@ static void b67_mgd_alone(struct b67_wl *wl)
  * tick some were lost with an AP of DTIM period 1); whether it dozes between
  * the beacons; what the STA tick's words are for, and HOSTF1 bit 2 of a STA.
  */
+
+/*
+ * Whether the driver writes HPS for the station interface's Nulls: with
+ * ax_staps, and on the 802.11be cores always. Their microcode puts HPS into the
+ * PM bit of every frame that it sends, whatever the buffer has (its code,
+ * TX_STRT_FCPM), so without it the Null by which mac80211 leaves the channel
+ * for a scan would tell the AP that the station is awake. Next to a BSS its
+ * frames have the bit too then, where it means nothing [std].
+ */
+bool b67_mgd_pm(const struct b67_wl *wl)
+{
+	return b67_modparam_ax_staps || wl->chip->be;
+}
 
 /* Whether the station interface has a TDLS peer; with the mutex held */
 static bool b67_mgd_tdls(const struct b67_wl *wl)
@@ -4216,7 +4372,7 @@ int b67_mgd_add(struct b67_wl *wl, struct ieee80211_vif *vif)
 	const char *refusal;
 	int err = -EBUSY;
 
-	if (!b67_cap(wl, B67_CAP_STA))
+	if (!wl->sta)
 		return -EOPNOTSUPP;
 	mutex_lock(&wl->mutex);
 	if (mgd->vif || (wl->ap.first && !wl->apsta))
@@ -4230,14 +4386,15 @@ int b67_mgd_add(struct b67_wl *wl, struct ieee80211_vif *vif)
 	if (wl->ap.first)
 		dev_info(&wl->core->dev, "station interface %pM with the AP interfaces (AP+STA)\n",
 			 vif->addr);
+	mgd->own = wl->chip->be && b67_mgd_own(wl, vif->addr);
 	/* Read without the mutex by the RX poll: see b67_mgd_rx() */
 	WRITE_ONCE(mgd->vif, vif);
 	WRITE_ONCE(mgd->on, false);
 	mgd->beacons = 0;
-	if (b67_modparam_ax_staps)
+	if (b67_mgd_pm(wl))
 		b67_mgd_ps_reset(wl);
 	b67_mask_none(&mgd->mask);
-	if (wl->ap.on)
+	if (wl->ap.on && !wl->chip->be)
 		b67_mgd_block(wl, vif->addr);
 	else
 		b67_mgd_write(wl, vif->addr, NULL);
@@ -4266,11 +4423,16 @@ void b67_mgd_remove(struct b67_wl *wl, struct ieee80211_vif *vif)
 		goto out;
 	WRITE_ONCE(mgd->vif, NULL);
 	WRITE_ONCE(mgd->on, false);
-	if (b67_modparam_ax_staps) {
+	if (b67_mgd_pm(wl)) {
 		b67_mgd_ps_drop(wl);
 		b67_mgd_ps_reset(wl);
 	}
-	if (wl->up && !wl->ap.on) {
+	if (wl->chip->be) {
+		b67_mgd_color(wl, vif);
+		b67_mgd_write(wl, vif->addr, NULL);
+		if (!wl->ap.on)
+			b67_mgd_hostf1(wl, false);
+	} else if (wl->up && !wl->ap.on) {
 		suspended = b67_mac_hold(wl);
 		b67_mgd_bssid(wl, NULL);
 		b67_amt_write(wl, B67_AMT_SELF, wl->addr, B67_AMT_F_SELF);
@@ -4297,9 +4459,11 @@ static void b67_mgd_color(struct b67_wl *wl, struct ieee80211_vif *vif)
 	const struct ieee80211_bss_conf *conf = &vif->bss_conf;
 	int color;
 
-	if (vif->cfg.assoc && b67_own_color(conf))
+	/* Of the 802.11be cores one that is disabled too: b67_phy_be_sta_color() */
+	if (wl->mgd.vif && vif->cfg.assoc &&
+	    (b67_own_color(conf) || (wl->chip->be && conf->he_support)))
 		color = conf->he_bss_color.color;
-	else if (!vif->cfg.assoc && wl->ax.sta_color_on)
+	else if ((!wl->mgd.vif || !vif->cfg.assoc) && wl->ax.sta_color_on)
 		color = -1;
 	else
 		return;
@@ -4344,24 +4508,25 @@ void b67_mgd_changed(struct b67_wl *wl, struct ieee80211_vif *vif,
 		     struct ieee80211_bss_conf *conf, u64 changed)
 {
 	struct b67_mgd *mgd = &wl->mgd;
-	bool alone;
+	bool alone, bssid = conf->bssid && !is_zero_ether_addr(conf->bssid);
 
 	mutex_lock(&wl->mutex);
 	if (vif != mgd->vif || !wl->up)
 		goto out;
 	alone = !wl->ap.on;
-	if (changed & BSS_CHANGED_BSSID && alone && !mgd->on && conf->bssid &&
-	    !is_zero_ether_addr(conf->bssid))
+	if (changed & BSS_CHANGED_BSSID && alone && !mgd->on && bssid)
 		b67_mgd_tsf_restart(wl);
-	if (changed & BSS_CHANGED_BSSID && alone)
+	if (changed & BSS_CHANGED_BSSID && b67_mgd_row(wl))
 		b67_mgd_write(wl, NULL, conf->bssid);
+	if (changed & BSS_CHANGED_BSSID && bssid && wl->chip->be)
+		b67_mgd_null_be(wl, conf->bssid);
 	if (changed & BSS_CHANGED_ASSOC && vif->cfg.assoc != mgd->on) {
 		WRITE_ONCE(mgd->on, vif->cfg.assoc);
 		/* The BSSID row of an associated station (b67_mgd_bssid()) */
-		if (alone)
+		if (b67_mgd_row(wl))
 			b67_mgd_write(wl, NULL, conf->bssid);
 		mgd->beacons = 0;
-		if (b67_modparam_ax_staps)
+		if (b67_mgd_pm(wl))
 			b67_mgd_ps_reset(wl);
 		b67_filter_update(wl);
 	}
@@ -4397,7 +4562,8 @@ void b67_mgd_changed(struct b67_wl *wl, struct ieee80211_vif *vif,
 	 * there is. At the leave, none. Here the PHY is written with the MAC
 	 * suspended, as everywhere else.
 	 */
-	if (changed & (BSS_CHANGED_ASSOC | BSS_CHANGED_HE_BSS_COLOR) && alone)
+	if (changed & (BSS_CHANGED_ASSOC | BSS_CHANGED_HE_BSS_COLOR) &&
+	    (alone || wl->chip->be))
 		b67_mgd_color(wl, vif);
 	if (changed & BSS_CHANGED_HE_BSS_COLOR && wl->tuned)
 		b67_stas_color(wl, -1);

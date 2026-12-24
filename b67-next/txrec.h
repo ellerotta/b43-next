@@ -106,6 +106,7 @@ struct b67_link {
 	u8 bss;			/* BSS index, and B67_LINK_BSS_MBSS */
 	u16 aid;
 	u16 key;		/* Key word */
+	bool ap;		/* The AP of the station interface */
 	u8 format;		/* Of its rates */
 	u32 agg;		/* Word 2 with A-MPDUs, less the limit, or 0 */
 	/* With A-MPDUs */

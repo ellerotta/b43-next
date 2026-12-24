@@ -1468,6 +1468,57 @@ static int b67_phy_be_init_chanspec(struct b67_wl *wl, u16 chanspec)
 }
 
 /*
+ * The colour of the station interface's AP and the own AID, as stock's code
+ * writes them at a join (phy_ac_hecap_write_bsscolor()). Of a disabled colour,
+ * the two bits of the control register are 0 there; so here next to a BSS,
+ * whose clients and AP then are heard whatever their colours [I].
+ */
+static void b67_phy_be_sta_color_write(struct b67_wl *wl)
+{
+	const struct ieee80211_vif *vif = wl->mgd.vif;
+	const struct b67_phy_ax *ax = &wl->ax;
+	const u16 ids[] = {
+		0, B67_PHY_AX_STA_ID_MASK, 0,
+		vif->cfg.aid & B67_PHY_AX_STA_ID_MASK
+	};
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(ids); i++)
+		b67_phy_rmw(wl, B67_PHY_AX_STA_ID(i), B67_PHY_AX_STA_ID_MASK,
+			    ids[i]);
+	b67_phy_rmw(wl, B67_PHY_AX_STA_COLOR, B67_PHY_AX_STA_COLOR_UNK |
+		    B67_PHY_AX_BSS_COLOR_MASK, 0x4000 |
+		    (ax->color_off ? B67_PHY_AX_STA_COLOR_RESET :
+				     ax->sta_color));
+	b67_phy_rmw(wl, B67_PHY_AX_COLOR_CTL, B67_PHY_AX_COLOR_CTL_BITS,
+		    !wl->ap.on && vif->bss_conf.he_bss_color.enabled ?
+		    B67_PHY_AX_COLOR_CTL_STA : 0);
+}
+
+/* Without the colour the AID is gone too, and the control bits are as before */
+static void b67_phy_be_sta_color(struct b67_wl *wl, int color)
+{
+	struct b67_phy_ax *ax = &wl->ax;
+
+	if (color < 0) {
+		if (ax->sta_color_on) {
+			b67_phy_clear(wl, B67_PHY_AX_STA_ID(3),
+				      B67_PHY_AX_STA_ID_MASK);
+			b67_phy_rmw(wl, B67_PHY_AX_COLOR_CTL,
+				    B67_PHY_AX_COLOR_CTL_BITS, ax->color_ctl);
+		}
+		ax->sta_color_on = false;
+		return;
+	}
+	if (!ax->sta_color_on)
+		ax->color_ctl = b67_phy_read(wl, B67_PHY_AX_COLOR_CTL) &
+				B67_PHY_AX_COLOR_CTL_BITS;
+	ax->sta_color_on = true;
+	ax->sta_color = color & B67_PHY_AX_BSS_COLOR_MASK;
+	b67_phy_be_sta_color_write(wl);
+}
+
+/*
  * No move of a running radio is known from a capture, so a switch is an init
  * unless be_switch is set. The caller has suspended the MAC.
  */
@@ -1476,8 +1527,12 @@ static int b67_phy_be_switch_chanspec(struct b67_wl *wl, u16 chanspec,
 {
 	int err = b67_be_tune(wl, chanspec, true);
 
-	if (!err)
+	if (!err) {
 		b67_phy_ax_bss_color_write(wl);
+		/* An interface that went while the PHY was not tuned left it */
+		if (wl->ax.sta_color_on && wl->mgd.vif)
+			b67_phy_be_sta_color_write(wl);
+	}
 	return err;
 }
 
@@ -1593,7 +1648,7 @@ const struct b67_phy_ops b67_phy_be_ops = {
 	.bss_color		= b67_phy_be_bss_color,
 	.bss_color_write	= b67_phy_ax_bss_color_write,
 	.bss_color_change	= b67_phy_ax_bss_color_change,
-	.sta_color		= b67_phy_ax_sta_color,
+	.sta_color		= b67_phy_be_sta_color,
 	.radar_fields		= b67_phy_be_radar_fields,
 	.radar_extra		= b67_phy_be_radar_extra,
 	.dump			= b67_phy_be_dump,

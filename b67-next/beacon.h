@@ -71,5 +71,7 @@ void b67_mgd_ps_drop(struct b67_wl *wl);
 void b67_mgd_ps_stop(struct b67_wl *wl);
 void b67_mgd_ps_tick(struct b67_wl *wl, u32 reason);
 bool b67_mgd_ps_doze(const struct b67_wl *wl);
+bool b67_mgd_pm(const struct b67_wl *wl);
+const u8 *b67_own_addr(const struct b67_wl *wl);
 
 #endif /* B67_BEACON_H_ */

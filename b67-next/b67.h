@@ -1578,6 +1578,11 @@ struct b67_mgd {
 	/* Written with the mutex held */
 	bool on;			/* Associated */
 	struct b67_rc_mask mask;	/* Of the rates to its AP and peers */
+	/*
+	 * Of the 802.11be cores, from its add on: it has the own address's set
+	 * and not the block of SHM 0x308 (b67_mgd_own())
+	 */
+	bool own;
 
 	/* In the RX poll, since the association */
 	unsigned int beacons;		/* Of its BSS */
@@ -1808,6 +1813,7 @@ struct b67_wl {
 	struct mac_address addrs[1 + B67_MBSS + 1];
 	u8 mbss;			/* BSSes besides the first, at most */
 	bool be_txbf;			/* BE: ax_txbf, as of the capabilities */
+	bool sta;			/* A station interface may be */
 	/* AP and station interfaces together (ax_apsta), from the probe */
 	bool apsta;
 	struct ieee80211_iface_limit if_limits[2];
