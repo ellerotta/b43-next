@@ -39,6 +39,7 @@
 #include <net/mac80211.h>
 
 #include "b67.h"
+#include "be.h"
 #include "beacon.h"
 #include "main.h"
 #include "ofdma.h"
@@ -406,6 +407,27 @@ static void b67_ul_ppdu(struct b67_wl *wl, struct b67_sta *s, u32 stamp,
 }
 
 /*
+ * The bytes that a station sent, in the RX path of the 802.11be cores: each
+ * B67_BE_UL_RATE_US with some of them their rate goes to the CM7, if the
+ * station is a user, as the mean of it and the one before (policy)
+ */
+#define B67_BE_UL_RATE_US		4096
+static void b67_ul_bytes(struct b67_wl *wl, struct b67_sta *s, u32 stamp,
+			 unsigned int len)
+{
+	u32 us = stamp - s->ul_bytes_at;
+
+	if (us >= B67_BE_UL_RATE_US) {
+		s->ul_rate = (s->ul_rate +
+			      (u32)div_u64((u64)s->ul_bytes << 10, us) + 1) / 2;
+		s->ul_bytes = 0;
+		s->ul_bytes_at = stamp;
+		b67_be_ul_bytes(wl, s->slot, s->ul_rate);
+	}
+	s->ul_bytes += len;
+}
+
+/*
  * A frame of the RX path, with its radiotap fields, before mac80211; BHs off,
  * in an RCU read section. Of a station's QoS data and QoS nulls to the AP:
  * one in an HE TB PPDU gets the rate, RU, GI and HE-LTF of the trigger that
@@ -486,6 +508,8 @@ void b67_ul_rx(struct b67_wl *wl, struct sk_buff *skb)
 	}
 	if (on)
 		b67_ul_ppdu(wl, s, st->device_timestamp, tb, len);
+	if (on && wl->chip->be)
+		b67_ul_bytes(wl, s, st->device_timestamp, skb->len - off);
 	if (st->flag & RX_FLAG_ALLOW_SAME_PN)
 		return;
 	data = ieee80211_is_data_present(hdr->frame_control);

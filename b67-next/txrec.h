@@ -147,6 +147,9 @@ void b67_txrec_link_caps(struct b67_link *link,
 void b67_txrec_link_bf(struct b67_link *link, const struct ieee80211_sta *sta,
 		       bool sound);
 u16 b67_txrec_ru(unsigned int bw, unsigned int users, unsigned int user);
+int b67_txrec_ul_place(const struct b67_txrec *txrec, u8 slot);
+void b67_txrec_be_dump(const struct b67_txrec *txrec, u8 slot,
+		       struct seq_file *m);
 
 struct b67_txrec *b67_txrec_alloc(struct b67_wl *wl);
 void b67_txrec_free(struct b67_txrec *txrec);

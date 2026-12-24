@@ -61,7 +61,9 @@
 #define B67_SHMX_USCHED_CHANSPEC	0x11CC
 #define B67_SHMX_USCHED_USERS		0x0028	/* The CM7's places for them */
 #define B67_SHMX_USCHED_MAX		0x12EC	/* The most in a trigger */
-#define B67_SHMX_USCHED_RATE_UNK	0x15A8
+#define B67_SHMX_USCHED_RATE		0x15A8	/* A word for each place */
+#define  B67_USCHED_RATE_SHIFT		GENMASK(15, 14)
+#define  B67_USCHED_RATE_BYTES		GENMASK(13, 0)
 #define B67_SHMX_BSSES			0x1922
 
 /*
@@ -154,14 +156,14 @@ static void b67_be_ul_words(struct b67_wl *wl)
 	b67_shmx_write16(wl, B67_SHMX_USCHED_UNK_032, B67_UL_UNK_17AA);
 	b67_be_ul_chanspec(wl, wl->chanspec);
 	b67_shmx_write16(wl, B67_SHMX_USCHED_MIN, B67_UL_USERS_MIN);
-	b67_shmx_write16(wl, B67_SHMX_USCHED_USERS, 32);
+	b67_shmx_write16(wl, B67_SHMX_USCHED_USERS, B67_BE_UL_PLACES);
 	for (i = 0; i < ARRAY_SIZE(max_users); i++)
 		b67_shmx_write16(wl, B67_SHMX_USCHED_MAX + 2 * i,
 				 max_users[i]);
 	for (i = 0; i < ARRAY_SIZE(unk); i++)
 		b67_shmx_write16(wl, unk[i].offset, unk[i].value);
-	for (i = 0; i < 32; i++)
-		b67_shmx_write16(wl, B67_SHMX_USCHED_RATE_UNK + 2 * i, 0);
+	for (i = 0; i < B67_BE_UL_PLACES; i++)
+		b67_shmx_write16(wl, B67_SHMX_USCHED_RATE + 2 * i, 0);
 	b67_shmx_write16(wl, B67_SHMX_BSSES, 16);
 }
 
@@ -170,6 +172,30 @@ void b67_be_ul_chanspec(struct b67_wl *wl, u16 chanspec)
 {
 	if (b67_ulofdma(wl))
 		b67_shmx_write16(wl, B67_SHMX_USCHED_CHANSPEC, chanspec);
+}
+
+/*
+ * How much a user of UL OFDMA sends, @rate bytes in 1024 us: the CM7 adds it
+ * up over the time as what waits at the station, and makes no trigger for a
+ * user whose word is 0, as the up leaves it [its code]. The stock driver writes
+ * it all the time, for each user, with what it receives of it [T4 wl0
+ * #72474-78084]. The word is of bytes in 1 us, times 8 to the power of its
+ * upper bits.
+ */
+void b67_be_ul_bytes(struct b67_wl *wl, u8 slot, u32 rate)
+{
+	int place = b67_txrec_ul_place(wl->txrec, slot);
+	unsigned int shift = FIELD_MAX(B67_USCHED_RATE_SHIFT);
+	u32 bytes;
+
+	/* Not taken in yet, or gone */
+	if (place < 0)
+		return;
+	while ((bytes = (u64)rate << 3 * shift >> 10) >
+	       FIELD_MAX(B67_USCHED_RATE_BYTES))
+		shift--;
+	b67_shmx_write16(wl, B67_SHMX_USCHED_RATE + 2 * place,
+			 FIELD_PREP(B67_USCHED_RATE_SHIFT, shift) | bytes);
 }
 
 /* At the up, after the PHY's init: what the stock driver writes there */
@@ -220,12 +246,41 @@ static const struct b67_be_count b67_be_counts_x[] = {
 	{ "soundings of the CM7's (m2vsnd)", 0x009A },
 	{ "soundings of the CM7's that failed (musndfail)", 0x0092 },
 	{ "feedback asked by trigger (m2vcqi)", 0x00F8 },
+	/*
+	 * Why there was no HE MU PPDU, and why another station was not in one
+	 * [the CM7's code]
+	 */
+	{ "no HE MU PPDU, fewer stations than the least (om2s4)", 0x00D4 },
+	{ "no HE MU PPDU, first rate not set (om2s0)", 0x00CC },
+	{ "no HE MU PPDU, frames tried too often", 0x00BC },
+	{ "no HE MU PPDU, first rate of another format", 0x0108 },
+	{ "no HE MU PPDU, triggered acknowledgment refused (om2s1)", 0x00CE },
+	{ "no HE MU PPDU, too slow", 0x0106 },
+	{ "no HE MU PPDU, an RU less than stations", 0x010A },
+	{ "not in it, rate of another format or width", 0x0150 },
+	{ "not in it, acknowledges otherwise", 0x0152 },
+	{ "not in it, of another BSS", 0x0154 },
+	{ "not in it, of another width", 0x0156 },
+	{ "not in it, of another kind", 0x0158 },
+	{ "not in it, rate too different (omd6)", 0x015C },
+};
+
+/* What the CM7 has of its schedulers, for the file mu */
+static const struct {
+	u16 offset;
+	u8 n;
+} b67_be_mu_words_x[] = {
+	{ 0x0000, 16 }, { 0x0010, 16 }, { 0x0060, 4 }, { 0x0068, 16 },
+	{ 0x0890, 48 }, { 0x0A18, 20 }, { 0x0F58, 12 }, { 0x1190, 32 },
+	{ 0x120E, 8 }, { 0x12DA, 20 }, { 0x15A8, 8 }, { 0x1928, 4 },
+	{ 0x5340, 4 },
 };
 
 /* With the wiphy lock, while the core is up: counters of 16 bits */
 void b67_be_mu_dump(struct b67_wl *wl, struct seq_file *m)
 {
-	unsigned int i;
+	unsigned int slot, i;
+	struct b67_sta *s;
 
 	seq_printf(m, "beamforming %s\n",
 		   !wl->be_txbf ? "off (ax_txbf)" :
@@ -237,4 +292,30 @@ void b67_be_mu_dump(struct b67_wl *wl, struct seq_file *m)
 	for (i = 0; i < ARRAY_SIZE(b67_be_counts_x); i++)
 		seq_printf(m, "%s: %u\n", b67_be_counts_x[i].name,
 			   b67_shmx_read16(wl, b67_be_counts_x[i].offset));
+	seq_printf(m, "soundings: period 0x%04x%04x us, streams 0x%04x; host flags 5 0x%04x\n",
+		   b67_shm_read16(wl, B67_SHM_SHARED, B67_SHM_BE_SOUND_US + 2),
+		   b67_shm_read16(wl, B67_SHM_SHARED, B67_SHM_BE_SOUND_US),
+		   b67_shm_read16(wl, B67_SHM_SHARED, B67_SHM_BE_SOUND_NSTS),
+		   b67_shm_read16(wl, B67_SHM_SHARED, B67_SHM_SH_HOSTF5));
+	for (i = 0; i < ARRAY_SIZE(b67_be_mu_words_x); i++) {
+		seq_printf(m, "CM7 0x%04x:", b67_be_mu_words_x[i].offset);
+		for (slot = 0; slot < b67_be_mu_words_x[i].n; slot++)
+			seq_printf(m, " %04x",
+				   b67_shmx_read16(wl,
+						   b67_be_mu_words_x[i].offset +
+						   2 * slot));
+		seq_putc(m, '\n');
+	}
+	mutex_lock(&wl->mutex);
+	b67_for_each_sta(&wl->ap, s, slot) {
+		seq_printf(m, "slot %u: %s, %s beamformed rates%s, UL place %d\n",
+			   slot, s->rc.steer ?
+			   "its AP announces a beamformer" :
+			   "no beamformer announced by its AP, or no ADDBA yet",
+			   b67_rc_steered(&s->rc) ? "with" : "no",
+			   s->dl_link ? ", user of DL OFDMA" : "",
+			   b67_txrec_ul_place(wl->txrec, slot));
+		b67_txrec_be_dump(wl->txrec, slot, m);
+	}
+	mutex_unlock(&wl->mutex);
 }

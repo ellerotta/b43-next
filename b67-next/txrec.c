@@ -731,6 +731,43 @@ static void __iomem *b67_txrec_link_io(const struct b67_txrec *txrec, u16 slot)
 	return txrec->link_io + slot * txrec->map->link_step;
 }
 
+/*
+ * The place of a slot's station among the CM7's users of UL OFDMA, or -1 for
+ * none: the CM7 has it in a word of the link record that the copies leave
+ * alone, as the index of the record that it keeps for the user [its code]
+ */
+#define B67_LINK_BE_UL_WORD		27
+#define B67_LINK_BE_UL_REC		GENMASK(9, 0)
+#define  B67_LINK_BE_UL_REC_FIRST	0xDA
+int b67_txrec_ul_place(const struct b67_txrec *txrec, u8 slot)
+{
+	unsigned int rec = FIELD_GET(B67_LINK_BE_UL_REC,
+				     readl(b67_txrec_link_io(txrec, slot) +
+					   4 * B67_LINK_BE_UL_WORD));
+
+	if (rec < B67_LINK_BE_UL_REC_FIRST ||
+	    rec >= B67_LINK_BE_UL_REC_FIRST + B67_BE_UL_PLACES)
+		return -1;
+	return rec - B67_LINK_BE_UL_REC_FIRST;
+}
+
+/* What the hardware has of a slot: its link record, and its first two rates */
+void b67_txrec_be_dump(const struct b67_txrec *txrec, u8 slot,
+		       struct seq_file *m)
+{
+	const void __iomem *link = b67_txrec_link_io(txrec, slot);
+	const void __iomem *rate = txrec->rate_io + 0x100 * slot;
+	unsigned int i;
+
+	seq_printf(m, "slot %u link record:", slot);
+	for (i = 0; i < txrec->map->link_step / 4; i++)
+		seq_printf(m, " %08x", readl(link + 4 * i));
+	seq_printf(m, "\nslot %u rate record:", slot);
+	for (i = 0; i < 17; i++)
+		seq_printf(m, " %08x", readl(rate + 4 * i));
+	seq_putc(m, '\n');
+}
+
 static int b67_txrec_copy_unk256(struct b67_txrec *txrec)
 {
 	struct b67_wl *wl = txrec->wl;

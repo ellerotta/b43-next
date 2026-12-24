@@ -907,6 +907,10 @@ struct b67_sta {
 		u32 ul_stamp;
 		bool ul_stamped;
 		u8 ul_su_mcs;	/* BE: of its last HE SU PPDU, for 2 SS */
+		/* BE: the bytes since a time of the TSF, and in 1024 us */
+		u32 ul_bytes;
+		u32 ul_bytes_at;
+		u32 ul_rate;
 		/*
 		 * With the mutex held: whether it had a status of a trigger;
 		 * whether it was admitted since its association (ax_ultrig);
@@ -1027,6 +1031,8 @@ struct b67_ofdma {
 #define B67_BE_UL_EVENT_RATES		0x0021
 /* The most users at once: as in a trigger; the stock driver's were two [L] */
 #define B67_BE_UL_USERS			4
+/* The CM7's places for users [T wl0 #169754-169870] */
+#define B67_BE_UL_PLACES		32
 /*
  * A user's record of an event (9.2.1 [M]): its index (h0), which the
  * per-user trigger statuses have too, and which is taken to be the station's
