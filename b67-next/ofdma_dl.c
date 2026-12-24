@@ -589,6 +589,60 @@ static bool b67_ofdma_relink(struct b67_wl *wl, struct b67_sta **s)
 }
 
 /*
+ * Whether a station of an 802.11be core may be a user: as the stock driver's
+ * [its code], one of 40 or 80 MHz whose SMPS is not dynamic. Of the first BSS
+ * alone, as the CM7 puts stations of any BSSes into one PPDU [its code], which
+ * has one transmitter.
+ */
+static bool b67_be_ofdma_fit(struct b67_wl *wl, struct b67_sta *s)
+{
+	u8 bw = b67_sta_bw(wl, s);
+
+	return b67_ofdma_stays(wl, s) && s->bss == wl->ap.first &&
+	       bw >= IEEE80211_STA_RX_BW_40 && bw <= IEEE80211_STA_RX_BW_80 &&
+	       b67_sta_to_sta(s)->deflink.smps_mode !=
+	       IEEE80211_SMPS_DYNAMIC;
+}
+
+/*
+ * DL OFDMA of the 802.11be cores: the CM7 makes the HE MU PPDUs out of the
+ * queues that the stations have anyway, and gives each its RU, once the up has
+ * its words (b67_be_mu_words()). All that is left to say is which stations may
+ * be in one, in word 10 of their link records [L]; as the stock driver, from
+ * two of them on, and none while a move comes.
+ */
+static void b67_be_ofdma_step(struct b67_wl *wl)
+{
+	bool on = b67_ofdma_on(wl) && !wl->ap.ofdma.next;
+	struct b67_ofdma *o = &wl->ap.ofdma;
+	unsigned int slot, n = 0;
+	struct b67_sta *s;
+	bool user;
+	int err;
+
+	b67_for_each_sta(&wl->ap, s, slot)
+		n += on && b67_be_ofdma_fit(wl, s);
+	on = n >= B67_OFDMA_USERS_MIN;
+	b67_for_each_sta(&wl->ap, s, slot) {
+		user = on && b67_be_ofdma_fit(wl, s);
+		if (user == !!s->dl_link)
+			continue;
+		s->dl_link = user;
+		err = b67_sta_link(wl, b67_sta_to_sta(s), false);
+		if (err) {
+			dev_err(&wl->core->dev, "no link record of DL OFDMA for the station in slot %u (%d)\n",
+				slot, err);
+			s->dl_link = !user;
+			o->failed++;
+		} else if (user) {
+			o->joins++;
+		} else {
+			o->leaves++;
+		}
+	}
+}
+
+/*
  * The users anew, as stations come, leave or change, or the channel does; with
  * the mutex held. A switch waits for their frames in flight, up to
  * B67_OFDMA_DRAIN_MS, in b67_ofdma_work() after the TX poll's statuses. At a
@@ -610,6 +664,10 @@ void b67_ofdma_step(struct b67_wl *wl)
 
 	/* Ordered with what it is for, as in b67_rc_init() */
 	test_and_clear_bit(B67_AP_OFDMA, &wl->ap.dirty);
+	if (wl->chip->be) {
+		b67_be_ofdma_step(wl);
+		return;
+	}
 again:
 	layout = b67_ofdma_pick(wl, pick);
 	users = o->state == B67_OFDMA_OFF ? 0 : o->layout->users;
@@ -910,6 +968,9 @@ void b67_ofdma_reset(struct b67_wl *wl)
 	o->minu = 0;
 	o->next = 0;
 	b67_for_each_sta(&wl->ap, s, slot) {
+		/* One of the 802.11be cores (b67_be_ofdma_step()) */
+		if (wl->chip->be && s->dl_link)
+			o->leaves++;
 		s->dl_link = 0;
 		s->readmit = false;
 	}

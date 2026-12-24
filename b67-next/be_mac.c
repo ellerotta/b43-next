@@ -64,11 +64,7 @@ MODULE_PARM_DESC(ax_rx_delay_us,
 #define B67_SHMX_UNK_000		0x0000	/* The MAC clock in Hz, 32 bits */
 #define B67_SHMX_CM7STAT		0x000C	/* As B67_SHM_SH_UCODESTAT */
 #define B67_SHMX_COREREV		0x0010
-#define B67_SHMX_HOSTF1			0x0016
-#define B67_SHMX_HOSTF2			0x0018
-#define B67_SHMX_HOSTF3			0x001A
 #define B67_SHMX_DBG_LEVEL		0x001C	/* Of the debug output [I] */
-#define B67_SHMX_HOSTF4			0x0020
 #define B67_SHMX_ICC_UNK_8800		0x8800	/* Four words */
 #define B67_SHMX_ICC_LINK		0x8810	/* ~0: no link of a multi-link */
 #define B67_SHMX_ICC_UNK_8814		0x8814	/* Four words */

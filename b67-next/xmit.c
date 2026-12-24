@@ -462,10 +462,11 @@ static const struct {
  */
 #define B67_TXS_W2_MU_SENT		GENMASK(7, 0)
 #define B67_TXS_W2_MU_ACKED		GENMASK(15, 8)
-#define B67_TXS_W3_MU_NSS		GENMASK(6, 4)	/* Streams - 1 */
-#define B67_TXS_W3_MU_MCS		GENMASK(3, 0)
-#define B67_TXS_W3_MU_RU		GENMASK(15, 8)
-#define B67_TXS_W3_MU_GI		GENMASK(31, 30)
+/* In w3, and in w5 of the 802.11be cores' statuses [L] */
+#define B67_TXS_MU_NSS			GENMASK(6, 4)	/* Streams - 1 */
+#define B67_TXS_MU_MCS			GENMASK(3, 0)
+#define B67_TXS_MU_RU			GENMASK(15, 8)
+#define B67_TXS_MU_GI			GENMASK(31, 30)
 /* Of package 2 */
 #define B67_TXS_W4_CLASS		GENMASK(7, 0)
 #define B67_TXS_W4_MU			BIT(7)	/* Of an HE MU PPDU */
@@ -504,6 +505,11 @@ static const struct {
 #define B67_BE_TXS_W3_TIME		GENMASK(30, 16)
 #define B67_BE_TXS_W3_NO_TIME		BIT(31)
 #define B67_BE_TXS_W4_SENT		GENMASK(15, 0)
+/*
+ * Of a user of an HE MU PPDU: as the class of the AX cores in the bits above,
+ * 0x82 in all ten that the stock driver's rings had, of two users each [L]
+ */
+#define B67_BE_TXS_W4_MU		BIT(23)
 #define B67_BE_TXS_W5_RATE		GENMASK(29, 28)
 #define B67_BE_TXS_W6_ACKED		GENMASK(15, 0)
 #define B67_BE_TXS_W8_COUNT		GENMASK(6, 0)	/* Of the rate record */
@@ -585,6 +591,11 @@ struct b67_be_tries {
 	u16 tries[B67_STA_RATES];	/* MPDUs */
 	u16 acked[B67_STA_RATES];
 	u16 ppdus;
+	bool alone;			/* Of these */
+	bool mu;			/* One was in an HE MU PPDU */
+	u16 mu_sent;			/* MPDUs of those */
+	u16 mu_acked;
+	u32 mu_rate;			/* The last one's: B67_TXS_MU_* */
 	bool rts;
 	bool cts;
 	u32 us;
@@ -3658,15 +3669,15 @@ static void b67_tx_report_mu(const struct b67_tx *tx, struct rate_info *ri,
 			     const struct b67_txstatus *stat)
 {
 	const struct b67_wl *wl = tx->wl;
-	u8 gi = FIELD_GET(B67_TXS_W3_MU_GI, stat->raw[3]);
+	u8 gi = FIELD_GET(B67_TXS_MU_GI, stat->mu_rate);
 
 	if (!(ri->flags & RATE_INFO_FLAGS_HE_MCS))
 		*ri = (struct rate_info) {
 			.bw = b67_bws[b67_chanspec_bw(READ_ONCE(wl->chanspec))],
 		};
 	ri->flags = RATE_INFO_FLAGS_HE_MCS;
-	ri->mcs = FIELD_GET(B67_TXS_W3_MU_MCS, stat->raw[3]);
-	ri->nss = FIELD_GET(B67_TXS_W3_MU_NSS, stat->raw[3]) + 1;
+	ri->mcs = FIELD_GET(B67_TXS_MU_MCS, stat->mu_rate);
+	ri->nss = FIELD_GET(B67_TXS_MU_NSS, stat->mu_rate) + 1;
 	if (gi == B67_RATE_HE_GI_0_8)
 		ri->he_gi = NL80211_RATE_INFO_HE_GI_0_8;
 	else if (gi == B67_RATE_HE_GI_1_6)
@@ -4092,13 +4103,12 @@ static void b67_tx_status_rates(struct b67_tx *tx, struct b67_sta *sta,
 	if (!sta || stat->supp_reason)
 		return;
 	if (stat->mu)
-		due = b67_rc_mu_status(&sta->rc, stat->count,
-				       stat->rate_tries[0], stat->mpdus_acked,
-				       stat->no_cts);
-	else
-		due = b67_rc_status(&sta->rc, stat->count, stat->rate_tries,
-				    stat->rate_acked, stat->mpdus,
-				    stat->no_cts);
+		due = b67_rc_mu_status(&sta->rc, stat->count, stat->mu_sent,
+				       stat->mu_acked, stat->no_cts);
+	if (!stat->mu || stat->alone)
+		due |= b67_rc_status(&sta->rc, stat->count, stat->rate_tries,
+				     stat->rate_acked, stat->mpdus,
+				     stat->no_cts);
 	if (due)
 		b67_ap_rates_dirty(&wl->ap);
 	/* Its rates past their start after a move, maybe */
@@ -4149,8 +4159,7 @@ static void b67_air_add(struct b67_air *air, unsigned int mpdus, u32 us,
 		air->supp += mpdus;
 	if (stat->mu) {
 		air->mu++;
-		air->mu_acked += FIELD_GET(B67_TXS_W2_MU_ACKED,
-					   stat->raw[2]);
+		air->mu_acked += stat->mu_acked;
 	}
 }
 
@@ -4242,7 +4251,7 @@ static bool b67_tx_mu_run(struct b67_tx *tx, struct b67_sta *sta,
 		}
 		return false;
 	}
-	if (stat->mpdus_acked) {
+	if (stat->mu_acked) {
 		sta->mu_run = 0;
 		sta->mu_bench_ms = 0;
 		return false;
@@ -4251,9 +4260,13 @@ static bool b67_tx_mu_run(struct b67_tx *tx, struct b67_sta *sta,
 		return false;
 	sta->air.mu_lost++;
 	/* Whether the other user's was done, and whether it sent a CTS */
-	sta->air.mu_lost_pair += FIELD_GET(B67_TXS_W4_CLASS, stat->raw[4]) ==
-				 B67_TXS_CLASS_MU_DONE;
-	sta->air.mu_lost_cts += !!FIELD_GET(B67_TXS_W4_CTS, stat->raw[4]);
+	if (!tx->be) {
+		sta->air.mu_lost_pair +=
+			FIELD_GET(B67_TXS_W4_CLASS, stat->raw[4]) ==
+			B67_TXS_CLASS_MU_DONE;
+		sta->air.mu_lost_cts += !!FIELD_GET(B67_TXS_W4_CTS,
+						    stat->raw[4]);
+	}
 	if (!sta->mu_run++) {
 		sta->air.mu_runs++;
 		sta->mu_since = jiffies;
@@ -4498,6 +4511,9 @@ static void b67_tx_handle(struct b67_tx *tx,
 						stat->raw[2]);
 		stat->mpdus_acked = FIELD_GET(B67_TXS_W2_MU_ACKED,
 					      stat->raw[2]);
+		stat->mu_sent = stat->rate_tries[0];
+		stat->mu_acked = stat->mpdus_acked;
+		stat->mu_rate = stat->raw[3];
 	}
 	b67_txq_status(tx, &tx->q[qi], stat, done, group);
 }
@@ -4676,20 +4692,52 @@ static void b67_be_txs_read(struct b67_txstatus *stat, const __le32 *rec)
 		stat->mpdus_acked += b67_be_txs_received(stat, i);
 }
 
-/* What one try did, with those before it since the last completion */
-static void b67_be_tries_add(struct b67_be_tries *t, const u32 *w)
+/*
+ * A user's part of the time of an HE MU PPDU, which each user's status has
+ * whole: its RU's tones [std] of those of the channel
+ */
+static u32 b67_be_mu_us(const struct b67_tx *tx, u32 us, u32 mu_rate)
 {
+	/* The first index after the RUs of 26, 52, 106, 242, 484 tones */
+	static const u8 end[] = { 37, 53, 61, 65, 67 };
+	static const u16 tones[] = { 26, 52, 106, 242, 484, 996 };
+	const struct b67_wl *wl = tx->hw->priv;
+	u8 ru = FIELD_GET(B67_TXS_MU_RU, mu_rate);
+	unsigned int bw, i;
+
+	bw = min(b67_chanspec_bw(READ_ONCE(wl->chanspec)), 2);
+	for (i = 0; i < ARRAY_SIZE(end) && ru >= end[i]; i++)
+		;
+	return min(us, us * tones[i] / tones[3 + bw]);
+}
+
+/* What one try did, with those before it since the last completion */
+static void b67_be_tries_add(const struct b67_tx *tx, struct b67_be_tries *t,
+			     const u32 *w)
+{
+	u32 us = FIELD_GET(B67_BE_TXS_W3_TIME, w[3]) * 2;
 	unsigned int rate = FIELD_GET(B67_BE_TXS_W5_RATE, w[5]);
+	u16 sent = FIELD_GET(B67_BE_TXS_W4_SENT, w[4]);
+	u16 acked = FIELD_GET(B67_BE_TXS_W6_ACKED, w[6]);
 	bool rts = FIELD_GET(B67_BE_TXS_W3_RTS, w[3]);
 
 	BUILD_BUG_ON(FIELD_MAX(B67_BE_TXS_W5_RATE) >= B67_STA_RATES);
-	t->tries[rate] += FIELD_GET(B67_BE_TXS_W4_SENT, w[4]);
-	t->acked[rate] += FIELD_GET(B67_BE_TXS_W6_ACKED, w[6]);
-	t->ppdus += rts || FIELD_GET(B67_BE_TXS_W4_SENT, w[4]);
+	t->ppdus += rts || sent;
 	t->rts |= rts;
 	t->cts |= !!FIELD_GET(B67_BE_TXS_W3_CTS, w[3]);
+	if (w[4] & B67_BE_TXS_W4_MU) {
+		t->mu = true;
+		t->mu_sent += sent;
+		t->mu_acked += acked;
+		t->mu_rate = w[5];
+		us = b67_be_mu_us(tx, us, w[5]);
+	} else {
+		t->alone = true;
+		t->tries[rate] += sent;
+		t->acked[rate] += acked;
+	}
 	if (!(w[3] & B67_BE_TXS_W3_NO_TIME))
-		t->us += FIELD_GET(B67_BE_TXS_W3_TIME, w[3]) * 2;
+		t->us += us;
 }
 
 /*
@@ -4713,9 +4761,14 @@ static void b67_be_handle(struct b67_tx *tx, struct b67_txstatus *stat,
 	}
 	q = &tx->q[qi];
 	t = &q->head;
-	b67_be_tries_add(t, stat->raw);
+	b67_be_tries_add(tx, t, stat->raw);
 	if (stat->raw[0] & B67_BE_TXS_W0_MORE)
 		return;
+	stat->mu = t->mu;
+	stat->mu_sent = t->mu_sent;
+	stat->mu_acked = t->mu_acked;
+	stat->mu_rate = t->mu_rate;
+	stat->alone = t->alone;
 	memcpy(stat->rate_tries, t->tries, sizeof(stat->rate_tries));
 	memcpy(stat->rate_acked, t->acked, sizeof(stat->rate_acked));
 	stat->ppdus = t->ppdus;

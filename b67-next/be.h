@@ -22,6 +22,10 @@ struct seq_file;
 
 /* Shared memory of the CM7: the chanspec, as in B67_SHM_SH_CHAN */
 #define B67_SHMX_CHANSPEC		0x0062
+#define B67_SHMX_HOSTF1			0x0016
+#define B67_SHMX_HOSTF2			0x0018
+#define B67_SHMX_HOSTF3			0x001A
+#define B67_SHMX_HOSTF4			0x0020
 
 /* be_mac.c: of the probe, the up and the down, in the order of __b67_up() */
 int b67_be_attach(struct b67_wl *wl);
@@ -48,8 +52,8 @@ int b67_be_cm7_enable(struct b67_wl *wl);
 int b67_be_cm7_suspend(struct b67_wl *wl);
 void b67_be_cm7_resume(struct b67_wl *wl);
 
-/* be_mu.c: beamforming */
-void b67_be_mu_words(struct b67_wl *wl);
+/* be_mu.c: beamforming and OFDMA */
+void b67_be_mu_words(struct b67_wl *wl, bool dlofdma);
 void b67_be_mu_dump(struct b67_wl *wl, struct seq_file *m);
 
 #endif /* B67_BE_H_ */

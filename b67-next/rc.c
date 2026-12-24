@@ -1121,7 +1121,7 @@ out:
  * record has to say in an HE MU PPDU. Returns whether an update is due. BHs are
  * off.
  */
-bool b67_rc_mu_status(struct b67_rc *rc, u8 count, u8 sent, u8 acked,
+bool b67_rc_mu_status(struct b67_rc *rc, u8 count, u16 sent, u16 acked,
 		      bool no_cts)
 {
 	struct b67_rc_mu *mu;

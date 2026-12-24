@@ -327,9 +327,13 @@ static const struct b67_rec_map b67_rec_map_be = {
 #define B67_LINK_BE_BFI_HE		2
 #define B67_LINK_BE_BFI_NC		GENMASK(4, 2)	/* Of HE: streams less 1 */
 #define B67_LINK_BE_BFI_NSTS		GENMASK(7, 5)	/* Of the NDP, less 1 */
+/* Of a user of DL OFDMA; and one that would give feedback for it by trigger */
+#define B67_LINK_BE_BFI_DL		BIT(9)
+#define B67_LINK_BE_BFI_DL_CQI		BIT(10)
 #define B67_LINK_BE_BFI_UNK		BIT(13)
 #define B67_LINK_BE_BFI_HE_UNK		BIT(14)		/* Of HE alone */
 #define B67_LINK_BE_BFI_SU		BIT(15)
+#define B67_LINK_BE_BFI1_DL		BIT(24)		/* Of a user too */
 #define B67_LINK_BE_W11_SPACING		GENMASK(25, 20)	/* Of MPDUs, 4 us: 1 */
 #define B67_LINK_BE_W15_HE		GENMASK(19, 16)	/* B67_LINK_HE_* */
 /* Word 1's upper half again, outside the part that most copies have */
@@ -471,8 +475,12 @@ static const struct {
 };
 
 /*
- * Loaded once at the up, the same in every capture and band. Open question: what
- * they are. From B67_SP1_UNK256 on, 256 bytes each.
+ * The RUs of the users of an HE MU PPDU: 16 bytes for each number of users from
+ * 1 to 8 at 20, 40, 80 and 160 MHz, then 32 bytes for each from 9 to 16. A
+ * user's halfword has the index of its RU [std] in the low byte: so the CM7 of
+ * the 802.11be cores reads the same tables [its code; b67_txrec_ru()]. Loaded
+ * once at the up, the same in every capture and band. From B67_SP1_UNK256 on,
+ * 256 bytes each.
  */
 static const u32 b67_unk256[][B67_REC_UNK256_WORDS] = {
 	{
@@ -587,6 +595,18 @@ static const u32 b67_unk256[][B67_REC_UNK256_WORDS] = {
 
 /* The order in which the stock driver loads them, each twice */
 static const u8 b67_unk256_order[] = { 0, 2, 0, 3, 1, 4, 1, 5 };
+
+/* The halfword of a user, from 0, of @users from 1 to 16, up to 80 MHz */
+u16 b67_txrec_ru(unsigned int bw, unsigned int users, unsigned int user)
+{
+	const u32 *row;
+
+	if (users <= 8)
+		row = &b67_unk256[bw / 2][(bw % 2 * 8 + users - 1) * 4];
+	else
+		row = &b67_unk256[2 + bw][(users - 9) * 8];
+	return row[user / 2] >> user % 2 * 16;
+}
 
 /* What debugfs set, little-endian words in the memory of the records */
 struct b67_rec {
@@ -1404,12 +1424,15 @@ void b67_txrec_link_caps(struct b67_link *link,
 }
 
 /*
- * How the microcode of the 802.11be cores sounds a beamformee: the NDP has as
- * many streams as the station takes there, two at most, and it is not sounded
- * with less [the stock driver's code]
+ * How the microcode of the 802.11be cores sounds a beamformee, with @sound: the
+ * NDP has as many streams as the station takes there, two at most, and it is
+ * not sounded with less. And of a user of DL OFDMA, whose format the CM7 takes
+ * from here, by its HE PHY capabilities [the stock driver's code]
  */
-void b67_txrec_link_bf(struct b67_link *link, const struct ieee80211_sta *sta)
+void b67_txrec_link_bf(struct b67_link *link, const struct ieee80211_sta *sta,
+		       bool sound)
 {
+	const u8 *phy = sta->deflink.he_cap.he_cap_elem.phy_cap_info;
 	u8 nsts = b67_rc_bfee_nsts(sta, link->format);
 
 	if (link->format == B67_FORMAT_VHT)
@@ -1419,8 +1442,15 @@ void b67_txrec_link_bf(struct b67_link *link, const struct ieee80211_sta *sta)
 			    FIELD_PREP(B67_LINK_BE_BFI_NC, link->nss - 1);
 	link->bfi |= B67_LINK_BE_BFI_UNK |
 		     FIELD_PREP(B67_LINK_BE_BFI_NSTS, min_t(u8, nsts, 1));
-	if (nsts)
+	if (nsts && sound)
 		link->bfi |= B67_LINK_BE_BFI_SU;
+	if (!link->dl_link)
+		return;
+	link->bfi |= B67_LINK_BE_BFI_DL | B67_LINK_BE_BFI1_DL;
+	if (phy[6] & IEEE80211_HE_PHY_CAP6_TRIG_SU_BEAMFORMING_FB)
+		link->bfi |= B67_LINK_BE_BFI_DL_CQI;
+	if (phy[6] & IEEE80211_HE_PHY_CAP6_CODEBOOK_SIZE_42_SU)
+		link->bfi &= ~B67_LINK_BE_BFI_HE_UNK;
 }
 
 /*

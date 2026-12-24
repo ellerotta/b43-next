@@ -690,7 +690,11 @@ struct b67_chip {
 	const char *cm7_data;
 	const char *phydsp;
 	u16 chanspec[2];	/* Default, and with it the band, per bus */
-	u8 max_dl_users;	/* Of DL OFDMA, up to B67_DL_USERS_MAX; 0: none */
+	/*
+	 * Of DL OFDMA; 0: none. Up to B67_DL_USERS_MAX, but on the 802.11be
+	 * cores, where the CM7 has it (B67_SHMX_MSCHED_MAX)
+	 */
+	u8 max_dl_users;
 	u32 caps;		/* B67_CAP_* */
 	u16 amt_entries;	/* Of the address match table, two words each */
 	u16 pmq_words;		/* Of the PMQ station table */
@@ -846,7 +850,7 @@ struct b67_sta {
 	u32 gen;			/* Of the slot, with its frames */
 	u16 vht_mpdu;			/* Its VHT MPDU length, in bytes, or 0 */
 	u32 assoc;			/* Its association, in their order */
-	u16 dl_link;			/* Of DL OFDMA: bits of its link record */
+	u16 dl_link;			/* Of DL OFDMA: bits of its link record; BE: 1 */
 	/* Of b67_tx_mu_run(), with the TX lock held; benched also without */
 	unsigned int mu_run;
 	unsigned long mu_since;		/* Its first one, in jiffies */

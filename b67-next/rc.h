@@ -133,7 +133,7 @@ void b67_rc_last(struct b67_rc *rc, struct rate_info *info);
 bool b67_rc_settled(struct b67_rc *rc, u8 bw);
 bool b67_rc_status(struct b67_rc *rc, u8 count, const u16 *tries,
 		   const u16 *acks, unsigned int mpdus, bool no_cts);
-bool b67_rc_mu_status(struct b67_rc *rc, u8 count, u8 sent, u8 acked,
+bool b67_rc_mu_status(struct b67_rc *rc, u8 count, u16 sent, u16 acked,
 		      bool no_cts);
 void b67_rc_mu_end(struct b67_rc *rc);
 void b67_rc_power_up(struct b67_rc *rc);

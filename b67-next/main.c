@@ -493,7 +493,7 @@ MODULE_PARM_DESC(ax_ema,
 bool b67_modparam_ax_dlofdma;
 module_param_named(ax_dlofdma, b67_modparam_ax_dlofdma, bool, 0444);
 MODULE_PARM_DESC(ax_dlofdma,
-		 "802.11ax: DL OFDMA to two HE stations of one BSS at 40 MHz on both bands and at 80 MHz (default off). The microcode sounds its users, also without ax_txbf; after a TX stall with users there are none until the module is reloaded");
+		 "802.11ax: DL OFDMA to two HE stations of one BSS at 40 MHz on both bands and at 80 MHz (default off). The microcode sounds its users, also without ax_txbf; after a TX stall with users there are none until the module is reloaded. On the BCM6764 to up to four of the first BSS, not sounded for it");
 
 /*
  * UL OFDMA: off, as stock's default, with which it lowered the UL throughput
@@ -2574,8 +2574,8 @@ static void b67_sta_link_now(struct b67_wl *wl, struct ieee80211_sta *sta,
 		.twt = s->twt,
 	};
 	b67_txrec_link_caps(link, sta);
-	if (wl->chip->be && link->bfee && b67_rc_txbf(wl))
-		b67_txrec_link_bf(link, sta);
+	if (wl->chip->be && link->bfee && (b67_rc_txbf(wl) || s->dl_link))
+		b67_txrec_link_bf(link, sta, b67_rc_txbf(wl));
 	memcpy(link->window, s->agg.window, sizeof(link->window));
 	/* Before a session the limits of HT are by the rates too */
 	link->low = moved ? s->agg.low :
@@ -3532,7 +3532,16 @@ void b67_stas_dump(struct b67_wl *wl, struct seq_file *m)
 	struct b67_sta *s;
 
 	mutex_lock(&wl->mutex);
-	if (b67_dlofdma(wl)) {
+	if (b67_dlofdma(wl) && wl->chip->be) {
+		seq_printf(m, "DL OFDMA: %s; %u joins, %u leaves, %u link records not written; next chanspec 0x%04x; users in slots",
+			   READ_ONCE(wl->watch.txbf_off) ? "off after a stall" :
+			   b67_ofdma_on(wl) ? "on" : "off", o->joins,
+			   o->leaves, o->failed, o->next);
+		b67_for_each_sta(&wl->ap, s, slot)
+			if (s->dl_link)
+				seq_printf(m, " %u", slot);
+		seq_putc(m, '\n');
+	} else if (b67_dlofdma(wl)) {
 		seq_printf(m, "DL OFDMA: %s; %u joins, %u leaves, %u stays, %u moves, %u with frames in flight, %u of them at a switch, %u link records not written; fewest users %u; next chanspec 0x%04x; users in slots",
 			   states[o->state], o->joins, o->leaves, o->stays,
 			   o->moves, o->forced, o->late, o->failed,
@@ -4994,9 +5003,14 @@ static void b67_watch_txbf(struct b67_wl *wl, bool fatal)
 	if (w->txbf_off)
 		return;
 	mutex_lock(&wl->mutex);
-	b67_for_each_sta(ap, sta, i)
-		if (b67_rc_steered(&sta->rc))
-			__set_bit(i, w->txbf_slots);
+	b67_for_each_sta(ap, sta, i) {
+		/* A user of the 802.11be cores' DL OFDMA */
+		if (wl->chip->be && sta->dl_link)
+			w->txbf_dl = true;
+		else if (!b67_rc_steered(&sta->rc))
+			continue;
+		__set_bit(i, w->txbf_slots);
+	}
 	for (i = 0; o->state != B67_OFDMA_OFF && i < o->layout->users; i++)
 		if (b67_ofdma_sta(wl, i)) {
 			__set_bit(o->slot[i], w->txbf_slots);
@@ -8194,6 +8208,7 @@ static const struct b67_chip b67_chips[] = {
 		.pmq_words	= 512,
 		.keys		= 512,
 		.key_pairs	= 14,
+		.max_dl_users	= 4,
 		.regs		= &b67_regs_be,
 		.qt		= &b67_qt_be_5g,
 		.phy		= &b67_phy_be_ops,
@@ -8217,6 +8232,7 @@ static const struct b67_chip b67_chips[] = {
 		.pmq_words	= 512,
 		.keys		= 512,
 		.key_pairs	= 14,
+		.max_dl_users	= 4,
 		.regs		= &b67_regs_be,
 		.qt		= &b67_qt_be_2g,
 		.phy		= &b67_phy_be_ops,
@@ -10329,7 +10345,7 @@ static int __b67_up(struct b67_wl *wl)
 	wl->power_polls = 0;
 	if (!err && be) {
 		b67_be_mac_words(wl);
-		b67_be_mu_words(wl);
+		b67_be_mu_words(wl, b67_dlofdma(wl));
 	} else if (!err) {
 		b67_rx_limit(wl->rx);
 	}

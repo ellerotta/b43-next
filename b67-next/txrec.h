@@ -124,7 +124,7 @@ struct b67_link {
 	bool twt;		/* In a TWT agreement that is active */
 	/* Of the 802.11be cores, with HE: b67_txrec_link_caps() */
 	u8 nss;			/* To it and from it */
-	u16 bfi;		/* How it is sounded: b67_txrec_link_bf() */
+	u32 bfi;		/* Soundings, DL OFDMA: b67_txrec_link_bf() */
 	u8 he_caps;		/* B67_LINK_HE_* */
 #define B67_LINK_HE_RX_1024_SMALL_RU	BIT(0)
 #define B67_LINK_HE_TX_1024_SMALL_RU	BIT(1)
@@ -143,7 +143,9 @@ bool b67_rate_known(const struct b67_rate *rate);
 bool b67_rate_he32(void);
 void b67_txrec_link_caps(struct b67_link *link,
 			 const struct ieee80211_sta *sta);
-void b67_txrec_link_bf(struct b67_link *link, const struct ieee80211_sta *sta);
+void b67_txrec_link_bf(struct b67_link *link, const struct ieee80211_sta *sta,
+		       bool sound);
+u16 b67_txrec_ru(unsigned int bw, unsigned int users, unsigned int user);
 
 struct b67_txrec *b67_txrec_alloc(struct b67_wl *wl);
 void b67_txrec_free(struct b67_txrec *txrec);

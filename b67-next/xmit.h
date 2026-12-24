@@ -28,6 +28,10 @@ struct b67_txstatus {
 	u32 us;			/* The time of the exchange on the air */
 	u8 count;		/* That of the rate record it was sent with */
 	bool mu;		/* Of a user of an HE MU PPDU */
+	u32 mu_rate;		/* Of that: B67_TXS_MU_*, and its MPDUs */
+	u16 mu_sent;
+	u16 mu_acked;
+	bool alone;		/* BE: and of tries that were in none */
 	bool tried;		/* It was on the air, if only its RTS */
 	bool no_cts;		/* No CTS came for its RTS */
 	bool pm;		/* PM indicated */
