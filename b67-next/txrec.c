@@ -177,6 +177,8 @@ static const struct b67_rec_map b67_rec_map_be = {
 #define B67_RATE_CTL_BF			BIT(7)		/* Beamformed */
 #define B67_RATE_CTL_RTS_RATE		GENMASK(11, 8)	/* As in a PLCP header */
 #define B67_RATE_CTL_VHT_BF		GENMASK(15, 12)	/* VHT's beamformed: 1 */
+/* Of the 802.11be cores: LDPC of EHT, whose PLCP does not say it [pmap] */
+#define B67_RATE_CTL_BE_EHT_LDPC	BIT(12)
 /* Word 0: that and the PLCP header's first two bytes */
 #define B67_RATE_W0_CTL			GENMASK(15, 0)
 #define B67_RATE_W0_PLCP		GENMASK(31, 16)
@@ -321,7 +323,11 @@ static const struct b67_rec_map b67_rec_map_be = {
 #define B67_LINK_BE_W7_TIDS		GENMASK(15, 8)	/* Of a multi-TID A-MPDU */
 #define B67_LINK_BE_W7_AMPDU_US		GENMASK(31, 16)	/* The longest */
 #define  B67_LINK_BE_AMPDU_US		0x1528
-/* The packet extension's thresholds: of a station with HE and of another */
+/*
+ * The packet extension's thresholds: of a station with HE and of another, one
+ * with EHT among them: 16 us at each constellation, whatever the station says
+ * in its capabilities [pmap: the stock driver's parser and its record]
+ */
 #define B67_LINK_BE_W8_PPET_HE		0x00E38E38
 #define B67_LINK_BE_W8_PPET		0x38E38E38
 /*
@@ -335,6 +341,7 @@ static const struct b67_rec_map b67_rec_map_be = {
  */
 #define B67_LINK_BE_BFI_VHT		1
 #define B67_LINK_BE_BFI_HE		2
+#define B67_LINK_BE_BFI_EHT		3
 #define B67_LINK_BE_BFI_NC		GENMASK(4, 2)	/* Of HE: streams less 1 */
 #define B67_LINK_BE_BFI_NSTS		GENMASK(7, 5)	/* Of the NDP, less 1 */
 /* Of a user of DL OFDMA; and one that would give feedback for it by trigger */
@@ -430,6 +437,11 @@ static const struct b67_rec_map b67_rec_map_be = {
  * widths and on both bands (rates-ax.md 2, E16 and its session 6d [M]). A
  * station's record, of the same entries, takes that bit as well, and so do the
  * other rates of BCC, as above [hw].
+ *
+ * EHT, of the 802.11be cores alone and always with LDPC, is from the stock
+ * driver's function that writes the entries [pmap: each MCS from 0 to 13 of one
+ * and two streams, at the four widths and the GIs]. Neither an entry of it in
+ * the hardware's memory nor a PPDU of it was seen.
  */
 static const struct {
 	u8 format;
@@ -482,6 +494,14 @@ static const struct {
 	{ B67_FORMAT_HE, 2, 2, true, false, { 0xfff, 0xfff, 0xfff } },
 	{ B67_FORMAT_HE, 1, 3, true, false, { 0xfff, 0xfff, 0xfff } },
 	{ B67_FORMAT_HE, 2, 3, true, false, { 0xfff, 0xfff, 0xfff } },
+	{ B67_FORMAT_EHT, 1, 0, true, false, { 0x3fff, 0x3fff, 0x3fff } },
+	{ B67_FORMAT_EHT, 1, 1, true, false, { 0x3fff, 0x3fff, 0x3fff } },
+	{ B67_FORMAT_EHT, 1, 2, true, false, { 0x3fff, 0x3fff, 0x3fff } },
+	{ B67_FORMAT_EHT, 1, 3, true, false, { 0x3fff, 0x3fff, 0x3fff } },
+	{ B67_FORMAT_EHT, 2, 0, true, false, { 0x3fff, 0x3fff, 0x3fff } },
+	{ B67_FORMAT_EHT, 2, 1, true, false, { 0x3fff, 0x3fff, 0x3fff } },
+	{ B67_FORMAT_EHT, 2, 2, true, false, { 0x3fff, 0x3fff, 0x3fff } },
+	{ B67_FORMAT_EHT, 2, 3, true, false, { 0x3fff, 0x3fff, 0x3fff } },
 };
 
 /*
@@ -927,6 +947,19 @@ void b67_txrec_slot(struct b67_txrec *txrec, u8 slot)
 		    B67_UNK_874_SLOT(slot));
 }
 
+/* The GI and the LTF size of an EHT rate, as EHT-SIG has them */
+static u8 b67_rate_eht_gi(const struct b67_rate *rate)
+{
+	switch (rate->gi) {
+	case B67_RATE_HE_GI_0_8:
+		return B67_EHT_SIG_GI_0_8;
+	case B67_RATE_HE_GI_1_6:
+		return B67_EHT_SIG_GI_1_6;
+	default:
+		return B67_EHT_SIG_GI_3_2;
+	}
+}
+
 /* Of a frame's rate, as far as a record's entry has it */
 static u64 b67_rate_plcp(const struct b67_rate *rate)
 {
@@ -971,6 +1004,21 @@ static u64 b67_rate_plcp(const struct b67_rate *rate)
 		if (rate->ldpc)
 			v |= B67_VHT_LDPC;
 		return v;
+	case B67_FORMAT_EHT:
+		/*
+		 * Without the MCS and the streams, which the entry has beside
+		 * it: the number of the LTF symbols is that of the streams, 1
+		 * or 2 [std]. The reserved bits are 1 [std], and as the stock
+		 * driver's for a chanspec without punctured channels.
+		 */
+		return FIELD_PREP(B67_USIG_BW, rate->bw) |
+		       FIELD_PREP(B67_USIG_BSS_COLOR, rate->color) |
+		       B67_USIG_TXOP | B67_USIG_RESERVED1 |
+		       FIELD_PREP(B67_USIG_TYPE, B67_USIG_TYPE_SU) |
+		       B67_USIG_RESERVED2 | B67_USIG_RESERVED3 |
+		       FIELD_PREP(B67_EHT_SIG_GI_LTF, b67_rate_eht_gi(rate)) |
+		       FIELD_PREP(B67_EHT_SIG_NLTF, rate->streams - 1) |
+		       B67_EHT_SIG_RESERVED;
 	default:
 		/*
 		 * Without STBC, nor its +9 bit 7 (b67_rate_code()): the stock
@@ -1132,6 +1180,8 @@ static void b67_rate_entry_be(u32 *entry, const struct b67_rate *rate,
 	memset(pwr, none, sizeof(pwr));
 	memcpy(pwr, power, (rate->bw + 1) * sizeof(pwr[0]));
 	own = pwr[rate->bw][ctl & B67_RATE_CTL_BF ? 1 : 0];
+	if (rate->format == B67_FORMAT_EHT)
+		ctl |= B67_RATE_CTL_BE_EHT_LDPC;
 
 	entry[0] = FIELD_PREP(B67_RATE_W0_CTL, b67_rate_ctl(rate, ctl)) |
 		   FIELD_PREP(B67_RATE_W0_PLCP, plcp & 0xFFFF);
@@ -1152,13 +1202,13 @@ static void b67_rate_entry_be(u32 *entry, const struct b67_rate *rate,
 }
 
 /*
- * Of the table above: 0 for the long GI, 1 for the short one, 2 for HE's 3.2
- * us, or -1. HE's code 0, the 1x LTF, is never written: the stock driver's
- * `wl` writes 1 for it (rates-vht-he.md 3, rates-ax.md 2 E16 [M]).
+ * Of the table above: 0 for the long GI, 1 for the short one, 2 for the 3.2 us
+ * of HE and EHT, or -1. HE's code 0, the 1x LTF, is never written: the stock
+ * driver's `wl` writes 1 for it (rates-vht-he.md 3, rates-ax.md 2 E16 [M]).
  */
 static int b67_rate_gi(const struct b67_rate *rate)
 {
-	if (rate->format != B67_FORMAT_HE)
+	if (rate->format < B67_FORMAT_HE)
 		return rate->gi <= 1 ? rate->gi : -1;
 	switch (rate->gi) {
 	case B67_RATE_HE_GI_1_6:
@@ -1418,7 +1468,7 @@ void b67_txrec_link_caps(struct b67_link *link,
 	const struct ieee80211_he_cap_elem *he =
 		&sta->deflink.he_cap.he_cap_elem;
 
-	if (link->format != B67_FORMAT_HE)
+	if (link->format < B67_FORMAT_HE)
 		return;
 	link->nss = clamp_t(u8, sta->deflink.rx_nss, 1, 2);
 	/*
@@ -1487,11 +1537,15 @@ static u32 b67_link_be_key(u16 key)
  * sessions of frames from the station (word 9, of windows above 64, which
  * this driver does not take), and without ax_txbf those of beamforming (10 and
  * 24). SUBBAND is the 20 MHz channel of the chanspec that is the primary one.
+ * That of a station with EHT is HE's, but for the thresholds in word 8 and the
+ * format in word 10, which stock's of a station that is no beamformee has
+ * alone there, too [pmap: the same station as HE and as EHT], [L: of HE].
  */
 static void b67_link_words_be(u32 *words, const struct b67_link *link,
 			      u8 subband)
 {
-	bool he = link->format == B67_FORMAT_HE;
+	bool eht = link->format == B67_FORMAT_EHT;
+	bool he = eht || link->format == B67_FORMAT_HE;
 	unsigned int tid;
 	u32 om;
 
@@ -1504,7 +1558,7 @@ static void b67_link_words_be(u32 *words, const struct b67_link *link,
 		   B67_LINK_BE_W0_VALID | link->bss |
 		   FIELD_PREP(B67_LINK_BE_W0_AID, link->aid);
 	words[1] = b67_link_be_key(link->key) | om;
-	words[8] = he ? B67_LINK_BE_W8_PPET_HE : B67_LINK_BE_W8_PPET;
+	words[8] = he && !eht ? B67_LINK_BE_W8_PPET_HE : B67_LINK_BE_W8_PPET;
 	if (he) {
 		words[0] |= FIELD_PREP(B67_LINK_BE_W0_COLOR, link->color);
 		words[7] = FIELD_PREP(B67_LINK_BE_W7_TIDS, 1);
@@ -1517,6 +1571,8 @@ static void b67_link_words_be(u32 *words, const struct b67_link *link,
 			    FIELD_PREP(B67_LINK_BE_W24_SUBBAND,
 				       subband >> link->bw);
 	}
+	if (eht)
+		words[10] = B67_LINK_BE_BFI_EHT;
 	if (!link->agg)
 		return;
 	words[2] = (link->agg & B67_LINK_BE_W2_LEN) |

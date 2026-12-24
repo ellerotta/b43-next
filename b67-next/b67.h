@@ -288,6 +288,7 @@ enum b67_rate_format {
 	B67_FORMAT_HT,
 	B67_FORMAT_VHT,
 	B67_FORMAT_HE,
+	B67_FORMAT_EHT,			/* Of the 802.11be cores, with be_eht */
 };
 
 /*
@@ -2144,9 +2145,10 @@ static inline struct ieee80211_sta *b67_sta_to_sta(const struct b67_sta *s)
  * HE's extension goes on top of the highest exponent alone, 3 of HT or 7 of VHT
  * (2^(16 + it) - 1 and 2^(20 + it) - 1, as ath11k's), and says nothing with a
  * lower one [std 26.6.1]. That the link record's word takes it added is
- * inferred (b67_sta_agg()). The rates are of the best format that it has, but
- * for a user's mask that leaves none of it (b67_rc_init()); with legacy ones
- * alone there are no A-MPDUs. Any context.
+ * inferred (b67_sta_agg()). EHT has one more step after HE's [the stock
+ * driver's code]. The rates are of the best format that it has, but for a
+ * user's mask that leaves none of it (b67_rc_init()); with legacy ones alone
+ * there are no A-MPDUs. Any context.
  */
 static inline unsigned int b67_sta_ampdu_log(const struct b67_sta *s)
 {
@@ -2162,9 +2164,12 @@ static inline unsigned int b67_sta_ampdu_log(const struct b67_sta *s)
 				   IEEE80211_VHT_CAP_MAX_A_MPDU_LENGTH_EXPONENT_MASK);
 		highest = IEEE80211_VHT_MAX_AMPDU_1024K;
 	}
-	if (format == B67_FORMAT_HE && exp == highest)
+	if (format >= B67_FORMAT_HE && exp == highest)
 		exp += u8_get_bits(link->he_cap.he_cap_elem.mac_cap_info[3],
 				   IEEE80211_HE_MAC_CAP3_MAX_AMPDU_LEN_EXP_MASK);
+	if (format == B67_FORMAT_EHT)
+		exp += u8_get_bits(link->eht_cap.eht_cap_elem.mac_cap_info[1],
+				   IEEE80211_EHT_MAC_CAP1_MAX_AMPDU_LEN_MASK);
 	return IEEE80211_HT_MAX_AMPDU_FACTOR + exp;
 }
 

@@ -45,11 +45,11 @@ struct b67_rate {
 	u8 mcs;			/* Of one stream */
 	u8 bw;			/* 0, 1 and 2 for 20, 40 and 80 MHz */
 	u8 subband;		/* Of the channel at that bandwidth; the fill sets it */
-	u8 gi;			/* HT and VHT: short GI; HE: GI and LTF size */
+	u8 gi;			/* HT and VHT: short GI; HE, EHT: with the LTF */
 #define B67_RATE_HE_GI_0_8	1	/* us, with the 2x LTF */
 #define B67_RATE_HE_GI_1_6	2	/* us, with the 2x LTF */
 #define B67_RATE_HE_GI_3_2	3	/* us, with the 4x LTF */
-	u8 color;		/* HE: of the BSS */
+	u8 color;		/* HE and EHT: of the BSS */
 	u8 cores;		/* Mask, as the PHY's TX cores */
 #define B67_RATE_CORES		0x3	/* Both */
 	bool ldpc;
@@ -69,7 +69,7 @@ static inline u8 b67_rate_ht_idx(const struct b67_rate *rate)
 	return rate->mcs + 8 * (rate->streams - 1);
 }
 
-/* The streams and the MCS of a VHT or HE rate, as mac80211's VHT index */
+/* The streams and the MCS of a VHT, HE or EHT rate, as mac80211's VHT index */
 static inline u8 b67_rate_vht_idx(const struct b67_rate *rate)
 {
 	return (rate->streams - 1) << 4 | rate->mcs;
@@ -114,16 +114,16 @@ struct b67_link {
 	u8 window[IEEE80211_FIRST_TSPEC_TSID];	/* Of each of them */
 	bool low;		/* The limit: that of the slow rates */
 	u8 spacing;		/* Of MPDUs, in 4 us */
-	/* With HT, VHT and HE */
+	/* With HT and up */
 	u8 bw;			/* As of a rate */
-	u8 color;		/* HE: of the BSS */
+	u8 color;		/* HE and EHT: of the BSS */
 	u16 om;			/* HE: B67_OM_*, without B67_OM_SET */
 	bool bfee;		/* An SU beamformee in the format */
 	bool bfer;		/* HE: the interface's AP, an SU beamformer */
 	u16 dl_link;		/* HE: bits of word 10 of a user of DL OFDMA */
 	bool moved;		/* A part: of a relink at a new width */
 	bool twt;		/* In a TWT agreement that is active */
-	/* Of the 802.11be cores, with HE: b67_txrec_link_caps() */
+	/* Of the 802.11be cores, with HE and EHT: b67_txrec_link_caps() */
 	u8 nss;			/* To it and from it */
 	u32 bfi;		/* Soundings, DL OFDMA: b67_txrec_link_bf() */
 	u8 he_caps;		/* B67_LINK_HE_* */
