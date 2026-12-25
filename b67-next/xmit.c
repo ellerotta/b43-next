@@ -4434,8 +4434,15 @@ static void b67_tx_suppressed(struct b67_tx *tx, struct b67_txq *q,
  * PPDU ends a run. One of none acked with a scoreboard, which may be of a PPDU
  * before (16.14 Q18), neither ends nor adds to it, nor do those sent alone.
  * With the lock held. Returns whether the status is kept from the rates.
+ *
+ * On the 802.11be cores one of three phones acked none of 203 such PPDUs with
+ * all of ax_txbf, ax_dlofdma and ax_ulofdma, and most of 660 with ax_dlofdma
+ * alone. As a user anew it lost a whole run of them each time, which its rates
+ * took for their own. There such a station has B67_MU_LOST_AGAIN for the trial,
+ * and none goes to its rates.
  */
 #define B67_MU_LOST_MAX			96
+#define B67_MU_LOST_AGAIN		4
 #define B67_MU_LOST_MS			250
 #define B67_MU_BENCH_MS			1024
 #define B67_MU_BENCH_MAX_MS		8192
@@ -4443,9 +4450,11 @@ static bool b67_tx_mu_run(struct b67_tx *tx, struct b67_sta *sta,
 			  const struct b67_txstatus *stat)
 {
 	struct b67_wl *wl = tx->wl;
+	bool again;
 
 	if (!sta || stat->supp_reason)
 		return false;
+	again = tx->be && sta->mu_bench_ms;
 	if (!stat->mu) {
 		if (sta->mu_benched && (stat->acked || stat->mpdus_acked) &&
 		    time_after_eq(jiffies, sta->mu_until)) {
@@ -4476,11 +4485,12 @@ static bool b67_tx_mu_run(struct b67_tx *tx, struct b67_sta *sta,
 		sta->mu_since = jiffies;
 	}
 	sta->air.mu_run_max = max(sta->air.mu_run_max, sta->mu_run);
-	if (sta->mu_run <= B67_MU_LOST_MAX)
+	if (!again && sta->mu_run <= B67_MU_LOST_MAX)
 		return false;
 	if (!sta->mu_benched &&
-	    time_after_eq(jiffies, sta->mu_since +
-			  msecs_to_jiffies(B67_MU_LOST_MS))) {
+	    (again ? sta->mu_run >= B67_MU_LOST_AGAIN :
+	     time_after_eq(jiffies, sta->mu_since +
+			   msecs_to_jiffies(B67_MU_LOST_MS)))) {
 		sta->mu_bench_ms = clamp_t(unsigned int, 2 * sta->mu_bench_ms,
 					   B67_MU_BENCH_MS,
 					   B67_MU_BENCH_MAX_MS);

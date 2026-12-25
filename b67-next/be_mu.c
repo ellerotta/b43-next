@@ -16,7 +16,8 @@
  * that have frames it looks for stations whose link records have the bits of a
  * user, at one width, whose first rate entry is of HE at that width, takes up
  * to the users that the width may have, and gives each the RU of the table here
- * for their number. The queues, the frames and their headers are as without.
+ * for their number. The queues are as without; the headers of a user's frames
+ * have marks (B67_TXH_MAC_USER_BE).
  *
  * It makes the triggers of UL OFDMA too, for the stations that the host takes
  * in with a descriptor on a queue of its own (xmit.c b67_be_ul_frame()).

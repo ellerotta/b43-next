@@ -336,8 +336,10 @@ static const struct b67_rec_map b67_rec_map_be = {
  * with one stream, 0xa226, 0xa626 and 0xe626 with two, and one of HE that is
  * no user has 0xe022 [L]; with 0xa222 and 0xe022 it was sounded. The fields
  * are from its code, and of the soundings that need no user
- * (B67_LINK_BE_BFI_SU) from the microcode's too. The two with bit 10 have bit
- * 22 as well, which is not known and is 0 here.
+ * (B67_LINK_BE_BFI_SU) from the microcode's too. Two of the users have bit 20
+ * or 22 as well, by what the station can do; the microcode looks at bit 20 for
+ * triggers of 160 MHz alone [its code]. Both are 0 here, and with ax_dlofdma
+ * all three stations acked HE MU PPDUs so at 80 MHz.
  */
 #define B67_LINK_BE_BFI_VHT		1
 #define B67_LINK_BE_BFI_HE		2
