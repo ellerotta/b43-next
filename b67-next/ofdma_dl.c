@@ -610,8 +610,13 @@ static bool b67_be_ofdma_fit(struct b67_wl *wl, struct b67_sta *s)
  * its words (b67_be_mu_words()). All that is left to say is which stations may
  * be in one, in word 10 of their link records [L]; as the stock driver, from
  * two of them on, and none while a move comes.
+ *
+ * Their frames are marked too (B67_TXH_MAC_USER_BE). The CM7 takes a marked one
+ * of a steered station that is no user for MU-MIMO [its code], so the mark
+ * comes after the link record, and that is a user's until no frame of the
+ * station is in flight: the last status calls this again (b67_ap_rates()).
  */
-static void b67_be_ofdma_step(struct b67_wl *wl)
+void b67_be_ofdma_step(struct b67_wl *wl)
 {
 	bool on = b67_ofdma_on(wl) && !wl->ap.ofdma.next;
 	struct b67_ofdma *o = &wl->ap.ofdma;
@@ -625,19 +630,26 @@ static void b67_be_ofdma_step(struct b67_wl *wl)
 	on = n >= B67_OFDMA_USERS_MIN;
 	b67_for_each_sta(&wl->ap, s, slot) {
 		user = on && b67_be_ofdma_fit(wl, s);
-		if (user == !!s->dl_link)
-			continue;
-		s->dl_link = user;
-		err = b67_sta_link(wl, b67_sta_to_sta(s), false);
-		if (err) {
-			dev_err(&wl->core->dev, "no link record of DL OFDMA for the station in slot %u (%d)\n",
-				slot, err);
-			s->dl_link = !user;
-			o->failed++;
-		} else if (user) {
-			o->joins++;
-		} else {
+		if (!user && s->dl_mark) {
+			WRITE_ONCE(s->dl_mark, false);
 			o->leaves++;
+		}
+		if (user != !!s->dl_link) {
+			if (!user && b67_tx_link_wait(wl->tx, slot))
+				continue;
+			s->dl_link = user;
+			err = b67_sta_link(wl, b67_sta_to_sta(s), false);
+			if (err) {
+				dev_err(&wl->core->dev, "no link record of DL OFDMA for the station in slot %u (%d)\n",
+					slot, err);
+				s->dl_link = !user;
+				o->failed++;
+				continue;
+			}
+		}
+		if (user && !s->dl_mark) {
+			WRITE_ONCE(s->dl_mark, true);
+			o->joins++;
 		}
 	}
 }
@@ -969,9 +981,10 @@ void b67_ofdma_reset(struct b67_wl *wl)
 	o->next = 0;
 	b67_for_each_sta(&wl->ap, s, slot) {
 		/* One of the 802.11be cores (b67_be_ofdma_step()) */
-		if (wl->chip->be && s->dl_link)
+		if (s->dl_mark)
 			o->leaves++;
 		s->dl_link = 0;
+		s->dl_mark = false;
 		s->readmit = false;
 	}
 }

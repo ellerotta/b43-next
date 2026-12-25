@@ -2479,6 +2479,7 @@ static int b67_sta_add(struct b67_wl *wl, struct ieee80211_vif *vif,
 	b67_rx_sta_forget(wl->rx, slot);
 	s->assoc = 0;
 	s->dl_link = 0;
+	s->dl_mark = false;
 	memset(&s->ul, 0, sizeof(s->ul));
 	s->ul_mcs = B67_UL_MCS_START;
 	s->ul_rssi = B67_UL_RSSI_START;
@@ -3349,6 +3350,9 @@ void b67_ap_rates(struct b67_wl *wl)
 			dev_err_ratelimited(&wl->core->dev, "no new rates for the station in slot %u (%d)\n",
 					    slot, err);
 	}
+	/* Those that are no users any more, once their frames are done */
+	if (wl->chip->be)
+		b67_be_ofdma_step(wl);
 out:
 	mutex_unlock(&wl->mutex);
 }
@@ -3594,7 +3598,7 @@ void b67_stas_dump(struct b67_wl *wl, struct seq_file *m)
 			   b67_ofdma_on(wl) ? "on" : "off", o->joins,
 			   o->leaves, o->failed, o->next);
 		b67_for_each_sta(&wl->ap, s, slot)
-			if (s->dl_link)
+			if (s->dl_mark)
 				seq_printf(m, " %u", slot);
 		seq_putc(m, '\n');
 	} else if (b67_dlofdma(wl)) {

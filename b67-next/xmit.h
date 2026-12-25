@@ -162,6 +162,13 @@ struct b67_txhdr {
  */
 #define B67_TXH_MAC_TWT			0x1000
 #define B67_TXH_UNK06_USER		0x0001
+/*
+ * The same on the 802.11be cores: in all headers that I have of the stock
+ * driver's to its three HE stations, all users of DL OFDMA, and in none to a
+ * VHT station [L]. The CM7 looks for users only among the queues whose next
+ * frame has both, and B67_TXH_MAC_AMPDU [its code].
+ */
+#define B67_TXH_MAC_USER_BE		0x0200
 
 /* Frame ID: the queue, and a count that the queues share */
 #define B67_TXH_COOKIE_QUEUE		GENMASK(5, 0)
@@ -180,6 +187,7 @@ struct b67_txhdr {
 #define B67_TXH_F_BE			0x100
 #define B67_TXH_F_PS			0x200	/* To a station that dozes */
 #define B67_TXH_F_SEQ			0x400	/* The host's sequence number */
+#define B67_TXH_F_USER			0x800	/* To a user of DL OFDMA */
 
 /* The driver's own frame, which mac80211 does not know */
 #define B67_TX_F_RAW			0x01

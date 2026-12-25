@@ -1480,6 +1480,8 @@ static void b67_txhdr_fill(struct b67_txhdr *txhdr, const struct sk_buff *skb,
 	/* As the stock driver's QoS data there (ofdma-dl.md 16.2) */
 	if (user)
 		mac_hi |= user->mac_ctl_hi;
+	else if (flags & B67_TXH_F_USER)
+		mac_hi |= B67_TXH_MAC_USER_BE;
 	if (flags & B67_TXH_F_CRYPT) {
 		mac_lo |= B67_TXH_MAC_HWCRYPT;
 		len += mic;
@@ -1501,6 +1503,8 @@ static void b67_txhdr_fill(struct b67_txhdr *txhdr, const struct sk_buff *skb,
 	txhdr->mac_ctl_hi = cpu_to_le16(mac_hi);
 	if (user)
 		txhdr->unk_06 = cpu_to_le16(user->unk_06);
+	else if (flags & B67_TXH_F_USER)
+		txhdr->unk_06 = cpu_to_le16(B67_TXH_UNK06_USER);
 	txhdr->chanspec = cpu_to_le16(chanspec);
 	txhdr->cookie = cpu_to_le16(cookie);
 	txhdr->seq = cpu_to_le16(seq);
@@ -3705,6 +3709,8 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 		hflags |= B67_TXH_F_GROUP;
 	if (tx->be) {
 		hflags |= B67_TXH_F_BE;
+		if (hflags & B67_TXH_F_AMPDU && READ_ONCE(sta->dl_mark))
+			hflags |= B67_TXH_F_USER;
 		if (ps)
 			hflags |= B67_TXH_F_PS;
 		/* As stock's group data has it, not ASEQ's [L] */

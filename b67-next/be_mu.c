@@ -250,6 +250,7 @@ static const struct b67_be_count b67_be_counts_x[] = {
 	 * Why there was no HE MU PPDU, and why another station was not in one
 	 * [the CM7's code]
 	 */
+	{ "PPDUs of one station queued (ffqadd)", 0x00A8 },
 	{ "no HE MU PPDU, fewer stations than the least (om2s4)", 0x00D4 },
 	{ "no HE MU PPDU, first rate not set (om2s0)", 0x00CC },
 	{ "no HE MU PPDU, frames tried too often", 0x00BC },
@@ -271,6 +272,7 @@ static const struct {
 	u8 n;
 } b67_be_mu_words_x[] = {
 	{ 0x0000, 16 }, { 0x0010, 16 }, { 0x0060, 4 }, { 0x0068, 16 },
+	{ 0x02DC, 6 }, { 0x0330, 44 },
 	{ 0x0890, 48 }, { 0x0A18, 20 }, { 0x0F58, 12 }, { 0x1190, 32 },
 	{ 0x120E, 8 }, { 0x12DA, 20 }, { 0x15A8, 8 }, { 0x1928, 4 },
 	{ 0x5340, 4 },
@@ -313,7 +315,7 @@ void b67_be_mu_dump(struct b67_wl *wl, struct seq_file *m)
 			   "its AP announces a beamformer" :
 			   "no beamformer announced by its AP, or no ADDBA yet",
 			   b67_rc_steered(&s->rc) ? "with" : "no",
-			   s->dl_link ? ", user of DL OFDMA" : "",
+			   s->dl_mark ? ", user of DL OFDMA" : "",
 			   b67_txrec_ul_place(wl->txrec, slot));
 		b67_txrec_be_dump(wl->txrec, slot, m);
 	}

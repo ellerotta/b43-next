@@ -852,6 +852,7 @@ struct b67_sta {
 	u16 vht_mpdu;			/* Its VHT MPDU length, in bytes, or 0 */
 	u32 assoc;			/* Its association, in their order */
 	u16 dl_link;			/* Of DL OFDMA: its link's bits; BE: 1 */
+	bool dl_mark;			/* BE: its frames are marked as a user's */
 	/* Of b67_tx_mu_run(), with the TX lock held; benched also without */
 	unsigned int mu_run;
 	unsigned long mu_since;		/* Its first one, in jiffies */

@@ -38,6 +38,7 @@ void b67_ofdma_move(struct b67_wl *wl, u16 chanspec);
 void b67_ofdma_shut(struct b67_wl *wl);
 void b67_ofdma_work(struct work_struct *work);
 void b67_ap_ofdma(struct b67_wl *wl);
+void b67_be_ofdma_step(struct b67_wl *wl);
 void b67_ofdma_reset(struct b67_wl *wl);
 
 /* UL OFDMA (ofdma_ul.c) */
