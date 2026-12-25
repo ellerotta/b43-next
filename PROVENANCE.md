@@ -74,7 +74,7 @@ nothing else, the code of `wl.ko` is the only evidence.
 | `be_mu.c` | the streams of the NDPs, the chanspec of the UL scheduler with each channel |
 | `rc.c` | which stations and rates may be beamformed |
 | `plcp.c`, `plcp.h` | the rate of a received 802.11be PPDU: the places of its fields and its types |
-| `txrec.c`, `txrec.h` | the fields of the rate and link records, the station's capabilities in them, the count of the copies, the slots of the BSSes' link records, the word of the soundings and of the users of OFDMA in the link record |
+| `txrec.c`, `txrec.h` | the fields of the rate and link records, the station's capabilities in them, the count of the copies, the slots of the BSSes' link records, the word of the soundings and of the users of OFDMA in the link record, and when its bit 20 counts |
 | `xmit.c`, `xmit.h` | fields of the TX status and the TX header, when a frame counts as received, the AQM index, the reset of a queue, the fields of the descriptors of UL OFDMA |
 | `beacon.c` | the wait for the hand-over of the templates, no group bits in shared memory, the address of the BSSes after the first, that a station has the first one's |
 
