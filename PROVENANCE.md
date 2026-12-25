@@ -88,8 +88,9 @@ received frame is looked for, and that the power management bit of each frame
 is the register's. The comments say "the microcode's code" or "its code".
 
 From the CM7's program, which `wl.ko` carries too, I have read how it picks
-the users of DL OFDMA and what it takes from a descriptor of UL OFDMA. There
-"its code" and "the CM7's code" stand for that.
+the users of DL OFDMA, by which bits of a TX header and a link record it does,
+and what it takes from a descriptor of UL OFDMA. There "its code" and "the
+CM7's code" stand for that.
 
 Many of these are also seen in a capture or in the driver's memory, which
 the comment then names. The writes to the PHY DSP's data memory are in no
