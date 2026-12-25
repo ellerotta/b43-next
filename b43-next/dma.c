@@ -2599,7 +2599,7 @@ dma_handle_txstatus_one(struct b43_wldev *dev, struct b43_txstatus *status,
 		meta->bounce = NULL;
 
 		if (meta->is_last_fragment) {
-			struct ieee80211_tx_info *info;
+			struct ieee80211_tx_info *info, air;
 
 			if (unlikely(!meta->skb)) {
 				/* This is a scatter-gather fragment of a frame,
@@ -2643,6 +2643,15 @@ dma_handle_txstatus_one(struct b43_wldev *dev, struct b43_txstatus *status,
 				    b43_dma_ampdu_resend(&a->resend, meta->skb)) {
 					if (bar)
 						b43_ampdu_bar_pend_add(bar, seq);
+					/*
+					 * This attempt took its airtime too.
+					 * The report goes to a copy: the frame
+					 * still needs its control info.
+					 */
+					air = *info;
+					b43_fill_txstatus_report(dev, &air, &mpdu);
+					b43_tx_charge_airtime(dev->wl, meta->skb,
+							      &air, !mpdu.mpdu_index);
 					meta->skb = B43_DMA_PTR_POISON;
 					goto slot_done;
 				}
@@ -2660,6 +2669,8 @@ dma_handle_txstatus_one(struct b43_wldev *dev, struct b43_txstatus *status,
 
 			frame_succeed = b43_fill_txstatus_report(dev, info,
 								 txstat);
+			b43_tx_charge_airtime(dev->wl, meta->skb, info,
+					      txstat != &mpdu || !mpdu.mpdu_index);
 #ifdef CONFIG_B43_NEXT_DEBUG
 			if (frame_succeed)
 				ring->nr_succeed_tx_packets++;

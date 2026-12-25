@@ -587,6 +587,7 @@ void b43_pio_handle_txstatus(struct b43_wldev *dev,
 	info = IEEE80211_SKB_CB(pack->skb);
 
 	b43_fill_txstatus_report(dev, info, status);
+	b43_tx_charge_airtime(dev->wl, pack->skb, info, true);
 	b43_ps_tx_status(dev, pack->skb, info->flags & IEEE80211_TX_STAT_ACK);
 
 	total_len = pack->skb->len + b43_txhdr_size(dev);

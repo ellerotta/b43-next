@@ -452,7 +452,7 @@ void b43_ampdu_txstatus(struct b43_wldev *dev,
 	struct sk_buff *skb, *bar = NULL;
 	struct ieee80211_tx_info *info, rc = {};
 	struct ieee80211_tx_rate rate = { .idx = -1 };
-	unsigned int n = 0, acked = 0;
+	unsigned int n = 0, acked = 0, bytes = 0;
 	u8 tid = 0;
 
 	__skb_queue_head_init(&mpdus);
@@ -481,6 +481,8 @@ void b43_ampdu_txstatus(struct b43_wldev *dev,
 		if (bsta && bsta->vif)
 			info->control.vif = bsta->vif;
 		n++;
+		/* The MPDU with its delimiter and FCS, padded to 4 bytes. */
+		bytes += 4 + ALIGN(skb->len + FCS_LEN, 4);
 		if (b43_txstatus_mpdu_acked(status, skb)) {
 			acked++;
 			if (t)
@@ -523,6 +525,23 @@ void b43_ampdu_txstatus(struct b43_wldev *dev,
 		info->status.rates[1].idx = -1;
 		if (!skb)
 			ieee80211_tx_rate_update(wl->hw, sta, &rc);
+	}
+	/*
+	 * The A-MPDU went out once, at its rate, all its bytes. A suppressed
+	 * one did not go out, or was cut short by a TX FIFO underflow after an
+	 * unknown part of it, and is not charged.
+	 */
+	if (sta && rate.idx >= 0 &&
+	    status->supp_reason == B43_TXST_SUPP_NONE) {
+		struct ieee80211_tx_info air = { .band = rc.band };
+		u32 airtime;
+
+		air.status.rates[0] = rate;
+		air.status.rates[0].count = 1;
+		air.status.rates[1].idx = -1;
+		airtime = ieee80211_calc_tx_airtime(wl->hw, &air, bytes);
+		if (airtime)
+			ieee80211_sta_register_airtime(sta, tid, airtime, 0);
 	}
 	if (!skb_queue_empty(&retry)) {
 		while ((skb = __skb_dequeue(&retry)))

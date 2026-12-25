@@ -8813,6 +8813,11 @@ static struct b43_wl *b43_wireless_init(struct b43_bus_dev *dev)
 	hw->wiphy->reg_notifier = b43_reg_notifier;
 
 	wiphy_ext_feature_set(hw->wiphy, NL80211_EXT_FEATURE_CQM_RSSI_LIST);
+	/* Every TX status charges its station the airtime (b43_tx_charge_airtime(),
+	 * b43_ampdu_txstatus()), and mac80211 schedules the stations by it.
+	 */
+	wiphy_ext_feature_set(hw->wiphy,
+			      NL80211_EXT_FEATURE_AIRTIME_FAIRNESS);
 
 	wl->hw_registered = false;
 	hw->max_rates = 2;
