@@ -1926,6 +1926,47 @@ static int b43_rx_rate_ac(struct b43_plcp_hdr6 *plcp, u16 phystat0,
 	}
 }
 
+/*
+ * On the AC only the first MPDU of an A-MPDU carries its HT-SIG or
+ * VHT-SIG-A; the six PLCP bytes of the others are zeros (egc112's BCM4360
+ * uploads in issue 87: 97-98% of the MPDUs), which decode as MCS 0, one
+ * stream, 20 MHz. A real one is never all zeros: the HT-SIG has a reserved
+ * bit that is one, the VHT-SIG-A has two, bits 2 and 23. Keep the first
+ * MPDU's for the others of its PPDU, known by the same receive time and
+ * sender, so that they report their real rate and are charged the airtime
+ * they took. Without the first MPDU the rate of the others is not known, and
+ * @rate_unknown is set.
+ */
+static struct b43_plcp_hdr6 *b43_rx_ac_sig(struct b43_wldev *dev,
+					   struct b43_plcp_hdr6 *plcp,
+					   const struct sk_buff *skb,
+					   const struct ieee80211_rx_status *status,
+					   u16 mactime, bool *rate_unknown)
+{
+	const struct ieee80211_hdr *hdr = (const void *)skb->data;
+
+	if (skb->len < offsetofend(struct ieee80211_hdr, addr2) + FCS_LEN) {
+		dev->rx_ac_sig_valid = false;
+		return plcp;
+	}
+	if (get_unaligned_le32(plcp->raw) || get_unaligned_le16(plcp->raw + 4)) {
+		dev->rx_ac_sig_valid = !(status->flag & (RX_FLAG_FAILED_FCS_CRC |
+							 RX_FLAG_FAILED_PLCP_CRC));
+		if (dev->rx_ac_sig_valid) {
+			memcpy(dev->rx_ac_sig, plcp->raw,
+			       sizeof(dev->rx_ac_sig));
+			ether_addr_copy(dev->rx_ac_sig_ta, hdr->addr2);
+			dev->rx_ac_sig_mactime = mactime;
+		}
+		return plcp;
+	}
+	if (dev->rx_ac_sig_valid && dev->rx_ac_sig_mactime == mactime &&
+	    ether_addr_equal(dev->rx_ac_sig_ta, hdr->addr2))
+		return (struct b43_plcp_hdr6 *)dev->rx_ac_sig;
+	*rate_unknown = true;
+	return plcp;
+}
+
 /* The PSDU length in a PLCP header. */
 static unsigned int b43_rx_psdu_len(const u8 *plcp, u16 phystat0)
 {
@@ -2075,6 +2116,56 @@ void b43_rx_amsdu_free(struct b43_wldev *dev)
 	dev->rx_amsdu = NULL;
 }
 
+/*
+ * Charge the sender of a data frame we received with its airtime, for
+ * mac80211's airtime fairness: a station's upload is mostly airtime the AP
+ * receives, and charged only on TX it would never count as the big user.
+ * The MPDUs of an A-MPDU have the same receive time, so one after the
+ * first of its PPDU pays its bytes and delimiter alone, not the preamble.
+ */
+static void b43_rx_charge_airtime(struct b43_wldev *dev,
+				  const struct sk_buff *skb,
+				  struct ieee80211_rx_status *status,
+				  u16 mactime)
+{
+	struct ieee80211_hdr *hdr = (void *)skb->data;
+	struct ieee80211_hw *hw = dev->wl->hw;
+	struct ieee80211_sta *sta;
+	unsigned int len = skb->len;
+	bool more = false;
+	u32 airtime;
+	u8 tid = 0;
+
+	if ((status->flag & (RX_FLAG_FAILED_FCS_CRC |
+			     RX_FLAG_FAILED_PLCP_CRC)) ||
+	    len < sizeof(struct ieee80211_hdr_3addr) + FCS_LEN ||
+	    !ieee80211_is_data(hdr->frame_control) ||
+	    is_multicast_ether_addr(hdr->addr1))
+		return;
+	if (status->encoding != RX_ENC_LEGACY) {
+		more = dev->rx_air_valid && dev->rx_air_mactime == mactime &&
+		       ether_addr_equal(dev->rx_air_ta, hdr->addr2);
+		len = 4 + ALIGN(len, 4);
+	}
+	dev->rx_air_valid = true;
+	dev->rx_air_mactime = mactime;
+	ether_addr_copy(dev->rx_air_ta, hdr->addr2);
+
+	airtime = ieee80211_calc_rx_airtime(hw, status, len);
+	if (more)
+		airtime -= min(airtime, ieee80211_calc_rx_airtime(hw, status, 0));
+	if (!airtime)
+		return;
+	if (ieee80211_is_data_qos(hdr->frame_control))
+		tid = ieee80211_get_tid(hdr);
+
+	rcu_read_lock();
+	sta = ieee80211_find_sta_by_ifaddr(hw, hdr->addr2, hdr->addr1);
+	if (sta)
+		ieee80211_sta_register_airtime(sta, tid, 0, airtime);
+	rcu_read_unlock();
+}
+
 void b43_rx(struct b43_wldev *dev, struct sk_buff *skb, const void *_rxhdr)
 {
 	struct ieee80211_rx_status status = {};
@@ -2091,6 +2182,7 @@ void b43_rx(struct b43_wldev *dev, struct sk_buff *skb, const void *_rxhdr)
 	u8 phytype;
 	bool rx_5ghz;
 	bool ht = b43_ht_enabled(dev);
+	bool rate_unknown = false;
 	int padding, rate_idx;
 
 	if (fh->rx_amsdu &&
@@ -2297,6 +2389,14 @@ void b43_rx(struct b43_wldev *dev, struct sk_buff *skb, const void *_rxhdr)
 		break;
 	}
 
+	if (phytype == B43_PHYTYPE_AC) {
+		if ((phystat0 & B43_RX_PHYST0_FTYPE) == B43_RX_PHYST0_HT ||
+		    (phystat0 & B43_RX_PHYST0_FTYPE) == B43_RX_PHYST0_VHT)
+			plcp = b43_rx_ac_sig(dev, plcp, skb, &status, mactime,
+					     &rate_unknown);
+		else
+			dev->rx_ac_sig_valid = false;
+	}
 	if (fh->rx_rate) {
 		rate_idx = fh->rx_rate(plcp, phystat0, rx_5ghz, &status);
 	} else if (ht && (phystat0 & B43_RX_PHYST0_PRE_N)) {
@@ -2384,6 +2484,9 @@ void b43_rx(struct b43_wldev *dev, struct sk_buff *skb, const void *_rxhdr)
 		goto drop;
 	}
 
+	/* Decoded as MCS 0, it would be charged many times its airtime. */
+	if (!rate_unknown)
+		b43_rx_charge_airtime(dev, skb, &status, mactime);
 	memcpy(IEEE80211_SKB_RXCB(skb), &status, sizeof(status));
 	/* Delivered by b43_rx_deliver(), outside wl->mutex. */
 	skb_queue_tail(&dev->wl->rx_queue, skb);
@@ -2516,6 +2619,39 @@ static void b43_fill_txstatus_rates_ac(struct ieee80211_tx_info *report,
 	}
 	for (i = 0; i < n; i++)
 		rates[i].count = DIV_ROUND_UP(status->rate_tries[i], mpdus);
+}
+
+/*
+ * Charge the frame's receiver with the airtime of its attempts, for
+ * mac80211's airtime fairness: the reported rates and counts over the frame
+ * and its FCS. A frame that opens its PPDU (@ppdu) pays the preamble too;
+ * a further MPDU of an A-MPDU its bytes alone.
+ */
+void b43_tx_charge_airtime(struct b43_wl *wl, struct sk_buff *skb,
+			   struct ieee80211_tx_info *info, bool ppdu)
+{
+	static const u8 ac_tid[IEEE80211_NUM_ACS] = { 6, 4, 0, 1 };
+	const struct ieee80211_hdr *hdr = (const void *)skb->data;
+	struct ieee80211_sta *sta;
+	u32 airtime;
+
+	if (is_multicast_ether_addr(hdr->addr1))
+		return;
+	airtime = ieee80211_calc_tx_airtime(wl->hw, info,
+					    skb->len + FCS_LEN);
+	if (!ppdu)
+		airtime -= min(airtime,
+			       ieee80211_calc_tx_airtime(wl->hw, info, 0));
+	if (!airtime)
+		return;
+
+	rcu_read_lock();
+	sta = ieee80211_find_sta_by_ifaddr(wl->hw, hdr->addr1, hdr->addr2);
+	if (sta)
+		ieee80211_sta_register_airtime(sta,
+			ac_tid[skb_get_queue_mapping(skb) % IEEE80211_NUM_ACS],
+			airtime, 0);
+	rcu_read_unlock();
 }
 
 /* Fill out the mac80211 TXstatus report based on the b43-specific
