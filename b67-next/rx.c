@@ -1787,6 +1787,10 @@ static enum b67_ppdu b67_rx_status_fill(struct b67_rx *rx, const u8 *buf,
 		stats->he_stbc += !!(st->enc_flags & RX_ENC_FLAG_STBC_MASK);
 		stats->he_dcm += st->he_dcm;
 	}
+	/* Its type and U-SIG's CRC are not known (B67_PHY_KIND_EHT) */
+	if (ppdu == B67_PPDU_EHT_SU && stats->ppdus[ppdu] == 1)
+		dev_info(rx->cdev, "first EHT PPDU, its PHY area: %*ph\n",
+			 B67_PHY_LEN, phy);
 	b67_rx_ampdu(rx, ppdu, st);
 	return ppdu;
 }

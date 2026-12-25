@@ -33,8 +33,9 @@
 #define  B67_PHY_KIND_HE_TB		0x1c	/* monitor.md 4.1 */
 /*
  * Of EHT: the format in bits 2:0 and a type above, which is 3 of a triggered
- * PPDU. The stock driver reads the types 0 to 2 alike [its code]; which of them
- * an SU PPDU has was not captured.
+ * PPDU. The stock driver reads the types 0 to 2 alike [its code]. The SU PPDUs
+ * of a Pixel 10 Pro have one of them; b67_rx_status_fill() logs the first one,
+ * which tells it.
  */
 #define  B67_PHY_KIND_EHT		5
 #define  B67_PHY_KIND_EHT_1		0x0d
@@ -366,8 +367,9 @@ static void b67_plcp_he_tb(struct ieee80211_rx_status *status,
 
 /*
  * An EHT PPDU of one user: U-SIG at @sig, and EHT-SIG from its byte 6 on, as
- * the stock driver's code reads them. The CRC of U-SIG is not checked: whether
- * the hardware leaves it there is not known. mac80211 6.12 has no radiotap
+ * the stock driver's code reads them, and as a Pixel 10 Pro's are: all that is
+ * checked here held for each frame of its. The CRC of U-SIG is not checked:
+ * whether the hardware leaves it there is not known. mac80211 6.12 has no radiotap
  * field of EHT that a driver fills outside the TLVs, so there is none.
  */
 static bool b67_plcp_eht_su(const u8 *sig, struct ieee80211_rx_status *status)

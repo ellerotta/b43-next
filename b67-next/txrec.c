@@ -442,8 +442,9 @@ static const struct b67_rec_map b67_rec_map_be = {
  *
  * EHT, of the 802.11be cores alone and always with LDPC, is from the stock
  * driver's function that writes the entries [pmap: each MCS from 0 to 13 of one
- * and two streams, at the four widths and the GIs]. Neither an entry of it in
- * the hardware's memory nor a PPDU of it was seen.
+ * and two streams, at the four widths and the GIs]. No entry of it in the
+ * hardware's memory was captured, but a Pixel 10 Pro acks what goes out by
+ * these: MCS 8 to 13 of two streams.
  */
 static const struct {
 	u8 format;
