@@ -24,6 +24,15 @@
 	kzalloc(struct_size_t(typeof(obj), fam, n), b43n_gfp(__VA_ARGS__))
 #endif
 
+/* FIELD_PREP() and FIELD_GET() of masks that are no constants, newer than 6.18 */
+#include <linux/bitfield.h>
+#ifndef field_prep
+#define field_prep(mask, val)	(((val) << __ffs(mask)) & (mask))
+#endif
+#ifndef field_get
+#define field_get(mask, reg)	(((reg) & (mask)) >> __ffs(mask))
+#endif
+
 /*
  * mac80211's DTIM count of beacon templates, for ax_bcnprot, which is off
  * without it, and in the profiles of nontransmitted BSSes, which without it
