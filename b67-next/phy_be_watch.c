@@ -587,6 +587,7 @@ static int b67_be_desense_limit(struct b67_wl *wl)
 	return B67_BE_DESENSE_LESI + max(weakest + B67_BE_DESENSE_SIGNAL, 0);
 }
 
+/* The count is taken without the job too: for the debugfs file */
 static void b67_be_desense_tick(struct b67_wl *wl)
 {
 	static const u16 shm[B67_BE_COUNTERS] = {
@@ -612,7 +613,9 @@ static void b67_be_desense_tick(struct b67_wl *wl)
 	if (b67_chanspec_2g(be->chanspec))
 		count -= delta[2] + 2 * delta[3];
 	d->count = max(count, 0);
-	if (!b67_be_desense_step(d, d->count, b67_be_desense_limit(wl)))
+	d->count_max = max(d->count_max, d->count);
+	if (!(b67_modparam_be_watch & B67_BE_JOB_DESENSE) ||
+	    !b67_be_desense_step(d, d->count, b67_be_desense_limit(wl)))
 		return;
 	be->desense_steps++;
 	if (!b67_be_watch_suspend(wl))
@@ -857,8 +860,7 @@ static unsigned int b67_be_tick(struct b67_wl *wl)
 	struct b67_phy_be *be = wl->phy_be;
 
 	if (b67_be_watch_ready(wl)) {
-		if (b67_modparam_be_watch & B67_BE_JOB_DESENSE)
-			b67_be_desense_tick(wl);
+		b67_be_desense_tick(wl);
 		if ((b67_modparam_be_watch & B67_BE_JOB_TEMP) &&
 		    !(be->ticks++ % B67_BE_TEMP_TICKS))
 			b67_be_temp_tick(wl);
@@ -940,9 +942,9 @@ void b67_phy_be_watch_dump(struct b67_wl *wl, struct seq_file *s)
 			   be->crs, be->level[0], be->level[1], be->crs_moves);
 	else
 		seq_puts(s, "threshold of the init\n");
-	seq_printf(s, "desense %d%s dB, %u false carriers in the last tick, %u steps, weakest station %d dBm\n",
+	seq_printf(s, "desense %d%s dB, %u false carriers in the last tick, at most %u in one, %u steps, weakest station %d dBm\n",
 		   be->desense.level, be->desense.half ? ".5" : "",
-		   be->desense.count, be->desense_steps,
+		   be->desense.count, be->desense.count_max, be->desense_steps,
 		   b67_stas_weakest_signal(wl));
 	if (be->temp_runs)
 		seq_printf(s, "temperature %d, highest %d millidegrees C, %u readings, %u not done in time\n",

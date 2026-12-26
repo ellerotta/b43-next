@@ -38,6 +38,7 @@ struct b67_be_desense {
 	u16 last[B67_BE_COUNTERS];	/* The microcode's counters */
 	bool based;			/* @last is of the tick before */
 	u32 count;			/* The last tick's */
+	u32 count_max;			/* The most of a tick since the init */
 };
 
 /* The PHY's own TX calibration, by RF core, beside the captured one */
