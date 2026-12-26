@@ -426,6 +426,12 @@ void b67_update_basic_rates(struct b67_wl *wl,
  * of their station: it has the same from the frame's RX, or never
  */
 #define B67_DOZE_MS			500
+/*
+ * How long the frames of a station's block ack sessions wait here for its
+ * wake, which the TIM asks for: then mac80211 gets them. In between they count
+ * in the airtime that mac80211 has in flight, of all stations.
+ */
+#define B67_DOZE_KEEP_MS		1000
 /* In the upper half of word 1 of an entry of B67_SHM_PMQ_STA */
 #define B67_PMQ_STA_ON			0x0002
 
@@ -2112,12 +2118,40 @@ void b67_ap_pmq(struct b67_wl *wl)
 }
 
 /*
+ * Whether the held frames of the block ack sessions of a station that dozes
+ * wait here for its wake (b67_tx_doze()). Not of one that asks for its frames
+ * one by one, with PS-Polls or by U-APSD, for which mac80211 has them, nor
+ * while a session waits for frames to be gone (b67_agg_wait()).
+ */
+static bool b67_doze_keeps(const struct b67_ap *ap, const struct b67_sta *s)
+{
+	return s->client && !READ_ONCE(s->polls) && !s->twt &&
+	       !b67_sta_to_sta(s)->uapsd_queues && !s->agg.waiting &&
+	       time_before(jiffies, ap->doze_at[s->slot] +
+				    msecs_to_jiffies(B67_DOZE_KEEP_MS));
+}
+
+/*
+ * mac80211 sets the station's TIM bit for the TIDs of its frames that wait
+ * here; it forgets them itself at the wake
+ */
+static void b67_doze_tids(struct b67_sta *s, unsigned long tids, bool waits)
+{
+	unsigned int tid;
+
+	for_each_set_bit(tid, &tids, IEEE80211_NUM_TIDS)
+		ieee80211_sta_set_buffered(b67_sta_to_sta(s), tid, waits);
+	s->doze_tids = waits ? s->doze_tids | tids : s->doze_tids & ~tids;
+}
+
+/*
  * In the interrupt thread, after the TX poll's statuses, which kick it. The
  * suppressed frames of a station that is awake are posted again, as the stock
  * driver does, those that were not tried, and those that failed in a block ack
- * session. Those of one that dozes are for mac80211 to buffer, but not before
- * it knows: it would send them again at once, then drop them. If it does not
- * for B67_DOZE_MS, as it did not get the frame with PM 1 or leaves out such a
+ * session. Those of one that dozes wait for its wake if they are of such a
+ * session (b67_doze_keeps()); the others are for mac80211 to buffer, but not
+ * before it knows: it would send them again at once, then drop them. If it does
+ * not for B67_DOZE_MS, as it did not get the frame with PM 1 or leaves out such a
  * one (of a fragment), the station is awake here too. Returns whether the count
  * of the held ones changed, as those that left them do; the TX statuses that
  * run at once may add some.
@@ -2126,6 +2160,7 @@ bool b67_ap_held(struct b67_wl *wl, struct sk_buff_head *done)
 {
 	unsigned int held = b67_tx_held(wl->tx);
 	struct b67_ap *ap = &wl->ap;
+	unsigned long tids;
 	struct b67_sta *s;
 	unsigned int slot;
 	bool dozing;
@@ -2149,6 +2184,13 @@ bool b67_ap_held(struct b67_wl *wl, struct sk_buff_head *done)
 		if (time_after(jiffies, ap->again_at[slot] +
 					msecs_to_jiffies(B67_AGAIN_MS)))
 			ap->again[slot] = 0;
+		if (s && dozing && READ_ONCE(s->ps) && b67_doze_keeps(ap, s)) {
+			tids = b67_tx_doze(wl->tx, s, done);
+			b67_doze_tids(s, tids, true);
+			continue;
+		}
+		if (s && s->doze_tids)
+			b67_doze_tids(s, s->doze_tids, false);
 		if (!s) {
 			b67_tx_drop(wl->tx, slot);
 		} else if (!dozing && (s->twt || READ_ONCE(s->twt_gated))) {
@@ -2181,12 +2223,12 @@ static void b67_lat_add(struct b67_lat *l, u64 at, u64 t)
 
 /*
  * After TX statuses: whether the thread is to look at the frames that came
- * back, the held ones, or at the PMQ's word. Read without the mutex, under
- * which the thread looks again.
+ * back, the held ones but those that wait for a wake, or at the PMQ's word.
+ * Read without the mutex, under which the thread looks again.
  */
 static bool b67_tx_returned(struct b67_wl *wl)
 {
-	return b67_tx_held(wl->tx) || b67_pmq_due(wl);
+	return b67_tx_came_back(wl->tx) || b67_pmq_due(wl);
 }
 
 /*
@@ -6141,6 +6183,8 @@ static void b67_op_sta_notify(struct ieee80211_hw *hw,
 	struct b67_sta *s = b67_sta_priv(sta);
 	struct b67_wl *wl = hw->priv;
 
+	if (cmd == STA_NOTIFY_AWAKE)
+		b67_tx_wakes(wl->tx, s->slot);
 	WRITE_ONCE(s->ps, cmd == STA_NOTIFY_SLEEP);
 	/* Held frames of one that dozes go back once mac80211 knows */
 	if (b67_tx_held(wl->tx))
@@ -6222,7 +6266,9 @@ static bool b67_ps_post(struct b67_wl *wl, struct ieee80211_sta *sta,
  * (ieee80211_sta_eosp()), and so does one whose last frame was not posted:
  * else mac80211 would take no PS-Poll or trigger of the station until it
  * wakes. mac80211 asks only of a station that dozes (b67_op_sta_notify()); of
- * one that does not, the pulls take the frames, and it ends at once. In
+ * one that does not, the pulls take the frames, and it ends at once. So does
+ * the first PS-Poll of one whose held frames wait for its wake: mac80211 gets
+ * them for the next one, and later ones of the station at once. In
  * mac80211's RX, under wl->rx_lock: the pull lock keeps the turns of the
  * pulls out, whose rates B67_TX_F_TURN shares.
  */
@@ -6252,6 +6298,16 @@ static void b67_op_release_buffered_frames(struct ieee80211_hw *hw,
 		spin_unlock_bh(&wl->pull_lock);
 		ieee80211_sta_eosp(sta);
 		return;
+	}
+	if (!uapsd && !s->polls) {
+		WRITE_ONCE(s->polls, true);
+		if (b67_tx_slot_held(wl->tx, s->slot)) {
+			ap->release_held++;
+			spin_unlock_bh(&wl->pull_lock);
+			b67_ctl_kick(wl, B67_CTL_HELD);
+			ieee80211_sta_eosp(sta);
+			return;
+		}
 	}
 	ap->releases[uapsd]++;
 	for (i = 0; i < ARRAY_SIZE(b67_ps_tids) && n_frames > 0 && room; i++) {

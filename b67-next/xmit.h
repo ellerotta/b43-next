@@ -347,6 +347,7 @@ static inline struct b67_tx_cb *b67_tx_cb(struct ieee80211_tx_info *info)
 struct ieee80211_sta *b67_tx_cb_sta(struct b67_tx *tx,
 				    const struct b67_tx_cb *cb);
 unsigned int b67_tx_held(struct b67_tx *tx);
+bool b67_tx_came_back(struct b67_tx *tx);
 unsigned int b67_tx_status_pm(struct b67_tx *tx);
 bool b67_tx_slot_held(struct b67_tx *tx, u8 slot);
 bool b67_tx_tid_busy(struct b67_tx *tx, u8 slot, const u8 *addr, u8 tid);
@@ -356,6 +357,9 @@ int b67_tx_twt_alloc(struct b67_tx *tx);
 void b67_tx_twt(struct b67_tx *tx, u8 slot, bool on);
 void b67_tx_twt_sp(struct b67_tx *tx, u8 slot, u8 of, u16 sp);
 unsigned int b67_tx_twt_back(const struct b67_tx *tx, u8 of);
+unsigned long b67_tx_doze(struct b67_tx *tx, struct b67_sta *sta,
+			  struct sk_buff_head *done);
+void b67_tx_wakes(struct b67_tx *tx, u8 slot);
 void b67_tx_filtered(struct b67_tx *tx, u8 slot,
 		     struct sk_buff_head *done);
 void b67_tx_drop(struct b67_tx *tx, u8 slot);

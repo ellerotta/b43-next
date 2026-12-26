@@ -6139,10 +6139,10 @@ void b67_ap_dump(struct b67_wl *wl, struct seq_file *s)
 		   ap->suppressed, b67_read32(wl, B67_MMIO_PS_STATUS));
 	seq_printf(s, "PMQ without a BSS: %u entries since the up, the last 0x%08x\n",
 		   ap->pmq_alone, ap->pmq_alone_head);
-	seq_printf(s, "TX queues of stations that doze: %u PS-Polls and %u service periods, %u of them without a frame, %u whose last frame was not posted, %u ended by a QoS null; %u frames posted; %u asked for a station awake\n",
+	seq_printf(s, "TX queues of stations that doze: %u PS-Polls and %u service periods, %u of them without a frame, %u whose last frame was not posted, %u ended by a QoS null; %u frames posted; %u asked for a station awake, %u for one whose held frames go first\n",
 		   ap->releases[0], ap->releases[1], ap->release_empty,
 		   ap->release_unsent, ap->release_nulls, ap->released,
-		   ap->release_awake);
+		   ap->release_awake, ap->release_held);
 	seq_printf(s, "key word of the group frames: %04x\n", first->key);
 	if (b67_bcnprot_on(wl))
 		b67_bcnprot_dump(s, first);
