@@ -6865,7 +6865,8 @@ static bool b67_has_160(const struct b67_wl *wl)
 
 /*
  * 160 MHz too: of the VHT and HE that the band has, the same two streams and
- * GIs, and no 80+80 MHz, for which the 802.11be cores have no chanspec [D]
+ * GIs, and no 80+80 MHz: what its chanspec is on the 802.11be cores, if there
+ * is one, is not known
  */
 static void b67_band_160(struct b67_wl *wl)
 {
@@ -10179,7 +10180,8 @@ static void b67_tx_ifs(struct b67_wl *wl, u16 chanspec)
 	/*
 	 * Its halves in a word each, and no register [T wl1 #394456-394461]; at
 	 * 40 MHz 3 and 3 [1223-1829 wl1 #2025310-2025315, wl0 #4000060-4000065],
-	 * at 160 MHz 0xff and 0xff [D wlc_bmac_ifsctl_vht_set]
+	 * at 160 MHz 0xff and 0xff [1224-1154 wl0 #492598-492603,
+	 * #882232-882237]
 	 */
 	if (wl->chip->be) {
 		if (b67_chanspec_bw(chanspec) == 3)

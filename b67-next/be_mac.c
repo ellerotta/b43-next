@@ -205,8 +205,8 @@ void b67_be_pmu_init(struct b67_wl *wl)
 
 /*
  * The GPIOs 0 to 2 low, and driven [T wl1 #209986-209997]. At 5 GHz also GPIO
- * 5, high from the first set-up of a chanspec on [T2 wl0 #141610-141618]. That
- * it goes by the band is read from the stock driver's code.
+ * 5, high from the first set-up of a chanspec on [T2 wl0 #141610-141618]. The
+ * radio of 2.4 GHz has it neither driven nor high in all of T2.
  */
 void b67_be_gpio_up(struct b67_wl *wl)
 {

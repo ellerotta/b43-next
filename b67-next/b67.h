@@ -233,7 +233,7 @@ enum {
 #define  B67_BCMA_IOCTL_PHY_BW_20MHZ	0x00000040	/* 20 MHz bandwidth, 80 MHz PHY */
 #define  B67_BCMA_IOCTL_PHY_BW_40MHZ	0x00000080	/* 40 MHz bandwidth, 160 MHz PHY */
 #define  B67_BCMA_IOCTL_PHY_BW_80MHZ	0x000000C0	/* 80 MHz bandwidth */
-/* Of the 802.11be cores, with a third bit [D wlc_bmac_bw_set] */
+/* Of the 802.11be cores: 160 MHz is a third bit [1224-1154 wl0 #389857, #699120] */
 #define B67_BCMA_IOCTL_BE_PHY_BW	0x000008C0
 #define  B67_BCMA_IOCTL_BE_PHY_BW_160MHZ 0x00000800
 
