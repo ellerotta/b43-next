@@ -4972,6 +4972,27 @@ bool b67_tx_again(struct b67_tx *tx, struct b67_sta *sta)
 }
 
 /*
+ * Frames that wait for a wake are not in flight, but mac80211 counts their
+ * airtime so until they are done (AQL), and with enough of it gives no station
+ * of the access category a frame. It takes off what a frame has as it is freed:
+ * @air is one for that alone, a header with the addresses of theirs, @est their
+ * sum in the unit of tx_time_est. Not a clone of a frame: with it mac80211
+ * would free the other MSDUs of an A-MSDU.
+ */
+static void b67_tx_unpend(struct b67_tx *tx, struct sk_buff *air,
+			  unsigned int ac, unsigned int est)
+{
+	unsigned int part;
+
+	skb_set_queue_mapping(air, ac);
+	for (; est; est -= part) {
+		part = min(est, 1023U);
+		IEEE80211_SKB_CB(air)->tx_time_est = part;
+		ieee80211_free_txskb(tx->hw, skb_get(air));
+	}
+}
+
+/*
  * To one that dozes: those of its block ack sessions stay, for b67_tx_again()
  * at its wake, before newer ones. mac80211 would keep 64 of an access category
  * (STA_MAX_TX_BUFFER), drop the others, and send newer ones first, past which
@@ -4983,20 +5004,32 @@ unsigned long b67_tx_doze(struct b67_tx *tx, struct b67_sta *sta,
 {
 	struct sk_buff_head *held = &tx->held[sta->slot];
 	u16 *dozed = &tx->held_doze[sta->slot];
+	unsigned int est[IEEE80211_NUM_ACS] = {};
+	struct sk_buff *skb, *tmp, *air = NULL;
+	struct ieee80211_tx_info *info;
 	struct ieee80211_hdr *hdr;
-	struct sk_buff *skb, *tmp;
 	unsigned long tids = 0;
-	unsigned int n = 0, more;
+	unsigned int n = 0, more, ac;
 
 	spin_lock_bh(&tx->lock);
 	if (skb_queue_len(held) == *dozed)
 		goto unlock;
+	/* Without it their airtime counts on until they are done */
+	air = dev_alloc_skb(sizeof(struct ieee80211_hdr_3addr));
 	skb_queue_walk_safe(held, skb, tmp) {
 		if (n++ < *dozed)
 			continue;
 		hdr = (void *)skb->data;
 		if (b67_sta_session(sta, hdr)) {
 			tids |= BIT(ieee80211_get_tid(hdr));
+			if (!air)
+				continue;
+			if (!air->len)
+				skb_put_data(air, hdr,
+					     sizeof(struct ieee80211_hdr_3addr));
+			info = IEEE80211_SKB_CB(skb);
+			est[skb_get_queue_mapping(skb)] += info->tx_time_est;
+			info->tx_time_est = 0;
 			continue;
 		}
 		__skb_unlink(skb, held);
@@ -5013,6 +5046,9 @@ unsigned long b67_tx_doze(struct b67_tx *tx, struct b67_sta *sta,
 	}
 unlock:
 	spin_unlock_bh(&tx->lock);
+	for (ac = 0; air && ac < IEEE80211_NUM_ACS; ac++)
+		b67_tx_unpend(tx, air, ac, est[ac]);
+	consume_skb(air);
 	return tids;
 }
 
