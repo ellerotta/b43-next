@@ -5154,7 +5154,8 @@ static void b67_beacons_of(struct b67_ap *ap, u64 n)
 static void b67_beacon_sent(struct b67_ap *ap, const struct b67_pass *p)
 {
 	b67_beacons_of(ap, p->last);
-	ap->acks++;
+	if (!ap->acks++)
+		ap->beacon_tbtts++;
 	ap->beacons++;
 	ap->sent_pos = p->pos < p->interval / 2 ? p->pos :
 		       (int)p->pos - (int)p->interval;
