@@ -72,13 +72,12 @@ MODULE_PARM_DESC(be_watch,
  * Measurements of a tick and of a scan's visit, and the pause after which one
  * is there. One that is not is left out and not made up for, as stock does it:
  * its ticks have 5 reads with such ones among them too, which were up to 1.2 %
- * at 5 GHz and 2.8 % at 2.4 GHz. Those of a visit are as stock has them
- * in a scan [D phy_ac_hwknoise_engine].
+ * at 5 GHz and 2.8 % at 2.4 GHz. A visit has room for two in the 30 ms before
+ * its probe requests.
  */
 #define B67_BE_NOISE_RUNS		5
+#define B67_BE_NOISE_VISIT_RUNS		2
 #define B67_BE_NOISE_MS			10
-#define B67_BE_NOISE_VISIT_RUNS		3
-#define B67_BE_NOISE_VISIT_MS		7
 
 /*
  * The fixed part of a result: the thresholds step at the results of 3 modulo 4
@@ -367,7 +366,7 @@ static unsigned int b67_be_noise_step(struct b67_wl *wl)
 	if (be->run < runs) {
 		be->run++;
 		b67_be_noise_start(wl);
-		return wl->visit ? B67_BE_NOISE_VISIT_MS : B67_BE_NOISE_MS;
+		return B67_BE_NOISE_MS;
 	}
 	be->run = 0;
 	if (!be->noise_any || wl->visit)
@@ -573,10 +572,8 @@ static bool b67_be_desense_step(struct b67_be_desense *d, u32 count, int limit)
 /*
  * The level that the weakest station allows. Without one it is
  * B67_BE_DESENSE_LESI, as stock's: 100 s there with 700 to 4400 false carriers
- * a tick, and up to 32 from the join of a station on [T 1143524 to the end]. But
- * after the last station stock goes back by 1 dB a step, half a minute from the
- * levels it has with one nearby, and all that time does not hear one far away
- * [D wlc_watchdog, wlc_phy_desense_aci_engine_acphy]. Here it is one step.
+ * a tick, and up to 32 from the join of a station on [T 1143524 to the end].
+ * After the last station it is back there in one step, to hear one far away.
  */
 static int b67_be_desense_limit(struct b67_wl *wl)
 {

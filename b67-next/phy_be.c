@@ -760,7 +760,7 @@ static u32 b67_be_ppr(const struct b67_wl *wl, unsigned int word, u32 v)
  * At 160 MHz each RF core has two pairs of ADCs at work, and stock compares
  * them [I]: a tone goes round inside the radio, an engine measures four levels
  * and four numbers of each core, and those are what the PHY corrects the pairs
- * by from then on [pmap], [1224-160n wl0 #445821-472645]. In that capture both
+ * by from then on [pmap], [1224-1154 wl0 #445821-472645]. In that capture both
  * ups have one try, done at its first poll, with levels of 0x7f88 to 0x8000.
  */
 #define B67_BE_PAIR_CTL			0x16a7
