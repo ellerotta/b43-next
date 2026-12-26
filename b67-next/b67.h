@@ -1411,6 +1411,7 @@ struct b67_ap {
 	u64 start;			/* Of the AP's start */
 	u64 sent;			/* The TBTT of the last BEACON_TX_OK */
 	unsigned int acks;		/* Passes with one for it */
+	unsigned int beacon_tbtts;	/* TBTTs with one, since the probe */
 	u16 bsses;			/* SHM N_BSS: beacons of a TBTT */
 	u64 free;			/* The TSF from which templates are free */
 	bool quiet;			/* AP is clear: no beacons (b67_ap_hold()) */
@@ -1685,8 +1686,8 @@ struct b67_survey_at {
 /*
  * Of a restart at a stall, policy values too: the time that mac80211's
  * replay may take, to its reconfig_complete; after the third restart in a
- * row, each waits until B67_TX_HOLD_MS after the one before; after the fifth,
- * none. A row ends after B67_TX_CALM_MS without a restart.
+ * row, each waits until B67_TX_HOLD_MS after the one before; a row ends after
+ * B67_TX_CALM_MS without a restart, for which the sixth waits.
  */
 #define B67_TX_REPLAY_MS		2000
 #define B67_TX_RESTARTS_HOLD		3
@@ -1758,14 +1759,18 @@ struct b67_watch {
 	unsigned int status;		/* The TX statuses of the last sample */
 	unsigned long since;		/* Its last progress, in jiffies */
 	unsigned long last;		/* The last restart, in jiffies */
-	unsigned int beacons;		/* ap.beacons at it */
+	unsigned int tbtts;		/* ap.beacon_tbtts at it */
+	unsigned int beacons;		/* ap.beacons at the last sample */
 	unsigned long beacon_at;	/* Their last progress, in jiffies */
+	bool busy;			/* The medium, since busy_at, counted */
+	unsigned long busy_at;
 	bool fault;			/* A fault at it (b67_watch_fault()) */
 	bool stalled;			/* Since then, and counted */
 	bool held;			/* Its restart waits, and is counted */
 	unsigned int row;		/* Restarts in a row */
 	/* Since the probe */
 	unsigned int stalls;
+	unsigned int busies;		/* Times that the medium was busy */
 	unsigned int restarts;
 	unsigned int replayed;		/* Restarts that mac80211 completed */
 	unsigned int holds;

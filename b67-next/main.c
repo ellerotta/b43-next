@@ -5046,10 +5046,12 @@ static void b67_watch_start(struct b67_wl *wl)
 	b67_tx_progress(wl->tx, false, &p);
 	w->status = p.status;
 	w->since = jiffies;
+	w->tbtts = READ_ONCE(wl->ap.beacon_tbtts);
 	w->beacon_at = jiffies;
 	w->fault = false;
 	w->stalled = false;
 	w->held = false;
+	w->busy = false;
 	b67_watch_arm(wl, msecs_to_jiffies(B67_TX_WATCH_MS));
 }
 
@@ -5201,35 +5203,31 @@ static void b67_watch_txbf(struct b67_wl *wl, bool fatal)
 
 /*
  * The limits of a restart of the row, at a stall or a fatal error (@fatal):
- * none after the row's last; held, once counted, while the row is long and
- * the last one recent
+ * held, once counted, while the row is long and the last one recent. None is
+ * the last for good: what the restarts did not help against may end by itself.
  */
 static bool b67_watch_limits(struct b67_wl *wl, unsigned long now,
 			     bool fatal)
 {
 	struct b67_watch *w = &wl->watch;
+	unsigned int hold;
 
 	if (w->row &&
 	    time_after_eq(now, w->last + msecs_to_jiffies(B67_TX_CALM_MS)))
 		w->row = 0;
-	if (w->row >= B67_TX_RESTARTS_MAX) {
-		b67_watch_wedge(wl, fatal ?
-				"a microcode fatal error after the last restart in a row" :
-				"a stall after the last restart in a row");
-		return false;
+	if (w->row < B67_TX_RESTARTS_HOLD)
+		return true;
+	hold = w->row < B67_TX_RESTARTS_MAX ? B67_TX_HOLD_MS : B67_TX_CALM_MS;
+	if (time_after_eq(now, w->last + msecs_to_jiffies(hold)))
+		return true;
+	if (!w->held) {
+		w->held = true;
+		w->holds++;
+		dev_err(&wl->core->dev, "%s: restart %u in a row held, to %u ms after the last\n",
+			fatal ? "microcode fatal error" : "TX stall",
+			w->row + 1, hold);
 	}
-	if (w->row >= B67_TX_RESTARTS_HOLD &&
-	    time_before(now, w->last + msecs_to_jiffies(B67_TX_HOLD_MS))) {
-		if (!w->held) {
-			w->held = true;
-			w->holds++;
-			dev_err(&wl->core->dev, "%s: restart %u in a row held, to %u ms after the last\n",
-				fatal ? "microcode fatal error" : "TX stall",
-				w->row + 1, B67_TX_HOLD_MS);
-		}
-		return false;
-	}
-	return true;
+	return false;
 }
 
 /*
@@ -5237,7 +5235,7 @@ static bool b67_watch_limits(struct b67_wl *wl, unsigned long now,
  * WARN, which is for the driver's bugs. The counts and the PSMs' state
  * (b67_dump()), nothing of the core's memory, so no key. Then the restart,
  * within the limits: held, once counted, while the row is long and the last
- * one recent; none after the row's last.
+ * one recent.
  */
 static void b67_watch_stall(struct b67_wl *wl,
 			    const struct b67_tx_progress *p,
@@ -5340,14 +5338,60 @@ static void b67_watch_beacons(struct b67_wl *wl, unsigned long now)
 }
 
 /*
+ * Whether the frames wait for the medium and not for the MAC: from the last
+ * progress on the AP's beacons, which do not go through the rings, went out at
+ * fewer than three of four TBTTs as well, a TU as 1 ms. That of microcode that
+ * has stopped is a fault by then (b67_watch_beacons()). Without an AP it is
+ * not known, and so it is a stall.
+ */
+static bool b67_watch_busy(const struct b67_wl *wl, unsigned long now)
+{
+	const struct b67_watch *w = &wl->watch;
+	const struct b67_ap *ap = &wl->ap;
+	unsigned int sent = READ_ONCE(ap->beacon_tbtts) - w->tbtts;
+
+	return ap->on && 4 * sent * ap->beacon_int <
+			 3 * jiffies_to_msecs(now - w->since);
+}
+
+/*
+ * The medium is busy: a restart would only take away what goes out, so there
+ * is none, and the next B67_TX_STALL_MS are looked at anew. But if nothing has
+ * been sent for B67_TX_HOLD_MS, it may be the receiver that only takes it for
+ * busy, which an init of the PHY may end: one restart then, and the next after
+ * B67_TX_CALM_MS.
+ */
+static void b67_watch_medium(struct b67_wl *wl, unsigned long now)
+{
+	struct b67_watch *w = &wl->watch;
+	unsigned int sent = READ_ONCE(wl->ap.beacon_tbtts) - w->tbtts;
+
+	if (!w->busy) {
+		w->busy = true;
+		w->busy_at = w->since;
+		w->busies++;
+		if (__ratelimit(&b67_stall_rs))
+			dev_warn(&wl->core->dev, "the medium is busy: no frame and the beacons of %u TBTTs went out in %u ms\n",
+				 sent, jiffies_to_msecs(now - w->since));
+	}
+	w->since = now;
+	w->tbtts += sent;
+	if (time_after_eq(now, w->busy_at + msecs_to_jiffies(B67_TX_HOLD_MS)) &&
+	    (!w->restarts || time_after_eq(now, w->last +
+					   msecs_to_jiffies(B67_TX_CALM_MS))))
+		b67_restart(wl, B67_RESTART_STALL);
+}
+
+/*
  * Each B67_TX_WATCH_MS while started, with the wiphy lock: between mac80211's
  * ops, and not in its replay, which holds the lock to its reconfig_complete.
  * A sample is progress if the count of TX statuses moved, or if no frame is in
  * the rings, but not while a queue waits for a status of its own for too long
  * (b67_watch_queue()); if none may go out: on a visit or in a switch's pause;
  * and at the end of a fault (b67_watch_fault()), but not while there is one.
- * Frames that wait from the last progress for ax_tx_watch_ms are a stall, and
- * so is a fault that lasts that long. In a restart it is the alarm.
+ * Frames that wait from the last progress for ax_tx_watch_ms are a stall, if
+ * not for a busy medium (b67_watch_busy()), and so is a fault that lasts that
+ * long. In a restart it is the alarm.
  */
 static void b67_tx_watch(struct wiphy *wiphy, struct wiphy_work *work)
 {
@@ -5383,10 +5427,15 @@ static void b67_tx_watch(struct wiphy *wiphy, struct wiphy_work *work)
 	    (!fault && (w->fault || READ_ONCE(wl->visit) || p.paused))) {
 		w->status = p.status;
 		w->since = now;
+		w->tbtts = READ_ONCE(wl->ap.beacon_tbtts);
 		w->stalled = false;
 		w->held = false;
+		w->busy = false;
 	} else if (time_after_eq(now, w->since + msecs_to_jiffies(ms))) {
-		b67_watch_stall(wl, &p, why, now);
+		if (!fault && b67_watch_busy(wl, now))
+			b67_watch_medium(wl, now);
+		else
+			b67_watch_stall(wl, &p, why, now);
 	}
 	w->fault = fault;
 	if (w->state == B67_WATCH_ON)
@@ -5515,6 +5564,7 @@ void b67_watch_dump(struct b67_wl *wl, struct seq_file *m)
 		   READ_ONCE(modparam_ax_tx_watch_ms), B67_TX_WATCH_MS);
 	seq_printf(m, "state %s\n", states[w->state]);
 	seq_printf(m, "stalls %u\n", w->stalls);
+	seq_printf(m, "busy medium %u\n", w->busies);
 	seq_printf(m, "restarts %u\n", w->restarts);
 	seq_printf(m, "replayed %u\n", w->replayed);
 	seq_printf(m, "holds %u\n", w->holds);
