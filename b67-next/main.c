@@ -428,10 +428,10 @@ void b67_update_basic_rates(struct b67_wl *wl,
 #define B67_DOZE_MS			500
 /*
  * How long the frames of a station's block ack sessions wait here for its
- * wake, which the TIM asks for: then mac80211 gets them. In between they count
- * in the airtime that mac80211 has in flight, of all stations.
+ * wake, which the TIM asks for, until they are dropped: as long as mac80211
+ * buffers a frame (STA_TX_BUFFER_EXPIRE)
  */
-#define B67_DOZE_KEEP_MS		1000
+#define B67_DOZE_KEEP_MS		10000
 /* In the upper half of word 1 of an entry of B67_SHM_PMQ_STA */
 #define B67_PMQ_STA_ON			0x0002
 
@@ -2123,25 +2123,45 @@ void b67_ap_pmq(struct b67_wl *wl)
  * one by one, with PS-Polls or by U-APSD, for which mac80211 has them, nor
  * while a session waits for frames to be gone (b67_agg_wait()).
  */
-static bool b67_doze_keeps(const struct b67_ap *ap, const struct b67_sta *s)
+static bool b67_doze_keeps(const struct b67_sta *s)
 {
 	return s->client && !READ_ONCE(s->polls) && !s->twt &&
-	       !b67_sta_to_sta(s)->uapsd_queues && !s->agg.waiting &&
-	       time_before(jiffies, ap->doze_at[s->slot] +
-				    msecs_to_jiffies(B67_DOZE_KEEP_MS));
+	       !b67_sta_to_sta(s)->uapsd_queues && !s->agg.waiting;
 }
 
-/*
- * mac80211 sets the station's TIM bit for the TIDs of its frames that wait
- * here; it forgets them itself at the wake
- */
+/* mac80211 sets the station's TIM bit for the TIDs of its frames that wait here */
 static void b67_doze_tids(struct b67_sta *s, unsigned long tids, bool waits)
 {
 	unsigned int tid;
 
 	for_each_set_bit(tid, &tids, IEEE80211_NUM_TIDS)
 		ieee80211_sta_set_buffered(b67_sta_to_sta(s), tid, waits);
-	s->doze_tids = waits ? s->doze_tids | tids : s->doze_tids & ~tids;
+}
+
+/* The held frames of one that dozes, which b67_doze_keeps() is true of */
+static void b67_doze_keep(struct b67_wl *wl, struct b67_sta *s,
+			  struct sk_buff_head *done)
+{
+	unsigned long tids;
+
+	if (s->doze_tids &&
+	    time_after(jiffies, s->doze_since +
+				msecs_to_jiffies(B67_DOZE_KEEP_MS))) {
+		b67_tx_drop(wl->tx, s->slot);
+		b67_doze_tids(s, s->doze_tids, false);
+		s->doze_tids = 0;
+		return;
+	}
+	tids = b67_tx_doze(wl->tx, s, done);
+	if (tids && !s->doze_tids)
+		s->doze_since = jiffies;
+	s->doze_tids |= tids;
+	/* A wake may have been so short that this did not see it */
+	if (!READ_ONCE(s->doze_told)) {
+		WRITE_ONCE(s->doze_told, true);
+		tids = s->doze_tids;
+	}
+	b67_doze_tids(s, tids, true);
 }
 
 /*
@@ -2160,7 +2180,6 @@ bool b67_ap_held(struct b67_wl *wl, struct sk_buff_head *done)
 {
 	unsigned int held = b67_tx_held(wl->tx);
 	struct b67_ap *ap = &wl->ap;
-	unsigned long tids;
 	struct b67_sta *s;
 	unsigned int slot;
 	bool dozing;
@@ -2184,13 +2203,14 @@ bool b67_ap_held(struct b67_wl *wl, struct sk_buff_head *done)
 		if (time_after(jiffies, ap->again_at[slot] +
 					msecs_to_jiffies(B67_AGAIN_MS)))
 			ap->again[slot] = 0;
-		if (s && dozing && READ_ONCE(s->ps) && b67_doze_keeps(ap, s)) {
-			tids = b67_tx_doze(wl->tx, s, done);
-			b67_doze_tids(s, tids, true);
+		if (s && dozing && READ_ONCE(s->ps) && b67_doze_keeps(s)) {
+			b67_doze_keep(wl, s, done);
 			continue;
 		}
-		if (s && s->doze_tids)
+		if (s && s->doze_tids) {
 			b67_doze_tids(s, s->doze_tids, false);
+			s->doze_tids = 0;
+		}
 		if (!s) {
 			b67_tx_drop(wl->tx, slot);
 		} else if (!dozing && (s->twt || READ_ONCE(s->twt_gated))) {
@@ -6183,8 +6203,10 @@ static void b67_op_sta_notify(struct ieee80211_hw *hw,
 	struct b67_sta *s = b67_sta_priv(sta);
 	struct b67_wl *wl = hw->priv;
 
-	if (cmd == STA_NOTIFY_AWAKE)
+	if (cmd == STA_NOTIFY_AWAKE) {
+		WRITE_ONCE(s->doze_told, false);
 		b67_tx_wakes(wl->tx, s->slot);
+	}
 	WRITE_ONCE(s->ps, cmd == STA_NOTIFY_SLEEP);
 	/* Held frames of one that dozes go back once mac80211 knows */
 	if (b67_tx_held(wl->tx))

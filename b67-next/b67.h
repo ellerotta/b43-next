@@ -811,10 +811,13 @@ struct b67_sta {
 	/*
 	 * It has sent a PS-Poll, so mac80211 has its frames while it dozes;
 	 * else those of its sessions wait for its wake here (b67_ap_held()),
-	 * and mac80211 was told of these TIDs; with the mutex held
+	 * of these TIDs, the first since then: with the mutex held. mac80211
+	 * was told of the TIDs, but forgets them at a wake.
 	 */
 	bool polls;
+	bool doze_told;
 	u16 doze_tids;
+	unsigned long doze_since;
 	/*
 	 * Of its TWT agreements (twt.c): its link record has the bit, from the
 	 * first activation to the last teardown; and its TX queues are not
