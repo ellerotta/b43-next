@@ -869,7 +869,9 @@ struct b67_tx {
 	DECLARE_BITMAP(held_pmq, B67_STAS);	/* There are suppressed ones */
 	DECLARE_BITMAP(held_first, B67_STAS);		/* Newer ones wait for some */
 	unsigned long held_since[B67_STAS];	/* The first of those, in jiffies */
+	u16 held_doze[B67_STAS];	/* How many wait for a wake: the first ones */
 	unsigned int held_frames;
+	unsigned int held_dozes;	/* Of these, those that wait for a wake */
 	struct sk_buff *given_up_last;	/* Of those in the list being made */
 	/* The first rate of a turn's frames (B67_TX_F_TURN), of the station of rc */
 	struct {
@@ -913,6 +915,7 @@ struct b67_tx {
 		u16 supp_logged;
 		unsigned int gone_frames;	/* Of stations or keys that left */
 		unsigned int gone_first;	/* Of stations, not posted */
+		unsigned int dozed;	/* Held for the wake of one that dozes */
 		unsigned int filtered;	/* Given back for a station that dozes */
 		unsigned int filtered_retried;	/* And not for the first time */
 		unsigned int filtered_no_buf;	/* And not to be buffered */
@@ -4797,6 +4800,12 @@ unsigned int b67_tx_held(struct b67_tx *tx)
 	return READ_ONCE(tx->held_frames);
 }
 
+/* Whether some are held but those that wait for a station's wake */
+bool b67_tx_came_back(struct b67_tx *tx)
+{
+	return READ_ONCE(tx->held_frames) != READ_ONCE(tx->held_dozes);
+}
+
 /* How many TX statuses had PM indicated, with ax_staps */
 unsigned int b67_tx_status_pm(struct b67_tx *tx)
 {
@@ -4877,6 +4886,8 @@ static void b67_tx_held_take(struct b67_tx *tx, u8 slot,
 	spin_lock_bh(&tx->lock);
 	tx->held_frames -= skb_queue_len(&tx->held[slot]);
 	skb_queue_splice_init(&tx->held[slot], list);
+	tx->held_dozes -= tx->held_doze[slot];
+	tx->held_doze[slot] = 0;
 	__clear_bit(slot, tx->held_pmq);
 	__clear_bit(slot, tx->held_first);
 	spin_unlock_bh(&tx->lock);
@@ -4958,6 +4969,62 @@ bool b67_tx_again(struct b67_tx *tx, struct b67_sta *sta)
 	tx->flushed += reposted;
 	spin_unlock_bh(&tx->lock);
 	return pmq;
+}
+
+/*
+ * To one that dozes: those of its block ack sessions stay, for b67_tx_again()
+ * at its wake, before newer ones. mac80211 would keep 64 of an access category
+ * (STA_MAX_TX_BUFFER), drop the others, and send newer ones first, past which
+ * the station takes none of the older numbers. The others are mac80211's.
+ * Returns the TIDs of those that stay and came since the last call.
+ */
+unsigned long b67_tx_doze(struct b67_tx *tx, struct b67_sta *sta,
+			  struct sk_buff_head *done)
+{
+	struct sk_buff_head *held = &tx->held[sta->slot];
+	u16 *dozed = &tx->held_doze[sta->slot];
+	struct ieee80211_hdr *hdr;
+	struct sk_buff *skb, *tmp;
+	unsigned long tids = 0;
+	unsigned int n = 0, more;
+
+	spin_lock_bh(&tx->lock);
+	if (skb_queue_len(held) == *dozed)
+		goto unlock;
+	skb_queue_walk_safe(held, skb, tmp) {
+		if (n++ < *dozed)
+			continue;
+		hdr = (void *)skb->data;
+		if (b67_sta_session(sta, hdr)) {
+			tids |= BIT(ieee80211_get_tid(hdr));
+			continue;
+		}
+		__skb_unlink(skb, held);
+		tx->held_frames--;
+		b67_tx_filter(tx, skb, sta->slot, tx->gen[sta->slot], done);
+	}
+	more = skb_queue_len(held) - *dozed;
+	tx->dozed += more;
+	tx->held_dozes += more;
+	*dozed += more;
+	if (!*dozed) {
+		__clear_bit(sta->slot, tx->held_pmq);
+		__clear_bit(sta->slot, tx->held_first);
+	}
+unlock:
+	spin_unlock_bh(&tx->lock);
+	return tids;
+}
+
+/*
+ * One wakes, before the pulls take its newer frames again: those wait for the
+ * held ones from now on (__b67_tx_blocked()), not from the time it dozed
+ */
+void b67_tx_wakes(struct b67_tx *tx, u8 slot)
+{
+	spin_lock_bh(&tx->lock);
+	tx->held_since[slot] = jiffies;
+	spin_unlock_bh(&tx->lock);
 }
 
 /* To one that dozes: they are mac80211's */
@@ -5650,10 +5717,10 @@ void b67_tx_dump(struct b67_tx *tx, struct seq_file *s)
 		   tx->refused, tx->waited, skb_queue_len(&tx->waiting),
 		   tx->status, tx->status_odd, tx->status_no_frame,
 		   tx->filtered, tx->regrouped, tx->id_counter);
-	seq_printf(s, "filtered: %u retried before, %u not to be buffered, %u others; %u held, %u posted again\n",
+	seq_printf(s, "filtered: %u retried before, %u not to be buffered, %u others; %u held, %u posted again, %u waited for a wake\n",
 		   tx->filtered_retried, tx->filtered_no_buf,
 		   tx->filtered - tx->filtered_retried - tx->filtered_no_buf,
-		   tx->held_frames, tx->again);
+		   tx->held_frames, tx->again, tx->dozed);
 	seq_printf(s, "packet numbers of the frames that the hardware encrypts, as posted: %u of mac80211's kept, %u new\n",
 		   tx->pn_kept, tx->pn_new);
 	seq_printf(s, "group frames held by the host: BSSes 0x%04x, %u posted after a DTIM beacon, %u dropped for room\n",
