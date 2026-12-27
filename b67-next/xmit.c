@@ -4913,9 +4913,11 @@ static bool b67_tx_is_to(const struct sk_buff *skb,
  * To a station that is awake: they are posted again, if there are any. Those
  * that newer ones wait for do it for what is in flight, some of which may come
  * back. Those that find no place in the queue, or TX closed, stay held, for a
- * status or b67_tx_open(). Returns whether there were suppressed ones, once
- * all have gone. Its counts are added with the lock held, as the TX statuses'
- * run at once.
+ * status or b67_tx_open(). With the pull lock held, as the pulls on another CPU
+ * would post newer ones between them: the hardware makes no A-MPDU of such a
+ * mix, and the station drops the older ones, which are behind its window.
+ * Returns whether there were suppressed ones, once all have gone. Its counts
+ * are added with the lock held, as the TX statuses' run at once.
  */
 bool b67_tx_again(struct b67_tx *tx, struct b67_sta *sta)
 {
@@ -4930,6 +4932,7 @@ bool b67_tx_again(struct b67_tx *tx, struct b67_sta *sta)
 	if (b67_tx_blocked(tx, sta->slot) &&
 	    b67_tx_slot_pending(tx, sta->slot))
 		return false;
+	spin_lock_bh(&tx->wl->pull_lock);
 	b67_tx_held_take(tx, sta->slot, &held);
 	while ((skb = __skb_dequeue(&held))) {
 		if (!b67_tx_is_to(skb, sta)) {
@@ -4958,6 +4961,7 @@ bool b67_tx_again(struct b67_tx *tx, struct b67_sta *sta)
 	tx->again += again;
 	tx->flushed += reposted;
 	spin_unlock_bh(&tx->lock);
+	spin_unlock_bh(&tx->wl->pull_lock);
 	return pmq;
 }
 
