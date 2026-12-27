@@ -2065,6 +2065,8 @@ void b67_ap_pmq(struct b67_wl *wl)
 			if (slot >= 0) {
 				if (!__test_and_set_bit(slot, ap->dozing))
 					ap->doze_at[slot] = jiffies;
+				WRITE_ONCE(ap->dozes[slot],
+					   ap->dozes[slot] + 1);
 				ap->again[slot] = 0;
 			}
 		} else if (pmq & B67_PMQ_OFF) {
@@ -2179,7 +2181,7 @@ bool b67_ap_held(struct b67_wl *wl, struct sk_buff_head *done)
 			/* For its next TWT service period (twt.c) */
 			continue;
 		} else if (!dozing && ap->again[slot] < B67_AGAIN_MAX) {
-			times = b67_tx_again(wl->tx, s, !ap->again[slot]);
+			times = b67_tx_again(wl->tx, s);
 			if (times) {
 				ap->again[slot] = max_t(u8, ap->again[slot],
 							times);

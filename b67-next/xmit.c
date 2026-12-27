@@ -531,8 +531,9 @@ static const struct {
  * How often a frame was posted again is kept in the counts of its rates,
  * which mac80211 does not use before its status; the first rate's of the
  * statuses that it was not tried, the third one's of those that failed, the
- * fourth one's of those that it was suppressed for a station that dozes. The
- * second one's is the mark of one that was flushed (b67_tx_flushed()).
+ * fourth one's of those that it was suppressed for a station that dozes, in
+ * the doze whose number its flags have (b67_skb_suppressed()). The second one's
+ * is the mark of one that was flushed (b67_tx_flushed()).
  */
 enum b67_repost {
 	B67_REPOST_NOT_TRIED,
@@ -551,6 +552,26 @@ static void b67_skb_set_reposts(struct sk_buff *skb, enum b67_repost kind,
 				unsigned int n)
 {
 	IEEE80211_SKB_CB(skb)->control.rates[kind].count = n;
+}
+
+/*
+ * How often it was suppressed in the station's doze @doze, with @more once
+ * more; it begins anew with each doze
+ */
+static unsigned int b67_skb_suppressed(struct sk_buff *skb, u8 doze, bool more)
+{
+	struct ieee80211_tx_rate *r =
+		&IEEE80211_SKB_CB(skb)->control.rates[B67_REPOST_SUPPRESSED];
+
+	if (r->count && r->flags != doze) {
+		r->count = !more;
+		r->flags = doze;
+	}
+	if (more && r->count < B67_TX_SUPPRESSED_MAX) {
+		r->count++;
+		r->flags = doze;
+	}
+	return r->count;
 }
 
 struct b67_tx_meta {
@@ -4004,6 +4025,7 @@ static void b67_txq_complete(struct b67_tx *tx, struct b67_txq *q,
 			     struct sk_buff_head *group)
 {
 	struct b67_tx_meta *meta = b67_txq_meta(q, q->aqm_rd);
+	const struct b67_ap *ap = &tx->wl->ap;
 	bool acked, session, retry, flushed, pmq, twt, to_group, no_ack;
 	const struct b67_sta *sta;
 	struct ieee80211_tx_info *info;
@@ -4077,9 +4099,9 @@ static void b67_txq_complete(struct b67_tx *tx, struct b67_txq *q,
 		if (meta->ampdu || (sta && b67_sta_keeps(sta, hdr)) ||
 		    skb_queue_len(&tx->held[meta->slot]) < B67_TX_HELD_MAX) {
 			__set_bit(meta->slot, tx->held_pmq);
-			b67_skb_set_reposts(skb, B67_REPOST_SUPPRESSED,
-				b67_skb_reposts(skb,
-						B67_REPOST_SUPPRESSED) + 1);
+			b67_skb_suppressed(skb,
+					   READ_ONCE(ap->dozes[meta->slot]),
+					   true);
 			b67_tx_hold(tx, meta, skb, false);
 		} else {
 			b67_tx_filter(tx, skb, meta->slot, meta->gen, done);
@@ -4951,12 +4973,16 @@ static bool b67_tx_is_to(const struct sk_buff *skb,
  * To a station that is awake: they are posted again, if there are any. Those
  * that newer ones wait for do it for what is in flight, some of which may come
  * back. Those that find no place in the queue, or TX closed, stay held, for a
- * status or b67_tx_open(). Returns how often one of them has been suppressed,
- * the most of all, with @anew since now. Its counts are added with the lock
- * held, as the TX statuses' run at once.
+ * status or b67_tx_open(). With the pull lock held, as the pulls on another CPU
+ * would post newer ones between them: the hardware makes no A-MPDU of such a
+ * mix, and the station drops the older ones, which are behind its window, and
+ * ends the session. Returns how often one of them has been suppressed since the
+ * station's last word that it dozes, the most of all. Its counts are added with
+ * the lock held, as the TX statuses' run at once.
  */
-unsigned int b67_tx_again(struct b67_tx *tx, struct b67_sta *sta, bool anew)
+unsigned int b67_tx_again(struct b67_tx *tx, struct b67_sta *sta)
 {
+	u8 doze = READ_ONCE(tx->wl->ap.dozes[sta->slot]);
 	bool pmq = test_bit(sta->slot, tx->held_pmq);
 	bool first = test_bit(sta->slot, tx->held_first);
 	unsigned int gone = 0, again = 0, reposted = 0, times, most = 0, i;
@@ -4969,6 +4995,7 @@ unsigned int b67_tx_again(struct b67_tx *tx, struct b67_sta *sta, bool anew)
 	if (b67_tx_blocked(tx, sta->slot) &&
 	    b67_tx_slot_pending(tx, sta->slot))
 		return 0;
+	spin_lock_bh(&tx->wl->pull_lock);
 	b67_tx_held_take(tx, sta->slot, &held);
 	while ((skb = __skb_dequeue(&held))) {
 		if (!b67_tx_is_to(skb, sta)) {
@@ -4976,11 +5003,7 @@ unsigned int b67_tx_again(struct b67_tx *tx, struct b67_sta *sta, bool anew)
 			ieee80211_free_txskb(tx->hw, skb);
 			continue;
 		}
-		times = b67_skb_reposts(skb, B67_REPOST_SUPPRESSED);
-		if (times && anew) {
-			times = 1;
-			b67_skb_set_reposts(skb, B67_REPOST_SUPPRESSED, 1);
-		}
+		times = b67_skb_suppressed(skb, doze, false);
 		most = max(most, times);
 		flushed = b67_skb_reposts(skb, B67_REPOST_FLUSHED);
 		err = b67_tx_frame(tx, skb, READ_ONCE(tx->allowed), sta,
@@ -5006,6 +5029,7 @@ unsigned int b67_tx_again(struct b67_tx *tx, struct b67_sta *sta, bool anew)
 		tx->again_by[i] += by[i];
 	tx->flushed += reposted;
 	spin_unlock_bh(&tx->lock);
+	spin_unlock_bh(&tx->wl->pull_lock);
 	return most;
 }
 
