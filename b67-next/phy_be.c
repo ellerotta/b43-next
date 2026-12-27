@@ -35,6 +35,21 @@ module_param_named(be_160, b67_modparam_be_160, bool, 0444);
 MODULE_PARM_DESC(be_160,
 		 "BCM6764: 160 MHz at 5 GHz on the channels 36 to 64, where no radar detection is asked for (default 0)");
 
+/*
+ * The level from which any energy at 5 GHz makes the medium busy, whatever is
+ * on it. The tables have the captured router's, whose NVM says -75 dBm
+ * (ed_thresh5g): beside a computer at work, with a noise of -68 dBm, neither
+ * b67 nor the stock driver sent a beacon with that, and the stock driver all
+ * of them with -50 [hw]. 802.11 itself asks for -62 dBm on 20 MHz.
+ */
+#define B67_BE_ED_DBM			(-75)
+#define B67_BE_ED_DBM_MAX		(-62)
+
+static int b67_modparam_be_ed = B67_BE_ED_DBM;
+module_param_named(be_ed, b67_modparam_be_ed, int, 0444);
+MODULE_PARM_DESC(be_ed,
+		 "BCM6764 PHY: the energy in dBm from which the medium at 5 GHz is busy, -75 to -62 (default -75, as the stock driver)");
+
 /* The PHY DSP's data memory, from the radio's window on */
 #define B67_BE_DSP_DATA			0x6080000
 #define B67_BE_DSP_DATA_LEN		0x4000
@@ -1519,6 +1534,44 @@ static const u16 * const *b67_be_switch_list(const struct b67_phy_be *be,
 }
 
 /*
+ * be_ed: the words of the energy detector, of each subband and core, for busy
+ * and 6 dB lower for free again. The tables' go up alike, 64 for a factor of
+ * 2, which is within 1 of the stock driver's words from -80 to -40 dBm [pmap].
+ * Those of the subbands at the edges of 80 and 160 MHz are 2 and 5 dB lower,
+ * wherever the primary channel is; B67_BE_ED_REF is of one inside, the same at
+ * every width, and tells what the words have already.
+ */
+#define B67_BE_ED_REF			0x568c
+#define B67_BE_ED_REF_WORD		0x037f
+
+static void b67_be_ed(struct b67_wl *wl, u16 chanspec)
+{
+	static const struct {
+		u16 first, n;
+	} regs[] = {
+		{ 0x5688, 16 }, { 0x57ed, 16 }, { 0x6660, 8 }, { 0x6670, 8 },
+		{ 0x6680, 8 }, { 0x6690, 8 },
+	};
+	unsigned int i, j;
+	u16 add, reg;
+	int db;
+
+	if (b67_chanspec_2g(chanspec))
+		return;
+	db = clamp(b67_modparam_be_ed, B67_BE_ED_DBM, B67_BE_ED_DBM_MAX) -
+	     B67_BE_ED_DBM;
+	add = B67_BE_ED_REF_WORD + DIV_ROUND_CLOSEST(db * 6400, 301) -
+	      b67_phy_read(wl, B67_BE_ED_REF);
+	if (!add)
+		return;
+	for (i = 0; i < ARRAY_SIZE(regs); i++)
+		for (j = 0; j < regs[i].n; j++) {
+			reg = regs[i].first + j;
+			b67_phy_write(wl, reg, b67_phy_read(wl, reg) + add);
+		}
+}
+
+/*
  * The whole init for a chanspec, with the MAC suspended or not yet enabled:
  * the radio's power-up, the tables, the channel; then what the calibration
  * leaves, as the stock driver measured it on the captured WR3600E at this
@@ -1586,6 +1639,7 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running)
 		b67_phy_be_power_tables(wl);
 	b67_be_power_level(wl, wl->power);
 	b67_phy_set(wl, B67_PHY_AX_TPC, loop);
+	b67_be_ed(wl, chanspec);
 	b67_be_carrier_search(wl, false);
 	b67_be_reset_cca(wl);
 	b67_phy_be_desense_reset(wl);
