@@ -1115,8 +1115,8 @@ static struct b67_bss *b67_bss_next_beacons(const struct b67_ap *ap,
 /*
  * Whether the template of a BSS with beacons of its own is in. The first's
  * counts as in always: b67_ap_takeover() counts the BSSes before it writes it.
- * Not on the 802.11be cores, whose microcode sends as many beacons as there are
- * BSSes (its code).
+ * Not on the 802.11be cores, whose microcode sends as many beacons as the
+ * number says (b67_bsses()).
  */
 static bool b67_bss_written(const struct b67_wl *wl, const struct b67_bss *bss)
 {
@@ -1253,9 +1253,8 @@ static void b67_tpl_unlock(struct b67_wl *wl)
  * next pre-TBTT interrupt writes the templates of the BSSes, as at a start,
  * and only then the microcode has beacons to send: that without a BSS it sends
  * none and raises the interrupt is so before the first
- * [T wl1 #1439270-1441852]. It takes as many as SHM 0x30e says from the
- * indexes with an SSID byte (the microcode's code), so none is left at one
- * whose template waits.
+ * [T wl1 #1439270-1441852]. A BSS whose template waits has no SSID byte
+ * until then, as one that is not there.
  */
 static void b67_beacons_anew(struct b67_wl *wl)
 {
@@ -1963,8 +1962,10 @@ static void b67_bss_hold(struct b67_wl *wl, struct b67_bss *bss, bool on)
 /*
  * The number the microcode has, on AX in both words as from the stock driver:
  * the first BSS and the others whose template is in. Which of the words it
- * reads is not known. The 802.11be cores' sends that many beacons at a TBTT
- * (its code): the first BSS counts there too with its template alone.
+ * reads is not known. The 802.11be cores' sends that many beacons at a TBTT:
+ * with 2 BSSes and 3 as the number, the first one's went out twice at each
+ * TBTT, 136 in 8 s against 68 of the second's, and with 2 again 68 of each
+ * [hw]. The first BSS counts there too with its template alone.
  */
 static u16 b67_bsses(const struct b67_wl *wl)
 {
@@ -1985,7 +1986,7 @@ static void b67_mgd_bssid(struct b67_wl *wl, const u8 *bssid);
  * its slot, or the own address's set as at the last BSS's stop
  * (b67_bss_end()). The number of BSSes is lowered at the next TBTT, and the
  * template is left as it is; on the 802.11be cores the number first, as the
- * microcode would send another BSS's beacon twice for it (its code). Its
+ * microcode would send the first BSS's beacon twice for it (b67_bsses()). Its
  * stations have left before.
  */
 static void b67_mbss_end(struct b67_wl *wl, struct b67_bss *bss)
@@ -2830,11 +2831,11 @@ static int b67_mbss_words(struct b67_wl *wl, struct b67_bss *bss, u16 len)
  * A BSS in addition to the first one, in the stock driver's order: its words
  * and the link record of its slot now, its template and the number of BSSes at
  * the next TBTT. That 0x308 has the address of the others with the low nibble
- * cleared, and 0x314 the bits of the index, is inferred on AX; the 802.11be
- * cores have the same two words by stock's code, and by its own their microcode
- * takes any low nibble there for the core's own address. A BSS there that
- * starts with the own address's set, after those in addition, leaves their
- * block as it is.
+ * cleared, and 0x314 the bits of the index, is inferred on AX. The 802.11be
+ * cores take the same two words: with them 16 BSSes sent their beacons, and
+ * the second one's frames to its address were acknowledged [hw]. A BSS there
+ * that starts with the own address's set, after those in addition, leaves
+ * their block as it is.
  *
  * The TBTT, of the same interval (b67_mbss_refusal()), stays as it is. The
  * stock driver writes the same one again (ap.md 2.7.1 q11 [M]); b67 did, and

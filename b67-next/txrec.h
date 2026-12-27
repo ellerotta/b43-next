@@ -27,10 +27,7 @@ struct seq_file;
 #define B67_BSSES			16
 /* At most, on the 802.11be cores (b67_wl.mbss) */
 #define B67_MBSS			(B67_BSSES - 1)
-/*
- * On the 802.11be cores, by the BSS index: the BSS n of stock's code has
- * 0xEC + n, of 16
- */
+/* On the 802.11be cores, by the BSS index: so 16 have run at once [hw] */
 #define B67_SLOT_BE_BSS(idx)		(0xEC + (idx))
 /* Of the frames: the stations', the fixed-rate one and those of the BSSes */
 #define B67_TX_SLOTS			(B67_SLOT_BE_BSS(0) + B67_BSSES)

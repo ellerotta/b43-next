@@ -54,47 +54,62 @@ b67's support for the BCM6764 comes from the stock driver of a Cudy WR3600E,
 5. Names of registers and structures from the headers of the Broadcom driver
    in [asuswrt-merlin.ng](https://github.com/RMerl/asuswrt-merlin.ng)
    (`release/src-rt-5.04behnd.4916`), for the names only.
-6. The code of `wl.ko`, disassembled.
+6. My router with b67 on it, and a sniffer beside it: what the chip does when
+   the driver gives it another value. The comments say `[hw]`.
 
-The last one departs from the method of this repository, where the stock
-driver's code is not a source for what the driver does
-([the guide](docs/hitchhikers-guide.md#sources-and-scope-of-the-comparison)).
-**This is the one list of what was read from it.** In the source each place
-says "stock's code" or "the stock driver's code". Where the comment names
-nothing else, the code of `wl.ko` is the only evidence.
+I found many of these things first in the disassembly of `wl.ko`. Its code is
+not a source for what the driver does here
+([the guide](docs/hitchhikers-guide.md#sources-and-scope-of-the-comparison)),
+so I went through them again and looked for something that shows each of them
+without it. What I could not show that way is gone from the driver, but for two
+things whose comments say so: the place of STBC in a rate record, and the
+highest level of the job against interference, which is off. The table has what
+there was to show, and what shows it. A run is a function of `wl.ko` on the
+model of the registers, with one answer of the hardware changed from run to
+run, as b43-tools' `pmap` does it.
 
-| file in `b67-next/` | read from the stock driver's code |
+| file in `b67-next/` | what | shown by |
+|---|---|---|
+| `phy_be.c` | the order, the masks and the waits of the radio's and the ADCs' calibrations, the RF sequencer's and the carrier search's steps, which memory has the power by rate | the captures, and runs |
+| | the resistor's code, the RC constant, the ADCs' results from what was measured | 128, 285 and 120 runs, none against |
+| | the short channel change (`be_switch`, off) | runs alone |
+| `phy_be_power.c` | the formula of the detector's tables and its rounding | the 138 240 bytes of tables in the captures, and 18 runs |
+| `phy_be_watch.c` | the thresholds by the noise, and the steps and limits under interference | the captures' ticks, and runs of 6000 and 7626 ticks |
+| | the temperature's scale | 800 runs |
+| | how often the noise is measured in a scan | my own choice |
+| `be_mac.c` | the clock of the MAC, the fraction of the TSF, the GPIO of 2.4 GHz, the bits of 160 MHz | the captures |
+| | the pauses of the PHY's reset, the wait for the CM7, when a running processor is reset first | the captures, and runs |
+| `be_hwa.c` | that the MLC core is used with multi-link alone | 4744 accesses in the capture with it, none in the four without |
+| | the masks and the idle bits of the status engines, the marks of a missing PHY status | the captures, and runs bit by bit |
+| `main.c` | the interframe space at 40 and 160 MHz, the CM7 suspended around a channel change | the captures |
+| `txrec.c`, `txrec.h` | the fields of the rate and link records, the station's capabilities in them, the key | records in the driver's memory, and runs bit by bit |
+| | the count of the copies | the captures: 33 first copies |
+| `xmit.c`, `xmit.h` | the fields of the TX status and the TX header, when a frame counts as received | statuses and 841 headers in the driver's memory, and runs |
+| | the AQM index | the driver's memory alone |
+| | the reset of a queue that gets another owner | the captures |
+| `beacon.c` | the wait for the hand-over of the templates | the captures, and runs |
+| | no group bits in shared memory | five captures without such a write |
+| `beacon.c`, `main.c`, `xmit.c`, `txrec.h` | what is there for several BSSes: their number, addresses, link records and group keys | my router, see [guest networks](docs/bcm6764.md#guest-networks) |
+
+**This does not go yet for what came after the first pull request:** 802.11be
+rates, beamforming, OFDMA, more levels of the TX power and a station interface.
+Where a comment there says "stock's code", "its code" or "the microcode's code"
+and names nothing else, the code of `wl.ko` or of the programs in it is the
+only evidence:
+
+| file in `b67-next/` | read from the code |
 |---|---|
-| `phy_be.c` | the colour of a station's access point in the PHY; the order and the masks of the radio's and the ADCs' calibrations, their waits and fallback values, the range of the resistor's code, the formula of the RC constant; the RF sequencer's and the carrier search's steps; which memory has the power by rate, and what the power's words are at levels that no capture has |
-| `phy_be_power.c` | the formula of the detector's tables and its rounding; its results equal the captured tables. Which nibble of the NVM's `*po` records is which rate's: I changed one after the other in a run of the code on a model and saw which cells moved |
-| `phy_be_watch.c` | the thresholds by the noise, the temperature's scale, the steps and limits under interference, how often the noise is measured in a scan |
-| `be_mac.c` | the clock of the MAC and the formula of the TSF's fraction, the pauses of the PHY's reset, when a running processor is reset first, one bit that is set in any mode, the wait for the CM7, the name of one interrupt |
-| `be_hwa.c` | that the MLC core is used with multi-link alone, the masks of the status engines' control, their idle bits, the marks of a missing PHY status |
-| `main.c` | the interframe space at 40 MHz, the CM7 suspended around a channel change, that 16 BSSes fit, the group key of each in its link record, the group key of a station's access point in the default key words; which stations may be users of DL OFDMA, and that the host finds the rate of UL OFDMA |
-| `be_mu.c` | the streams of the NDPs, the chanspec of the UL scheduler with each channel |
-| `rc.c` | which stations and rates may be beamformed |
+| `phy_be.c`, `phy_be_power.c` | the colour of a station's access point in the PHY, what the power's words are at levels that no capture has |
+| `main.c` | the group key of a station's access point in the default key words; which stations may be users of DL OFDMA, and that the host finds the rate of UL OFDMA |
+| `be_mu.c` | the streams of the NDPs, the chanspec of the UL scheduler with each channel; from the CM7's program how it picks the users of DL OFDMA |
+| `rc.c` | which stations and rates may be beamformed, when the microcode sounds one |
 | `plcp.c`, `plcp.h` | the rate of a received 802.11be PPDU: the places of its fields and its types |
-| `txrec.c`, `txrec.h` | the fields of the rate and link records, the station's capabilities in them, the count of the copies, the slots of the BSSes' link records, the word of the soundings and of the users of OFDMA in the link record, and when its bit 20 counts |
-| `xmit.c`, `xmit.h` | fields of the TX status and the TX header, when a frame counts as received, the AQM index, the reset of a queue, the fields of the descriptors of UL OFDMA |
-| `beacon.c` | the wait for the hand-over of the templates, no group bits in shared memory, the address of the BSSes after the first, that a station has the first one's |
+| `txrec.c`, `txrec.h` | the word of the soundings and of the users of OFDMA in the link record, and when its bit 20 counts |
+| `xmit.c`, `xmit.h` | the fields of the descriptors of UL OFDMA, and what the CM7 takes from them |
+| `beacon.c` | that a station has the first BSS's address; from the microcode what the rows of the address match table mean, when the TSF follows a beacon, which frames reach the host, where the key of a received frame is looked for, that the power management bit of each frame is the register's |
 
-From the PSM's microcode, which `wl.ko` carries, I have read what it does
-with several BSSes: which beacons it sends at a TBTT and which addresses it
-takes for its own, the order of the group frames after them, the transmitter
-address of its control frames, and when it sounds a station by itself. Of a
-station interface I have read what the rows of the address match table mean,
-when the TSF follows a beacon, which frames reach the host, where the key of a
-received frame is looked for, and that the power management bit of each frame
-is the register's. The comments say "the microcode's code" or "its code".
-
-From the CM7's program, which `wl.ko` carries too, I have read how it picks
-the users of DL OFDMA, by which bits of a TX header and a link record it does,
-and what it takes from a descriptor of UL OFDMA. There "its code" and "the
-CM7's code" stand for that.
-
-Many of these are also seen in a capture or in the driver's memory, which
-the comment then names. The writes to the PHY DSP's data memory are in no
-capture: they come from the emulator alone.
+The writes to the PHY DSP's data memory are in no capture: they come from the
+emulator alone.
 
 ## Captures
 
