@@ -284,13 +284,62 @@ static void b67_be_carrier_search(struct b67_wl *wl, bool stay)
 	b67_phy_write(wl, B67_PHY_AX_CCA_OFF, cca);
 }
 
+/*
+ * The corrections of the power amplifiers, tables 0x47 and 0x155 and those of
+ * the second core 0x20 on: their memory takes these three bits around each
+ * access, and no other table does [T 917493-917780, and all 29 accesses]. A
+ * write without them is lost. The memory then keeps what the stock driver left
+ * there, which a reboot does not clear, or what it holds after a power-on, and
+ * with that nothing above QPSK gets through at 2.4 GHz [hw].
+ */
+static bool b67_be_is_pa_table(u16 id)
+{
+	id &= 0x0fdf;
+	return id == 0x0047 || id == 0x0155;
+}
+
+static const struct {
+	u16 reg;
+	u16 open;
+} b67_be_pa_bits[] = {
+	{ 0x16f1, 0x0000 }, { 0x1630, 0x0000 }, { 0x1631, 0x0001 },
+};
+
+/* The bits as they were: a program may hold the memory open around it */
+static u16 b67_be_pa_open(struct b67_wl *wl, u16 co)
+{
+	unsigned int i;
+	u16 was = 0;
+
+	for (i = 0; i < ARRAY_SIZE(b67_be_pa_bits); i++) {
+		was |= (b67_phy_read(wl, b67_be_pa_bits[i].reg + co) & 1) << i;
+		b67_phy_rmw(wl, b67_be_pa_bits[i].reg + co, 0x0001,
+			    b67_be_pa_bits[i].open);
+	}
+	return was;
+}
+
+static void b67_be_pa_close(struct b67_wl *wl, u16 co, u16 was)
+{
+	unsigned int i;
+
+	for (i = 0; i < ARRAY_SIZE(b67_be_pa_bits); i++)
+		b67_phy_rmw(wl, b67_be_pa_bits[i].reg + co, 0x0001,
+			    (was >> i) & 1);
+}
+
 /* A table's cells: 32-bit ones high half first, the wider in one register */
 void b67_phy_be_table(struct b67_wl *wl, u16 id, u16 offset, unsigned int n,
 		      const u16 *words)
 {
 	unsigned int per = (id >> 12) + 1, i, w;
-	u16 gate = b67_phy_read(wl, B67_PHY_AX_TBL_GATE);
+	u16 co = id & 0x0020 ? b67_be_co(1) : 0;
+	bool pa = b67_be_is_pa_table(id);
+	u16 gate, was = 0;
 
+	if (pa)
+		was = b67_be_pa_open(wl, co);
+	gate = b67_phy_read(wl, B67_PHY_AX_TBL_GATE);
 	/* A program may hold the gate around it */
 	b67_phy_set(wl, B67_PHY_AX_TBL_GATE, B67_PHY_AX_TBL_GATE_LOCK);
 	b67_phy_write(wl, B67_PHY_AX_TABLE_ID, id & 0x0fff);
@@ -310,6 +359,8 @@ void b67_phy_be_table(struct b67_wl *wl, u16 id, u16 offset, unsigned int n,
 	}
 	b67_phy_rmw(wl, B67_PHY_AX_TBL_GATE, B67_PHY_AX_TBL_GATE_LOCK,
 		    gate & B67_PHY_AX_TBL_GATE_LOCK);
+	if (pa)
+		b67_be_pa_close(wl, co, was);
 }
 
 /**************************************************
