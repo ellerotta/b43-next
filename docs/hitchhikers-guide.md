@@ -2024,9 +2024,10 @@ stock driver does with them. The differences from the above:
   the converters, the DC offsets, the radio's resistor and RC constant and
   the idle TSSI.
 
-Part of this support was not derived by the method of this guide: some facts
-were read from the stock driver's code, and the captures are not published.
-[`PROVENANCE.md`](../PROVENANCE.md#bcm6764-core-revs-139-and-140) says which.
+The captures behind this support are not published, and part of it comes from
+runs of the stock driver on a model of the registers.
+[`PROVENANCE.md`](../PROVENANCE.md#bcm6764-core-revs-139-and-140) says what
+shows what.
 
 ## Appendix D. LCN40 on the HP 2230
 

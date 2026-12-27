@@ -459,8 +459,8 @@ MODULE_PARM_DESC(ax_ampdu,
 /*
  * The AP interfaces of each radio of the 802.11be cores, for guest networks:
  * each has its own beacon, SSID, keys and power save, and all are on the
- * radio's channel. The microcode has room for 16, as many as stock's code
- * takes.
+ * radio's channel. A BSS's index has 4 bits, and 16 of them have sent their
+ * beacons at once [hw].
  */
 static uint modparam_be_aps = 1;
 module_param_named(be_aps, modparam_be_aps, uint, 0444);
@@ -2326,12 +2326,12 @@ static const char *b67_sta_kind(const struct b67_sta *s)
 /*
  * In a station's link record: the BSS index, with B67_LINK_BSS_MBSS if it
  * is not of the BSS with the own address's set (b67_bss_slot()), as under the
- * stock driver. By stock's code so on the 802.11be cores too, whose microcode
- * then has the transmitter address of an RTS, a CTS and a block ack from SHM
- * 0x308 (its code). The AP of the station interface has that of the
- * fixed-rate slot without a BSS (records.md 5 [M]): the interface has no BSS
- * index of its own, and what the AP's record wants is not known (sta-mode.md
- * row 10 [U], S-4). So has a TDLS peer [I].
+ * stock driver. On the 802.11be cores the same: with it the RTS and the block
+ * acks to a station of the second BSS came from that BSS's address [hw]. The
+ * AP of the station interface has that of the fixed-rate slot without a BSS
+ * (records.md 5 [M]): the interface has no BSS index of its own, and what the
+ * AP's record wants is not known (sta-mode.md row 10 [U], S-4). So has a TDLS
+ * peer [I].
  */
 static u8 b67_sta_bss(const struct b67_wl *wl,
 		      const struct b67_sta *s)
@@ -4259,9 +4259,9 @@ static int b67_key_set(struct b67_wl *wl, struct ieee80211_vif *vif,
 	 * where a STA's group key for the frames it receives would be
 	 * (sta-mode.md row 12 [U], S-9): mac80211 has those. The STA's pairwise
 	 * key is as that of a client of an AP (row 12 [I]). The 802.11be cores
-	 * have it in the link record of the BSS, as the first one's, where the
-	 * stock driver has the key of each BSS (stock's code); one of before
-	 * the BSS's start stays with mac80211.
+	 * have it in the link record of the BSS, as the first one's: a station
+	 * of the second BSS got its group frames so, also after a new key [hw].
+	 * One of before the BSS's start stays with mac80211.
 	 */
 	if (!pairwise && (vif->type == NL80211_IFTYPE_STATION ||
 			  (bss != wl->ap.first && !wl->chip->be)))

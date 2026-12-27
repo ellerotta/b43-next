@@ -3348,8 +3348,9 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 	err = -ENOKEY;
 	/*
 	 * The 802.11be cores take the key and the BSS index of group data from
-	 * the link record, which each BSS has of its own; its management
-	 * frames go with that of the fixed-rate slot (stock's code)
+	 * the link record, which each BSS has of its own (b67_set_key()); its
+	 * management frames go with that of the fixed-rate slot, as the first
+	 * one's
 	 */
 	if (tx->be && mcast && !sta) {
 		if (tx->bss_slot[bss])
