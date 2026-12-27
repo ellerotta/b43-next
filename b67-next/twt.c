@@ -594,7 +594,7 @@ static void b67_twt_open(struct b67_wl *wl, struct b67_twt *t)
 	b67_twt_gate(all, s);
 	if (!test_bit(s->slot, wl->ap.dozing)) {
 		wl->ap.again[s->slot] = 0;
-		b67_tx_again(wl->tx, s);
+		b67_tx_again(wl->tx, s, true);
 	}
 	b67_tx_sta_wake(wl, b67_sta_to_sta(s));
 }

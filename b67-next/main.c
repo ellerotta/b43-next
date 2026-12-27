@@ -411,8 +411,9 @@ void b67_update_basic_rates(struct b67_wl *wl,
 #define B67_MMIO_PMQ_ADDR_HIGH		0x148
 #define B67_PMQ_MAX			64
 /*
- * Times that a station's suppressed frames are posted again in a wake, until
- * none has come back for B67_AGAIN_MS
+ * Times that a suppressed frame of a station is posted again in a wake, until
+ * none has come back for B67_AGAIN_MS. Of a frame, not of a station: one doze
+ * brings hundreds back, in more batches than this.
  */
 #define B67_AGAIN_MAX			8
 #define B67_AGAIN_MS			1000
@@ -2080,15 +2081,14 @@ void b67_ap_pmq(struct b67_wl *wl)
 }
 
 /*
- * Whether the held frames of the block ack sessions of a station that dozes
- * wait here for its wake (b67_tx_doze()). Not of one that asks for its frames
- * one by one, with PS-Polls or by U-APSD, for which mac80211 has them, nor
- * while a session waits for frames to be gone (b67_agg_wait()).
+ * Whether the held frames of a station that dozes wait here for its wake
+ * (b67_tx_doze()). Not of one that asks for its frames one by one, with
+ * PS-Polls or by U-APSD, for which mac80211 has them.
  */
 static bool b67_doze_keeps(const struct b67_sta *s)
 {
 	return s->client && !READ_ONCE(s->polls) && !s->twt &&
-	       !b67_sta_to_sta(s)->uapsd_queues && !s->agg.waiting;
+	       !b67_sta_to_sta(s)->uapsd_queues;
 }
 
 /* mac80211 sets the station's TIM bit for the TIDs of its frames that wait here */
@@ -2142,8 +2142,8 @@ bool b67_ap_held(struct b67_wl *wl, struct sk_buff_head *done)
 {
 	unsigned int held = b67_tx_held(wl->tx);
 	struct b67_ap *ap = &wl->ap;
+	unsigned int slot, times;
 	struct b67_sta *s;
-	unsigned int slot;
 	bool dozing;
 
 	if (!held)
@@ -2179,8 +2179,10 @@ bool b67_ap_held(struct b67_wl *wl, struct sk_buff_head *done)
 			/* For its next TWT service period (twt.c) */
 			continue;
 		} else if (!dozing && ap->again[slot] < B67_AGAIN_MAX) {
-			if (b67_tx_again(wl->tx, s)) {
-				ap->again[slot]++;
+			times = b67_tx_again(wl->tx, s, !ap->again[slot]);
+			if (times) {
+				ap->again[slot] = max_t(u8, ap->again[slot],
+							times);
 				ap->again_at[slot] = jiffies;
 			}
 		} else if (!dozing || READ_ONCE(s->ps)) {

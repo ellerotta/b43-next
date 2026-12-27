@@ -1412,7 +1412,7 @@ struct b67_ap {
 	unsigned int rows_moved;	/* To another slot, since the probe */
 	DECLARE_BITMAP(dozing, B67_STAS);	/* Says the PMQ */
 	unsigned long doze_at[B67_STAS];	/* Its entry, in jiffies */
-	u8 again[B67_STAS];		/* Frames posted again: times, a wake */
+	u8 again[B67_STAS];		/* Times one was suppressed in a wake */
 	unsigned long again_at[B67_STAS];	/* The last one, in jiffies */
 	/* For frames in flight, of a station that left, or of a key */
 	DECLARE_BITMAP(kept, B67_STAS);		/* Slots: their records */
