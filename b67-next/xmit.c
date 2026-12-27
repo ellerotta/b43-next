@@ -577,19 +577,24 @@ static const struct {
  */
 #define B67_TX_AGAIN_FAILED		5
 #define B67_TX_AGAIN_NOT_TRIED		8
+/* Times of a suppressed one that are told apart, see B67_AGAIN_MAX */
+#define B67_TX_SUPPRESSED_MAX		8
 /* How long these wait for what is in flight, and newer frames for them */
 #define B67_TX_AGAIN_MS			500
 
 /*
  * How often a frame was posted again is kept in the counts of its rates,
  * which mac80211 does not use before its status; the first rate's of the
- * statuses that it was not tried, the third one's of those that failed. The
- * second one's is the mark of one that was flushed (b67_tx_flushed()).
+ * statuses that it was not tried, the third one's of those that failed, the
+ * fourth one's of those that it was suppressed for a station that dozes, in
+ * the doze whose number its flags have (b67_skb_suppressed()). The second one's
+ * is the mark of one that was flushed (b67_tx_flushed()).
  */
 enum b67_repost {
 	B67_REPOST_NOT_TRIED,
 	B67_REPOST_FLUSHED,
 	B67_REPOST_FAILED,
+	B67_REPOST_SUPPRESSED,
 };
 
 static unsigned int b67_skb_reposts(struct sk_buff *skb,
@@ -602,6 +607,26 @@ static void b67_skb_set_reposts(struct sk_buff *skb, enum b67_repost kind,
 				unsigned int n)
 {
 	IEEE80211_SKB_CB(skb)->control.rates[kind].count = n;
+}
+
+/*
+ * How often it was suppressed in the station's doze @doze, with @more once
+ * more; it begins anew with each doze
+ */
+static unsigned int b67_skb_suppressed(struct sk_buff *skb, u8 doze, bool more)
+{
+	struct ieee80211_tx_rate *r =
+		&IEEE80211_SKB_CB(skb)->control.rates[B67_REPOST_SUPPRESSED];
+
+	if (r->count && r->flags != doze) {
+		r->count = !more;
+		r->flags = doze;
+	}
+	if (more && r->count < B67_TX_SUPPRESSED_MAX) {
+		r->count++;
+		r->flags = doze;
+	}
+	return r->count;
 }
 
 struct b67_tx_meta {
@@ -969,6 +994,8 @@ struct b67_tx {
 		unsigned int group_behind;	/* Waited in group_after[] */
 		unsigned int regrouped;	/* Suppressed, then for after a DTIM again */
 		unsigned int again;	/* Held, then posted again, without: */
+		/* Of those, by how often each was suppressed in a wake */
+		unsigned int again_by[B67_TX_SUPPRESSED_MAX];
 		unsigned int flushed;	/* Not tried, in no session, the same */
 		unsigned int flushed_given_up;
 		unsigned int failed;	/* In a session, and posted again */
@@ -3149,6 +3176,18 @@ static bool b67_sta_session(const struct b67_sta *sta,
 	       test_bit(ieee80211_get_tid(hdr), &sta->agg.tids);
 }
 
+/*
+ * Whether QoS data @hdr waits here for the wake of a station that dozes: that
+ * of a TID that has a block ack session or had one. A station may end its
+ * session at any time, with hundreds of frames in flight, and take the next.
+ */
+static bool b67_sta_keeps(const struct b67_sta *sta,
+			  struct ieee80211_hdr *hdr)
+{
+	return b67_is_qos_data(hdr->frame_control) &&
+	       test_bit(ieee80211_get_tid(hdr), &sta->agg.fields);
+}
+
 /* Whether the frame goes out in a block ack session of the station */
 static bool b67_tx_ampdu(const struct b67_sta *sta, struct sk_buff *skb)
 {
@@ -3224,14 +3263,16 @@ static bool b67_txq_run(const struct b67_txq *q, struct b67_run *run,
 /*
  * Whether the frame has the packet number to go out with, from mac80211, that of
  * a frame that it gave a session: the station sorts them by the sequence number
- * before it checks the packet number. Not if it may be one of another key.
+ * before it checks the packet number. Not if it may be one of another key, or
+ * the session has ended since: the station takes them as they come then, and
+ * one that went before this may have a higher number.
  */
 static bool b67_tx_numbered(const struct b67_sta *sta,
 			    struct sk_buff *skb)
 {
 	u32 flags = IEEE80211_SKB_CB(skb)->flags;
 
-	if (!sta || !(flags & IEEE80211_TX_CTL_AMPDU))
+	if (!sta || !b67_tx_ampdu(sta, skb))
 		return false;
 	return !(flags & IEEE80211_TX_INTFL_RETRANSMISSION) ||
 	       !READ_ONCE(sta->rekeyed);
@@ -3477,6 +3518,7 @@ int b67_tx_frame(struct b67_tx *tx, struct sk_buff *skb,
 		if (!(flags & B67_TX_F_AGAIN)) {
 			b67_skb_set_reposts(skb, B67_REPOST_NOT_TRIED, 0);
 			b67_skb_set_reposts(skb, B67_REPOST_FAILED, 0);
+			b67_skb_set_reposts(skb, B67_REPOST_SUPPRESSED, 0);
 		}
 		numbered = b67_tx_numbered(sta, skb);
 		ampdu = rates && hflags & B67_TXH_F_ACK &&
@@ -4081,8 +4123,9 @@ static bool b67_tx_session(struct b67_tx *tx,
 }
 
 /*
- * Whether an MPDU of a session that has no ACK is to be posted again. The stock
- * driver does it (tx.md, "Reposts and giving up") after a status that failed,
+ * Whether an MPDU of a session that has no ACK is to be posted again; without
+ * the session, if the station has ended it since. The stock driver
+ * does it (tx.md, "Reposts and giving up") after a status that failed,
  * of an A-MPDU or of a single one, up to 5 times, and after one that it was not
  * tried, of those after a failed one, which do not count against that. A
  * station that dozes returns it with another reason; that is not counted
@@ -4198,17 +4241,19 @@ static void b67_txq_complete(struct b67_tx *tx, struct b67_txq *q,
 			     struct sk_buff_head *group)
 {
 	struct b67_tx_meta *meta = b67_txq_meta(q, q->aqm_rd);
+	const struct b67_ap *ap = &tx->wl->ap;
 	bool acked, session, retry, flushed, pmq, twt, to_group, no_ack;
-	const struct ieee80211_hdr *hdr;
+	const struct b67_sta *sta;
 	struct ieee80211_tx_info *info;
 	struct sk_buff *skb = meta->skb;
+	struct ieee80211_hdr *hdr;
 
 	b67_tx_unmap(tx, meta);
 	to_group = b67_tx_to_group(meta, stat);
 	acked = b67_tx_acked(meta, stat);
 	session = !acked && !meta->raw && b67_tx_session(tx, meta);
-	retry = session && b67_tx_retry(tx, meta, stat);
-	flushed = !session && b67_tx_flushed(tx, meta, stat);
+	retry = !acked && !meta->raw && b67_tx_retry(tx, meta, stat);
+	flushed = !session && !retry && b67_tx_flushed(tx, meta, stat);
 	pmq = !acked && stat && stat->supp_reason == B67_TXST_SUPP_PMQ &&
 	      meta->slot < B67_STAS;
 	/*
@@ -4265,9 +4310,14 @@ static void b67_txq_complete(struct b67_tx *tx, struct b67_txq *q,
 		else
 			b67_tx_filter(tx, skb, meta->slot, meta->gen, done);
 	} else if (pmq) {
-		if (meta->ampdu ||
+		sta = b67_tx_meta_sta(tx, meta);
+		hdr = (void *)skb->data;
+		if (meta->ampdu || (sta && b67_sta_keeps(sta, hdr)) ||
 		    skb_queue_len(&tx->held[meta->slot]) < B67_TX_HELD_MAX) {
 			__set_bit(meta->slot, tx->held_pmq);
+			b67_skb_suppressed(skb,
+					   READ_ONCE(ap->dozes[meta->slot]),
+					   true);
 			b67_tx_hold(tx, meta, skb, false);
 		} else {
 			b67_tx_filter(tx, skb, meta->slot, meta->gen, done);
@@ -5247,15 +5297,20 @@ static bool b67_tx_is_to(const struct sk_buff *skb,
  * To a station that is awake: they are posted again, if there are any. Those
  * that newer ones wait for do it for what is in flight, some of which may come
  * back. Those that find no place in the queue, or TX closed, stay held, for a
- * status or b67_tx_open(). Returns whether there were suppressed ones, once
- * all have gone. Its counts are added with the lock held, as the TX statuses'
- * run at once.
+ * status or b67_tx_open(). With the pull lock held, as the pulls on another CPU
+ * would post newer ones between them: the hardware makes no A-MPDU of such a
+ * mix, and the station drops the older ones, which are behind its window, and
+ * ends the session. Returns how often one of them has been suppressed since the
+ * station's last word that it dozes, the most of all. Its counts are added with
+ * the lock held, as the TX statuses' run at once.
  */
-bool b67_tx_again(struct b67_tx *tx, struct b67_sta *sta)
+unsigned int b67_tx_again(struct b67_tx *tx, struct b67_sta *sta)
 {
+	u8 doze = READ_ONCE(tx->wl->ap.dozes[sta->slot]);
 	bool pmq = test_bit(sta->slot, tx->held_pmq);
 	bool first = test_bit(sta->slot, tx->held_first);
-	unsigned int gone = 0, again = 0, reposted = 0;
+	unsigned int gone = 0, again = 0, reposted = 0, times, most = 0, i;
+	unsigned int by[B67_TX_SUPPRESSED_MAX] = {};
 	struct sk_buff_head held;
 	struct sk_buff *skb;
 	bool flushed;
@@ -5263,7 +5318,8 @@ bool b67_tx_again(struct b67_tx *tx, struct b67_sta *sta)
 
 	if (b67_tx_blocked(tx, sta->slot) &&
 	    b67_tx_slot_pending(tx, sta->slot))
-		return false;
+		return 0;
+	spin_lock_bh(&tx->wl->pull_lock);
 	b67_tx_held_take(tx, sta->slot, &held);
 	while ((skb = __skb_dequeue(&held))) {
 		if (!b67_tx_is_to(skb, sta)) {
@@ -5271,15 +5327,18 @@ bool b67_tx_again(struct b67_tx *tx, struct b67_sta *sta)
 			ieee80211_free_txskb(tx->hw, skb);
 			continue;
 		}
+		times = b67_skb_suppressed(skb, doze, false);
+		most = max(most, times);
 		flushed = b67_skb_reposts(skb, B67_REPOST_FLUSHED);
 		err = b67_tx_frame(tx, skb, READ_ONCE(tx->allowed), sta,
 				   B67_TX_F_AGAIN);
 		if (err == -EAGAIN) {
 			__skb_queue_head(&held, skb);
 			b67_tx_held_back(tx, sta->slot, &held, pmq, first);
-			pmq = false;
 			break;
 		}
+		if (times)
+			by[min_t(unsigned int, times, ARRAY_SIZE(by)) - 1]++;
 		if (!flushed)
 			again++;
 		else if (!err)
@@ -5290,9 +5349,12 @@ bool b67_tx_again(struct b67_tx *tx, struct b67_sta *sta)
 	spin_lock_bh(&tx->lock);
 	tx->gone_frames += gone;
 	tx->again += again;
+	for (i = 0; i < ARRAY_SIZE(by); i++)
+		tx->again_by[i] += by[i];
 	tx->flushed += reposted;
 	spin_unlock_bh(&tx->lock);
-	return pmq;
+	spin_unlock_bh(&tx->wl->pull_lock);
+	return most;
 }
 
 /*
@@ -5317,7 +5379,7 @@ static void b67_tx_unpend(struct b67_tx *tx, struct sk_buff *air,
 }
 
 /*
- * To one that dozes: those of its block ack sessions stay, for b67_tx_again()
+ * To one that dozes: b67_sta_keeps() says which stay, for b67_tx_again()
  * at its wake, before newer ones. mac80211 would keep 64 of an access category
  * (STA_MAX_TX_BUFFER), drop the others, and send newer ones first, past which
  * the station takes none of the older numbers. The others are mac80211's.
@@ -5344,7 +5406,7 @@ unsigned long b67_tx_doze(struct b67_tx *tx, struct b67_sta *sta,
 		if (n++ < *dozed)
 			continue;
 		hdr = (void *)skb->data;
-		if (b67_sta_session(sta, hdr)) {
+		if (b67_sta_keeps(sta, hdr)) {
 			tids |= BIT(ieee80211_get_tid(hdr));
 			if (!air)
 				continue;
@@ -6085,6 +6147,10 @@ void b67_tx_dump(struct b67_tx *tx, struct seq_file *s)
 		   tx->filtered_retried, tx->filtered_no_buf,
 		   tx->filtered - tx->filtered_retried - tx->filtered_no_buf,
 		   tx->held_frames, tx->again, tx->dozed);
+	seq_puts(s, "posted again by the times that each was suppressed in a wake:");
+	for (i = 0; i < ARRAY_SIZE(tx->again_by); i++)
+		seq_printf(s, " %u", tx->again_by[i]);
+	seq_puts(s, "\n");
 	seq_printf(s, "packet numbers of the frames that the hardware encrypts, as posted: %u of mac80211's kept, %u new\n",
 		   tx->pn_kept, tx->pn_new);
 	seq_printf(s, "group frames held by the host: BSSes 0x%04x, %u posted after a DTIM beacon, %u dropped for room\n",
