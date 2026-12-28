@@ -712,53 +712,64 @@ static int b67_be_afecal(struct b67_wl *wl)
 }
 
 /*
+ * A frame on the air ends a run of the engine that measures the DC offsets.
+ * Stock tries it 7 times in 2 ms and goes on without a result [pmap]; with that
+ * 14 of 202 inits at 2.4 GHz had none, where up to 30 ms went by without a run
+ * that came to its end [hw]. A visit of a scan has stock's time.
+ */
+#define B67_BE_DCCAL_US			50000
+#define B67_BE_DCCAL_VISIT_US		2000
+#define B67_BE_DCCAL_POLL_US		20
+
+/*
  * The engine that measures the DC offsets, once: whether the @n registers of
- * each core, which have a bit for a gain, are all ones after it
+ * each core, which have a bit for a gain, are all ones within @us, the time
+ * that stock gives it. It takes 80 to 220 us [hw].
  */
 static bool b67_be_dccal_once(struct b67_wl *wl, const u16 *done,
 			      unsigned int n, unsigned int us)
 {
-	unsigned int core, i;
-	bool ok = true;
+	unsigned int core, i, waited;
+	bool ok = false;
 
 	b67_phy_set(wl, 0x0164, 0x8000);
 	udelay(10);
 	b67_phy_clear(wl, 0x0164, 0x8000);
-	b67_be_pause(us);
-	for (core = 0; core < B67_PHY_AX_CORES; core++)
-		for (i = 0; i < n; i++)
-			ok &= b67_phy_read(wl, done[i] + b67_be_co(core)) ==
-			      0xffff;
+	for (waited = 0; !ok && waited < us; waited += B67_BE_DCCAL_POLL_US) {
+		b67_be_pause(B67_BE_DCCAL_POLL_US);
+		ok = true;
+		for (core = 0; core < B67_PHY_AX_CORES; core++)
+			for (i = 0; i < n; i++)
+				ok &= b67_phy_read(wl, done[i] +
+						   b67_be_co(core)) == 0xffff;
+	}
 	return ok;
 }
 
-/*
- * Stock tries it 7 times while a bit of the registers of done bits is 0, and
- * goes on without a result [pmap: in each of the 16 bit 0, bit 15 or all at 0]
- */
-#define B67_BE_DCCAL_TRIES		7
-
-static void b67_be_dccal_failed(struct b67_wl *wl, const char *what)
+/* Whether to try it once more, until @end; in the kernel's log if not */
+static bool b67_be_dccal_again(struct b67_wl *wl, ktime_t end,
+			       const char *what)
 {
+	if (ktime_before(ktime_get(), end))
+		return true;
 	wl->phy_be->timeouts++;
 	dev_warn(&wl->core->dev, "PHY: no DC offsets of the %s\n", what);
+	return false;
 }
 
 /* Of the ADCs [T 823192-823240] */
 static void b67_be_dccal_run(struct b67_wl *wl, unsigned int us)
 {
 	static const u16 done[] = { 0x0759, 0x075a, 0x35a0, 0x35a1 };
-	unsigned int i, core;
+	ktime_t end = ktime_add_us(ktime_get(), wl->phy_be->dccal_us);
+	unsigned int core;
 
-	for (i = 0; i < B67_BE_DCCAL_TRIES; i++) {
-		if (b67_be_dccal_once(wl, done, ARRAY_SIZE(done), us))
-			return;
+	while (!b67_be_dccal_once(wl, done, ARRAY_SIZE(done), us) &&
+	       b67_be_dccal_again(wl, end, "ADCs"))
 		for (core = 0; core < B67_PHY_AX_CORES; core++) {
 			b67_phy_set(wl, 0x0754 + b67_be_co(core), 0x0001);
 			b67_phy_clear(wl, 0x0754 + b67_be_co(core), 0x0001);
 		}
-	}
-	b67_be_dccal_failed(wl, "ADCs");
 }
 
 /*
@@ -769,8 +780,8 @@ static void b67_be_dccal_dcoe(struct b67_wl *wl, u16 chanspec)
 {
 	static const u16 done[] = { 0x1760, 0x1761, 0x1762, 0x176e };
 	unsigned int us = b67_chanspec_bw(chanspec) >= 2 ? 700 : 300;
-	unsigned int core, i;
-	bool ok = false;
+	unsigned int core;
+	ktime_t end;
 
 	/*
 	 * Stock leaves the front end on, and its measurement fails at times.
@@ -795,15 +806,14 @@ static void b67_be_dccal_dcoe(struct b67_wl *wl, u16 chanspec)
 		b67_phy_set(wl, 0x0745 + co, 0x0001);
 		b67_phy_clear(wl, 0x07c7 + co, 0x8000);
 	}
-	for (i = 0; i < B67_BE_DCCAL_TRIES && !ok; i++) {
+	end = ktime_add_us(ktime_get(), wl->phy_be->dccal_us);
+	do {
 		for (core = 0; core < B67_PHY_AX_CORES; core++) {
 			b67_phy_set(wl, 0x07cd + b67_be_co(core), 0x8000);
 			b67_phy_clear(wl, 0x07cd + b67_be_co(core), 0x8000);
 		}
-		ok = b67_be_dccal_once(wl, done, ARRAY_SIZE(done), us);
-	}
-	if (!ok)
-		b67_be_dccal_failed(wl, "gains");
+	} while (!b67_be_dccal_once(wl, done, ARRAY_SIZE(done), us) &&
+		 b67_be_dccal_again(wl, end, "gains"));
 	b67_be_front_end(wl, true);
 	for (core = 0; core < B67_PHY_AX_CORES; core++)
 		b67_phy_set(wl, 0x0754 + b67_be_co(core), 0x0010);
@@ -1763,6 +1773,8 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running,
 		list = b67_be_switch_list(be, cs);
 	be->chanspec = chanspec;
 	be->timeouts = 0;
+	be->dccal_us = how == B67_PHY_AX_SWITCH_VISIT ? B67_BE_DCCAL_VISIT_US :
+							B67_BE_DCCAL_US;
 	be->run = 0;
 	be->ring_n = 0;
 	be->crs = 0;

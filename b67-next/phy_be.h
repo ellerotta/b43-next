@@ -86,6 +86,7 @@ struct b67_phy_be {
 	int vco_gain;
 	s16 tssi[B67_PHY_AX_CORES];	/* The idle TSSI */
 	unsigned int timeouts;
+	unsigned int dccal_us;		/* For the DC offsets */
 	/* The board's PAs (phy_be_power.c), if its NVM has them */
 	bool pa_known;
 	s8 power;			/* Of the strongest rate, in 0.25 dBm */
