@@ -200,6 +200,8 @@ int b67_be_rfseq(struct b67_wl *wl, u16 trigger)
 		    B67_PHY_AX_RFSEQ_MODE_CORES | B67_PHY_AX_RFSEQ_MODE_TROVER);
 	b67_phy_set(wl, B67_PHY_AX_RFSEQ_TRIGGER, trigger);
 	err = b67_be_poll(wl, B67_PHY_AX_RFSEQ_STATUS, trigger, 0, 10, 20000);
+	if (trigger == B67_BE_RFSEQ_RESET2RX)
+		wl->phy_be->seq_stuck = err;
 	b67_phy_rmw(wl, B67_PHY_AX_TBL_GATE, gate, was);
 	udelay(1);
 	b67_be_fgc_end(wl, wepctl);
@@ -1179,7 +1181,15 @@ static int b67_be_pair_cal(struct b67_wl *wl)
 			 left);
 	}
 	err = b67_be_run_list(wl, b67_be_pair_end);
-	return err ?: b67_be_pair_tables(wl, false);
+	if (!err)
+		err = b67_be_pair_tables(wl, false);
+	/*
+	 * With its first sum of samples stock sets these for good; up to
+	 * 80 MHz they are 0x2e, as the init has them [pmap], [T160 54.017071]
+	 */
+	b67_phy_rmw(wl, 0x06f7, 0x00ff, 0x002d);
+	b67_phy_rmw(wl, 0x08f7, 0x00ff, 0x002c);
+	return err;
 }
 
 static int b67_be_call(struct b67_wl *wl, unsigned int fn, u16 arg)
@@ -1773,6 +1783,8 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running,
 		list = b67_be_switch_list(be, cs);
 	be->chanspec = chanspec;
 	be->timeouts = 0;
+	be->seq_stuck = false;
+	be->tone_stuck = false;
 	be->dccal_us = how == B67_PHY_AX_SWITCH_VISIT ? B67_BE_DCCAL_VISIT_US :
 							B67_BE_DCCAL_US;
 	be->run = 0;
@@ -1789,12 +1801,12 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running,
 		      bw[b67_chanspec_bw(chanspec)]);
 
 	err = b67_be_run_list(wl, list ?: cs->init);
-	if (err) {
-		dev_err(&core->dev, "PHY %s chanspec 0x%04x failed (%d): no TX\n",
-			list ? "switch to" : "init of", chanspec, err);
-		b67_be_abort(wl);
-		be->chanspec = 0;
-		return err;
+	if (err)
+		goto fail;
+	/* 160 MHz has others of its own (b67_be_pair_cal()) */
+	if (!b67_be_is_160(chanspec)) {
+		b67_phy_rmw(wl, 0x06f7, 0x00ff, 0x002e);
+		b67_phy_rmw(wl, 0x08f7, 0x00ff, 0x002e);
 	}
 
 	/* The loop of the TX power off while its tables change */
@@ -1806,6 +1818,12 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running,
 	if (list && cs->rest)
 		b67_be_run_list(wl, cs->rest);
 	b67_phy_be_txcal_load(wl);
+	b67_phy_be_rxcal(wl, how);
+	/* The calibrations did not get the radio back to receive */
+	if (be->seq_stuck || be->tone_stuck) {
+		err = -ETIMEDOUT;
+		goto fail;
+	}
 	/* Those of this board's PAs in place of the captured board's */
 	if (be->pa_known)
 		b67_phy_be_power_tables(wl);
@@ -1821,6 +1839,13 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running,
 		 be->rccal, be->vco_gain, be->tssi[0], be->tssi[1],
 		 be->timeouts);
 	return 0;
+
+fail:
+	dev_err(&core->dev, "PHY %s chanspec 0x%04x failed (%d): no TX\n",
+		list ? "switch to" : "init of", chanspec, err);
+	b67_be_abort(wl);
+	be->chanspec = 0;
+	return err;
 }
 
 static int b67_phy_be_init_chanspec(struct b67_wl *wl, u16 chanspec)
@@ -1979,6 +2004,7 @@ static void b67_phy_be_dump(struct b67_wl *wl, struct seq_file *s)
 	seq_printf(s, "PA parameters %s\n", be->pa_known ? "of the board's NVM" :
 		   "not known, TX power held lower");
 	b67_phy_be_txcal_dump(wl, s);
+	b67_phy_be_rxcal_dump(wl, s);
 	seq_printf(s, "TX power loop 0x%04x 0x%04x, target 0x%04x, class 0x%04x\n",
 		   est[0], est[1], b67_phy_read(wl, B67_PHY_AX_TPC_TARGET),
 		   b67_phy_read(wl, B67_PHY_AX_CLASSCTL));

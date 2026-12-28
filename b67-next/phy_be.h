@@ -74,7 +74,36 @@ struct b67_be_txcal {
 	s16 lo[B67_PHY_AX_CORES], was_lo[B67_PHY_AX_CORES];
 	/* Between I and Q, as the tap of the filter that corrects it */
 	s16 delay[B67_PHY_AX_CORES], was_delay[B67_PHY_AX_CORES];
+	/* On the way into the receiver, which its calibration takes */
+	int rx_err;
+	s16 rx_iq[B67_PHY_AX_CORES][2], rx_lo[B67_PHY_AX_CORES];
 };
+
+/* The same of the receiver */
+struct b67_be_rxcal {
+	u16 chanspec;
+	bool used;
+	int err;
+	unsigned int us;
+	s16 iq[B67_PHY_AX_CORES][2], was_iq[B67_PHY_AX_CORES][2];
+	/* Between I and Q, in 1/256 of a sample */
+	s8 delay[B67_PHY_AX_CORES], was_delay[B67_PHY_AX_CORES];
+	u8 index[B67_PHY_AX_CORES];	/* The TX gain that it took */
+};
+
+/* What a calibration changes; the last two are the same for each RF core */
+struct b67_be_cal_regs {
+	const u16 *phy, *core, *radio;
+	u8 phys, cores, radios;
+};
+
+/* The words of a TX gain in table 0x07 */
+#define B67_BE_GAINS			3
+
+/* What the parameter be_cal turns on */
+#define B67_BE_CAL_RUN			0x1	/* Measure, and report it */
+#define B67_BE_CAL_USE			0x2	/* and use it */
+extern unsigned int b67_modparam_be_cal;
 
 /* The state of the BCM6764's PHY, struct b67_wl's phy_be */
 struct b67_phy_be {
@@ -86,6 +115,8 @@ struct b67_phy_be {
 	int vco_gain;
 	s16 tssi[B67_PHY_AX_CORES];	/* The idle TSSI */
 	unsigned int timeouts;
+	/* The last way back to receive, the last tone's stop did not end */
+	bool seq_stuck, tone_stuck;
 	unsigned int dccal_us;		/* For the DC offsets */
 	/* The board's PAs (phy_be_power.c), if its NVM has them */
 	bool pa_known;
@@ -95,6 +126,7 @@ struct b67_phy_be {
 	      [B67_BE_PA_PARAMS];
 	u16 est[3 * B67_BE_EST_CELLS];	/* A table while it is made */
 	struct b67_be_txcal txcal;	/* The last one */
+	struct b67_be_rxcal rxcal;
 	/* The periodic jobs (phy_be_watch.c), under the mutex */
 	struct delayed_work work;
 	unsigned long due;		/* The next tick, in jiffies */
@@ -119,6 +151,7 @@ struct b67_phy_be {
 
 /* The generator of the calibration's and the idle TSSI's tones [T 825788] */
 #define B67_BE_TONE_CTL			0x0460
+#define  B67_BE_TONE_CTL_START		0x0001
 #define  B67_BE_TONE_CTL_STOP		0x0002
 
 /* The RF sequencer's sequences [T 759638], [T 818773], [T 824731] */
@@ -137,9 +170,24 @@ int b67_be_poll(struct b67_wl *wl, u16 reg, u16 mask, u16 val,
 		unsigned int us, unsigned int tries);
 int b67_be_rfseq(struct b67_wl *wl, u16 trigger);
 void b67_be_reset_cca(struct b67_wl *wl);
+u16 *b67_be_cal_save(struct b67_wl *wl, const struct b67_be_cal_regs *regs);
+void b67_be_cal_restore(struct b67_wl *wl, const struct b67_be_cal_regs *regs,
+			u16 *old);
+void b67_be_cal_clocks(struct b67_wl *wl);
+u16 b67_be_cal_gain_cell(struct b67_wl *wl, unsigned int index, u16 *gain);
+void b67_be_cal_gain(struct b67_wl *wl, unsigned int core, const u16 *gain,
+		     u16 bbmult);
+void b67_be_cal_bbmult(struct b67_wl *wl, unsigned int core, u16 val);
+void b67_be_cal_tone(struct b67_wl *wl, int step, unsigned int amplitude);
+int b67_be_cal_tone_start(struct b67_wl *wl, bool engine);
+int b67_be_cal_tone_stop(struct b67_wl *wl, bool engine);
 void b67_phy_be_txcal(struct b67_wl *wl, enum b67_phy_ax_switch how);
 void b67_phy_be_txcal_load(struct b67_wl *wl);
+int b67_phy_be_txcal_to_rx(struct b67_wl *wl, u16 (*cells)[3], bool on);
 void b67_phy_be_txcal_dump(struct b67_wl *wl, struct seq_file *s);
+void b67_phy_be_rxcal(struct b67_wl *wl, enum b67_phy_ax_switch how);
+void b67_phy_be_rxcal_load(struct b67_wl *wl);
+void b67_phy_be_rxcal_dump(struct b67_wl *wl, struct seq_file *s);
 void b67_phy_be_table(struct b67_wl *wl, u16 id, u16 offset, unsigned int n,
 		      const u16 *words);
 void b67_phy_be_power_init(struct b67_wl *wl);
