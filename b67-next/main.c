@@ -5166,8 +5166,8 @@ static void b67_watch_slots(char *buf, size_t size,
  * wedged the MAC either way (rc.c's ax_txbf); with this, a beamformee's report
  * wedges it once at most. The line names every slot that had them: which
  * station's sounding wedged the MAC is not known here. A microcode fatal
- * error (@fatal) is such a wedge, seen at once. The 802.11be cores' UL OFDMA,
- * which has not run on the hardware, goes the same way.
+ * error (@fatal) is such a wedge, seen at once. The 802.11be cores' UL OFDMA
+ * goes the same way.
  */
 static void b67_watch_txbf(struct b67_wl *wl, bool fatal)
 {
@@ -8472,10 +8472,7 @@ static const struct b67_chip b67_chips[] = {
 		.qt		= &b67_qt_ax,
 		.phy		= &b67_phy_ax_ops,
 	},
-	/*
-	 * The BCM6764: with the capabilities that ran on the 2.4 GHz radio alone;
-	 * the 5 GHz one has not run on hardware yet
-	 */
+	/* The BCM6764, with the capabilities that have run on it */
 	{
 		.chip_id	= BCMN_CHIP_ID_BCM6764_5G,
 		.core_rev	= 139,
