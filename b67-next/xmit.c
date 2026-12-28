@@ -5167,12 +5167,17 @@ bool b67_tx_status(struct b67_tx *tx, struct sk_buff_head *done,
 	b67_tx_frames(tx, &group);
 	/*
 	 * Those that waited behind 0x24's, after any that went there again: the
-	 * statuses above alone put them in the list
+	 * statuses above alone put them in the list. A station that dozes again
+	 * by now would not hear them but after a DTIM, too.
 	 */
 	if (!skb_queue_empty(&tx->group_out)) {
 		spin_lock_bh(&tx->lock);
 		skb_queue_splice_init(&tx->group_out, &group);
 		spin_unlock_bh(&tx->lock);
+		if (!bitmap_empty(tx->wl->ap.dozing, B67_STAS))
+			skb_queue_walk(&group, skb)
+				IEEE80211_SKB_CB(skb)->flags |=
+					IEEE80211_TX_CTL_SEND_AFTER_DTIM;
 		b67_tx_frames(tx, &group);
 	}
 	return left;
