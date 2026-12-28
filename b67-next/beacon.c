@@ -6282,10 +6282,18 @@ void b67_ap_dump(struct b67_wl *wl, struct seq_file *s)
 	seq_printf(s, "AMT rows of an address in two slots, moved: %u\n",
 		   ap->rows_moved);
 	b67_slots_dump(wl, s);
-	if (wl->chip->be)
-		b67_dump_tpl(wl, s, b67_tpl(wl, first->idx) - B67_TPL_BE_LEN,
-			     B67_TPL_BE_LEN);
-	b67_dump_tpl(wl, s, b67_tpl(wl, first->idx),
-		     B67_TPL_HDR + first->beacon.len);
+	/*
+	 * Not while the MAC runs: on a BCM6764 one read of the template RAM in
+	 * some 10^5 then never ends, and the CPU stays in it
+	 */
+	if (b67_home(wl) && !b67_mac_suspend(wl)) {
+		if (wl->chip->be)
+			b67_dump_tpl(wl, s,
+				     b67_tpl(wl, first->idx) - B67_TPL_BE_LEN,
+				     B67_TPL_BE_LEN);
+		b67_dump_tpl(wl, s, b67_tpl(wl, first->idx),
+			     B67_TPL_HDR + first->beacon.len);
+		b67_mac_resume(wl);
+	}
 	mutex_unlock(&wl->mutex);
 }
