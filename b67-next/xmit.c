@@ -2214,9 +2214,19 @@ void b67_tx_pause(struct b67_tx *tx)
 
 void b67_tx_unpause(struct b67_tx *tx)
 {
+	unsigned int slot;
+
 	spin_lock_bh(&tx->lock);
 	tx->paused = false;
+	/* Newer frames wait for the held ones from now on: none went in it */
+	for_each_set_bit(slot, tx->held_first, B67_STAS)
+		tx->held_since[slot] = jiffies;
 	spin_unlock_bh(&tx->lock);
+}
+
+bool b67_tx_paused(const struct b67_tx *tx)
+{
+	return READ_ONCE(tx->paused);
 }
 
 /*

@@ -1042,11 +1042,13 @@ static bool b67_tx_one(struct b67_wl *wl, struct ieee80211_sta *sta,
 		       struct sk_buff *skb, unsigned int flags)
 {
 	struct b67_sta *s = sta ? b67_sta_priv(sta) : NULL;
+	/* That of a recalibration, whose visit begins and ends within a pause */
+	bool wait = b67_tx_paused(wl->tx);
 	u16 visit = READ_ONCE(wl->visit);
 
 	if (sta)
 		b67_agg_ask(wl, sta, skb);
-	if (visit)
+	if (visit && !wait)
 		return b67_visit_tx(wl, skb, visit);
 	if (modparam_ax_tpc)
 		b67_tx_tpc(wl, skb);
@@ -5442,8 +5444,11 @@ static void b67_tx_watch(struct wiphy *wiphy, struct wiphy_work *work)
 			b67_watch_stall(wl, &p, why, now);
 	}
 	w->fault = fault;
-	if (w->state == B67_WATCH_ON)
-		b67_watch_arm(wl, msecs_to_jiffies(B67_TX_WATCH_MS));
+	if (w->state != B67_WATCH_ON)
+		return;
+	if (!fault && !w->stalled)
+		b67_recalibrate(wl);
+	b67_watch_arm(wl, msecs_to_jiffies(B67_TX_WATCH_MS));
 }
 
 /*
@@ -10897,33 +10902,14 @@ static void b67_groups_out(struct b67_wl *wl)
 }
 
 /*
- * A visit of another channel for a scan of mac80211's (mac-bringup.md 12.1):
- * no frame leaves but the probe requests of an active scan (b67_visit_tx()),
- * and the beacons stop, from the first visit to the way back, which is
- * b67_set_chanspec() to the chanspec; the frames of the PHY's chanspec leave
- * first. The PHY gets neither a calibration nor the stored results: stock's
- * visits run on the calibration of the chanspec before
- * (phy/calibration.md 8), and transmit on it (phy/channels.md E5). With
- * ax_active_scan, the TX power is mac80211's limit of the visited channel.
- * If the frames do not leave in time, the core stays where it was, with no
- * TX; after a failed switch, it receives nothing until the way back.
+ * The core stops to send, also beacons, for a visit or to come back as from
+ * one: with the mutex held, but for the wait for the frames that are posted.
+ * If they do not leave in time, it goes on where it was.
  */
-int b67_visit(struct b67_wl *wl, u16 chanspec, int power)
+static int b67_visit_leave(struct b67_wl *wl)
 {
 	unsigned int pending;
-	bool ready = false, home;
-	int err;
 
-	if (!wl->phy->known(chanspec))
-		return -EINVAL;
-	b67_groups_out(wl);
-	mutex_lock(&wl->mutex);
-	err = 0;
-	if (!wl->up || chanspec == b67_phy_chanspec(wl))
-		goto out;
-	err = -ENETDOWN;
-	if (!wl->tuned)
-		goto out;
 	/* Those of the visit before have left by the end of the wait */
 	b67_tx_visit(wl->tx, 0);
 	if (!wl->visit) {
@@ -10938,12 +10924,47 @@ int b67_visit(struct b67_wl *wl, u16 chanspec, int power)
 	pending = b67_tx_wait(wl->tx, B67_TX_WAIT_ALL, -1,
 			      usecs_to_jiffies(B67_VISIT_DRAIN_US));
 	mutex_lock(&wl->mutex);
-	if (pending) {
-		err = -EBUSY;
-		if (!wl->visit)
-			goto back;
-		goto out;
+	if (!pending)
+		return 0;
+	if (!wl->visit) {
+		if (wl->ap.on)
+			b67_ap_hold(wl, false);
+		b67_tx_open(wl);
+		b67_ap_returned(wl);
 	}
+	return -EBUSY;
+}
+
+/*
+ * A visit of another channel for a scan of mac80211's (mac-bringup.md 12.1):
+ * no frame leaves but the probe requests of an active scan (b67_visit_tx()),
+ * and the beacons stop, from the first visit to the way back, which is
+ * b67_set_chanspec() to the chanspec; the frames of the PHY's chanspec leave
+ * first. The PHY gets neither a calibration nor the stored results: stock's
+ * visits run on the calibration of the chanspec before
+ * (phy/calibration.md 8), and transmit on it (phy/channels.md E5). With
+ * ax_active_scan, the TX power is mac80211's limit of the visited channel.
+ * If the frames do not leave in time, the core stays where it was, with no
+ * TX; after a failed switch, it receives nothing until the way back.
+ */
+int b67_visit(struct b67_wl *wl, u16 chanspec, int power)
+{
+	bool ready = false, home;
+	int err;
+
+	if (!wl->phy->known(chanspec))
+		return -EINVAL;
+	b67_groups_out(wl);
+	mutex_lock(&wl->mutex);
+	err = 0;
+	if (!wl->up || chanspec == b67_phy_chanspec(wl))
+		goto out;
+	err = -ENETDOWN;
+	if (!wl->tuned)
+		goto out;
+	err = b67_visit_leave(wl);
+	if (err)
+		goto out;
 	/* From here on, the way back is needed: it sets the power's level */
 	b67_survey_end(wl, false);
 	home = !wl->visit;
@@ -10983,11 +11004,6 @@ int b67_visit(struct b67_wl *wl, u16 chanspec, int power)
 	mutex_unlock(&wl->mutex);
 	return 0;
 
-back:
-	if (wl->ap.on)
-		b67_ap_hold(wl, false);
-	b67_tx_open(wl);
-	b67_ap_returned(wl);
 out:
 	if (err)
 		wl->visit_errs++;
@@ -11147,6 +11163,48 @@ int b67_set_chanspec(struct b67_wl *wl, u16 chanspec, int power)
 	wl->switches++;
 	wl->switch_us_max = max(wl->switch_us_max, us);
 	return 0;
+}
+
+/*
+ * The PHY's calibration anew where that is due, on the way back from a visit
+ * that did not go anywhere. With the wiphy's lock, and not while mac80211 scans
+ * or moves the BSS. If the frames do not leave in time, it is tried again after
+ * the next reading of the temperature; a switch that fails is a fault for the
+ * watch, which has called this.
+ */
+void b67_recalibrate(struct b67_wl *wl)
+{
+	bool due;
+	int err;
+
+	if (!wl->phy->recal || wl->scan)
+		return;
+	mutex_lock(&wl->mutex);
+	due = wl->up && b67_home(wl) && !wl->ap.moved && !wl->ap.ofdma.next &&
+	      wl->phy->recal(wl);
+	mutex_unlock(&wl->mutex);
+	if (!due)
+		return;
+	/*
+	 * mac80211, which knows of no visit, goes on to send: its frames wait.
+	 * Those posted leave with the beacons still on, which the group frames
+	 * need.
+	 */
+	b67_tx_pause(wl->tx);
+	b67_tx_wait(wl->tx, B67_TX_WAIT_ALL, -1,
+		    msecs_to_jiffies(B67_FLUSH_MS));
+	b67_groups_out(wl);
+	mutex_lock(&wl->mutex);
+	err = b67_visit_leave(wl);
+	if (!err) {
+		wl->visit_power = b67_power_now(wl);
+		WRITE_ONCE(wl->visit, wl->chanspec);
+	}
+	mutex_unlock(&wl->mutex);
+	if (err)
+		b67_tx_resume(wl);
+	else
+		b67_set_chanspec(wl, wl->chanspec, wl->power);
 }
 
 void b67_unprepare(struct b67_wl *wl)

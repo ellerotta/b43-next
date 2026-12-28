@@ -162,6 +162,10 @@ struct b67_phy_be {
 	u8 crs_init;
 	unsigned int desense_steps;
 	int temp, temp_max;		/* In millidegrees C */
+	int temp_cal;			/* After the calibration, or INT_MIN */
+	bool recal;			/* The next way back measures anew */
+	unsigned int recal_run;		/* temp_runs at the last try of it */
+	unsigned int recals;		/* Because of the temperature */
 	unsigned int noise_runs, noise_misses, crs_moves;
 	unsigned int temp_runs, temp_misses, watch_errs;
 };
@@ -227,6 +231,7 @@ void b67_phy_be_watch_init(struct b67_phy_be *be);
 void b67_phy_be_watch_start(struct b67_wl *wl);
 void b67_phy_be_watch_stop(struct b67_wl *wl);
 void b67_phy_be_watch_switch(struct b67_wl *wl, bool visit);
+bool b67_phy_be_recal(struct b67_wl *wl);
 void b67_phy_be_watch_dump(struct b67_wl *wl, struct seq_file *s);
 
 #endif /* B67_PHY_BE_H_ */

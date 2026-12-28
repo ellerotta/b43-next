@@ -141,6 +141,7 @@ void b67_down(struct b67_wl *wl, enum b67_down_how how);
 void b67_set_filter(struct b67_wl *wl, u32 filter);
 void b67_filter_update(struct b67_wl *wl);
 int b67_set_chanspec(struct b67_wl *wl, u16 chanspec, int power);
+void b67_recalibrate(struct b67_wl *wl);
 int b67_visit(struct b67_wl *wl, u16 chanspec, int power);
 void b67_survey_begin(struct b67_wl *wl, u16 chanspec);
 void b67_survey_end(struct b67_wl *wl, bool again);

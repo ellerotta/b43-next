@@ -64,6 +64,8 @@ struct b67_phy_ops {
 	void (*watch_start)(struct b67_wl *wl);
 	void (*watch_stop)(struct b67_wl *wl);
 	void (*watch_switch)(struct b67_wl *wl, bool visit);
+	/* Whether the way back from a visit is to calibrate anew; or NULL */
+	bool (*recal)(struct b67_wl *wl);
 	void (*watch_dump)(struct b67_wl *wl, struct seq_file *s);
 
 	/* The BSS colours */

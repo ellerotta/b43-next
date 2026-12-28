@@ -1838,6 +1838,13 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running,
 		b67_phy_rmw(wl, 0x08f7, 0x00ff, 0x002e);
 	}
 
+	if (be->recal && how == B67_PHY_AX_SWITCH_BACK) {
+		how = B67_PHY_AX_SWITCH_STORE;
+		dev_info(&core->dev, "PHY: calibrated at %d degrees C, now at %d: again\n",
+			 be->temp_cal / 1000, be->temp / 1000);
+		be->recals++;
+	}
+	be->recal = false;
 	/* The loop of the TX power off while its tables change */
 	b67_be_carrier_search(wl, true);
 	loop = b67_phy_read(wl, B67_PHY_AX_TPC) & B67_PHY_AX_TPC_ON;
@@ -2074,6 +2081,7 @@ const struct b67_phy_ops b67_phy_be_ops = {
 	.watch_start		= b67_phy_be_watch_start,
 	.watch_stop		= b67_phy_be_watch_stop,
 	.watch_switch		= b67_phy_be_watch_switch,
+	.recal			= b67_phy_be_recal,
 	.watch_dump		= b67_phy_be_watch_dump,
 	.bss_color		= b67_phy_be_bss_color,
 	.bss_color_write	= b67_phy_ax_bss_color_write,

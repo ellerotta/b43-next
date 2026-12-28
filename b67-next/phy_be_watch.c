@@ -22,20 +22,26 @@
 
 #define B67_BE_JOB_NOISE		0x1	/* Measure the noise */
 #define B67_BE_JOB_CRS			0x2	/* and set the thresholds */
-#define B67_BE_JOB_TEMP			0x4	/* Read the temperature */
+#define B67_BE_JOB_TEMP			0x4	/* Calibrate by the temperature */
 #define B67_BE_JOB_DESENSE		0x8	/* Less gain under interference */
 
-static unsigned int b67_modparam_be_watch = B67_BE_JOB_NOISE | B67_BE_JOB_CRS;
+static unsigned int b67_modparam_be_watch = B67_BE_JOB_NOISE | B67_BE_JOB_CRS |
+					    B67_BE_JOB_TEMP;
 module_param_named(be_watch, b67_modparam_be_watch, uint, 0444);
 MODULE_PARM_DESC(be_watch,
-		 "BCM6764 PHY's periodic jobs: 1 measures the noise, 2 also has the CCA's thresholds follow it, 4 reads the temperature, 8 lowers the sensitivity under interference (default 3)");
+		 "BCM6764 PHY's periodic jobs: 1 measures the noise, 2 also has the CCA's thresholds follow it, 4 reads the temperature and calibrates anew when it has changed by 25 degrees, 8 lowers the sensitivity under interference (default 7)");
 
 /*
- * Stock's tick [T 1130651-1151995], and the temperature's, each 10th: 10.24 s
- * in all captures, 53 times from 1026 s on in that of 2026-12-23 18:20
+ * Stock's tick [T 1130651-1151995]. At each 10th it reads the temperature, in
+ * all captures; for its calibration it looks at that each 120 s, by the state
+ * of its driver on a running router. Here it is in between, for the MAC stops
+ * for a reading.
  */
 #define B67_BE_TICK_MS			1024
-#define B67_BE_TEMP_TICKS		10
+#define B67_BE_TEMP_TICKS		30
+
+/* The change of it that has stock calibrate anew, by the same state */
+#define B67_BE_TEMP_CAL_MDEG		25000
 
 /*
  * The first tick after an up or a switch: b67_set_chanspec() has the core
@@ -828,10 +834,29 @@ static void b67_be_temp_tick(struct b67_wl *wl)
 		be->temp_max = be->temp_runs ? max(be->temp_max, be->temp) :
 					       be->temp;
 		be->temp_runs++;
+		if (be->temp_cal == INT_MIN)
+			be->temp_cal = be->temp;
 	} else {
 		be->temp_misses++;
 	}
 	b67_mac_resume(wl);
+}
+
+/*
+ * Whether the calibration is of another temperature, once for each reading of
+ * it. With the mutex held.
+ */
+bool b67_phy_be_recal(struct b67_wl *wl)
+{
+	struct b67_phy_be *be = wl->phy_be;
+
+	be->recal = (b67_modparam_be_cal & B67_BE_CAL_USE) &&
+		    be->txcal.chanspec && be->temp_cal != INT_MIN &&
+		    abs(be->temp - be->temp_cal) >= B67_BE_TEMP_CAL_MDEG;
+	if (!be->recal || be->recal_run == be->temp_runs)
+		return false;
+	be->recal_run = be->temp_runs;
+	return true;
 }
 
 /**************************************************
@@ -942,9 +967,9 @@ void b67_phy_be_watch_dump(struct b67_wl *wl, struct seq_file *s)
 		   be->desense.count, be->desense.count_max, be->desense_steps,
 		   b67_stas_weakest_signal(wl));
 	if (be->temp_runs)
-		seq_printf(s, "temperature %d, highest %d millidegrees C, %u readings, %u not done in time\n",
-			   be->temp, be->temp_max, be->temp_runs,
-			   be->temp_misses);
+		seq_printf(s, "temperature %d, highest %d, at the calibration %d millidegrees C, %u readings, %u not done in time, %u calibrations for it\n",
+			   be->temp, be->temp_max, be->temp_cal, be->temp_runs,
+			   be->temp_misses, be->recals);
 	seq_printf(s, "MAC not suspended %u times\n", be->watch_errs);
 	mutex_unlock(&wl->mutex);
 }

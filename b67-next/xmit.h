@@ -229,6 +229,7 @@ void b67_tx_allow(struct b67_tx *tx, u16 chanspec);
 void b67_tx_visit(struct b67_tx *tx, u16 chanspec);
 void b67_tx_pause(struct b67_tx *tx);
 void b67_tx_unpause(struct b67_tx *tx);
+bool b67_tx_paused(const struct b67_tx *tx);
 bool b67_tx_waits(const struct b67_tx *tx);
 struct sk_buff *b67_tx_waited(struct b67_tx *tx);
 bool b67_tx_room(struct b67_tx *tx, unsigned int ac);

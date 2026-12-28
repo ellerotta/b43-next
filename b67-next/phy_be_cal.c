@@ -727,6 +727,9 @@ void b67_phy_be_txcal(struct b67_wl *wl, enum b67_phy_ax_switch how)
 	    how == B67_PHY_AX_SWITCH_VISIT ||
 	    (how == B67_PHY_AX_SWITCH_BACK && res->chanspec == be->chanspec))
 		return;
+	/* The next tick has the temperature that this one is of */
+	be->temp_cal = INT_MIN;
+	be->ticks = 0;
 	memset(res, 0, sizeof(*res));
 	step = b67_chanspec_bw(be->chanspec) == 3 ? 4 : 8;
 	b67_be_reset_cca(wl);
