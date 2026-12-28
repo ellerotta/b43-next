@@ -478,6 +478,117 @@ static void b67_be_rccal(struct b67_wl *wl)
 }
 
 #define B67_BE_R_PLL			0x0840	/* Radio; bit 0: it locks */
+#define B67_BE_R_VCO			0x0841
+#define B67_BE_R_VCO_OUT		0x083f	/* What 0x0843 selects */
+
+/* The VCO's cycles with its voltage held at @level, in some 100 us */
+static u32 b67_be_vco_count(struct b67_wl *wl, u16 level)
+{
+	u16 low;
+
+	b67_radio_rmw(wl, 0x0820, 0x000f, level);
+	b67_radio_set(wl, B67_BE_R_VCO, 0x0020);
+	b67_be_pause(101);
+	b67_radio_clear(wl, B67_BE_R_VCO, 0x0020);
+	b67_radio_rmw(wl, 0x0843, 0xf800, 0x1000);
+	b67_be_pause(110);
+	low = b67_radio_read(wl, B67_BE_R_VCO_OUT);
+	b67_radio_rmw(wl, 0x0843, 0xf800, 0x1800);
+	b67_be_pause(110);
+	return (u32)b67_radio_read(wl, B67_BE_R_VCO_OUT) << 16 | low;
+}
+
+/*
+ * How far the counts at the two levels are apart: 103 to 111 at 2.4 GHz and 120
+ * to 152 at 5 GHz in the captures, and what stock's code has sane codes for
+ */
+#define B67_BE_VCO_GAIN_2G		108
+#define B67_BE_VCO_GAIN_5G		144
+#define B67_BE_VCO_GAIN_MIN		85
+#define B67_BE_VCO_GAIN_MAX		200
+
+/*
+ * The PLL's currents for the VCO's gain, so that the loop is as wide with any:
+ * the codes of the registers 0x0826, 0x0823 and 0x0824, both halves of 0x0821,
+ * and 0x0822. The factors are a fit, @freq being 20/9 of that of a channel at
+ * 2.4 GHz. All 37 runs in the captures have these codes, and of stock's for
+ * the gains of 85 to 200 at seven channels [pmap] 16 of 4025 are 1 off.
+ */
+static void b67_be_vco_codes(unsigned int gain, unsigned int freq, u8 *codes)
+{
+	codes[0] = (14122 * freq / gain - 50000) / 100000;
+	codes[1] = (11288 * freq / gain - 50000) / 100000;
+	codes[2] = min((1895660 * gain / freq - 980) / 1000, 63U);
+	codes[3] = (929080 * gain / freq - 960) / 1000;
+	codes[4] = (965780 * gain / freq - 1930) / 1000;
+}
+
+/*
+ * The VCO [T 801807-802030]: the radio looks for its band, and the driver then
+ * holds that and counts at two voltages for the gain between them.
+ */
+static void b67_be_vcocal(struct b67_wl *wl)
+{
+	u16 chanspec = wl->phy_be->chanspec;
+	bool is_2g = b67_chanspec_2g(chanspec);
+	unsigned int freq = 5 * (chanspec & 0x00ff);
+	unsigned int core;
+	u8 codes[5];
+	int gain;
+
+	b67_radio_set(wl, 0x0890, 0x0200);
+	b67_radio_clear(wl, 0x0842, 0x1fff);
+	b67_radio_clear(wl, B67_BE_R_VCO, 0x001e);
+	b67_radio_write(wl, 0x0847, is_2g ? 0x03c0 : 0x0400);
+	b67_radio_rmw(wl, B67_BE_R_VCO, 0x0081, 0x0001);
+	b67_be_pause(11);
+	b67_radio_set(wl, B67_BE_R_VCO, 0x0080);
+	/* b67_be_vcocal_done() looks again after it, and that one counts */
+	b67_be_poll(wl, B67_BE_RADIO | B67_BE_R_PLL, 0x0001, 0x0001, 100, 10);
+	b67_be_pause(120);
+	b67_radio_rmw(wl, 0x0843, 0xf800, 0x0800);
+	b67_be_pause(100);
+
+	b67_radio_rmw(wl, B67_BE_R_VCO, 0x0007, 0x0006);
+	b67_radio_rmw(wl, 0x0842, 0x1fff, 0x1000 |
+		      (b67_radio_read(wl, B67_BE_R_VCO_OUT) & 0x0fff));
+	b67_radio_write(wl, 0x0847, 0x1f40);
+	gain = b67_be_vco_count(wl, 3);
+	gain = b67_be_vco_count(wl, 5) - gain;
+	b67_radio_rmw(wl, 0x0820, 0x000f, 0x0004);
+	b67_radio_clear(wl, 0x0842, 0x1000);
+	b67_radio_rmw(wl, B67_BE_R_VCO, 0x0018, 0x0010);
+	b67_be_pause(10);
+	b67_radio_clear(wl, 0x0890, 0x0200);
+
+	wl->phy_be->vco_gain = gain;
+	if (gain < B67_BE_VCO_GAIN_MIN || gain > B67_BE_VCO_GAIN_MAX) {
+		dev_warn(&wl->core->dev, "radio: the VCO's gain is %d, not %d to %d\n",
+			 gain, B67_BE_VCO_GAIN_MIN, B67_BE_VCO_GAIN_MAX);
+		gain = is_2g ? B67_BE_VCO_GAIN_2G : B67_BE_VCO_GAIN_5G;
+	}
+	freq = is_2g ? (2407 + freq) * 20 / 9 : 5000 + freq;
+	b67_be_vco_codes(gain, freq, codes);
+	b67_radio_write(wl, 0x0826, codes[0] << 8 | codes[0]);
+	b67_radio_rmw(wl, 0x0823, 0x00ff, codes[1]);
+	b67_radio_rmw(wl, 0x0824, 0x00ff, codes[1]);
+	b67_radio_write(wl, 0x0821, codes[2] << 8 | codes[3]);
+	b67_radio_write(wl, 0x0822, codes[4] << 8 | codes[4]);
+	b67_radio_set(wl, 0x083e, 0x0040);
+	b67_radio_clear(wl, 0x082a, 0x0001);
+	b67_radio_set(wl, 0x082a, 0x0001);
+	b67_radio_clear(wl, B67_BE_R_VCO, 0x0002);
+	b67_be_pause(120);
+
+	for (core = 0; core < B67_PHY_AX_CORES; core++) {
+		b67_radio_clear(wl, 0x00ce + b67_be_co(core), 0x0003);
+		b67_radio_set(wl, 0x00fc + b67_be_co(core), 0x0200);
+		b67_radio_set(wl, 0x0118 + b67_be_co(core), 0x0400);
+	}
+	udelay(1);
+	for (core = 0; core < B67_PHY_AX_CORES; core++)
+		b67_radio_clear(wl, 0x0118 + b67_be_co(core), 0x0400);
+}
 
 /* The PLL's lock [T 818263-818280]; stock looks 10 times, 10 us apart [pmap] */
 static int b67_be_vcocal_done(struct b67_wl *wl)
@@ -1090,6 +1201,9 @@ static int b67_be_call(struct b67_wl *wl, unsigned int fn, u16 arg)
 	case B67_BE_FN_RCCAL:
 		b67_be_rccal(wl);
 		break;
+	case B67_BE_FN_VCOCAL:
+		b67_be_vcocal(wl);
+		break;
 	case B67_BE_FN_VCOCAL_DONE:
 		return b67_be_vcocal_done(wl);
 	case B67_BE_FN_AFECAL:
@@ -1113,8 +1227,7 @@ static int b67_be_call(struct b67_wl *wl, unsigned int fn, u16 arg)
 
 /*
  * A program (tables_phy_be.h), its PHY and radio registers from @co on, to its
- * end or the first wait that fails. The first look at the PLL (R 0x840) may:
- * B67_BE_FN_VCOCAL_DONE looks again after it, and that one counts.
+ * end or the first wait that fails.
  */
 int b67_be_run(struct b67_wl *wl, const u16 *p, u16 co)
 {
@@ -1143,12 +1256,6 @@ int b67_be_run(struct b67_wl *wl, const u16 *p, u16 co)
 		case B67_BE_OP_RM:
 			for (; n--; p += 3)
 				b67_radio_rmw(wl, p[0] + co, p[1], p[2]);
-			break;
-		case B67_BE_OP_COPY:
-			for (; n--; p += 3)
-				b67_radio_rmw(wl, p[0] + co, p[1],
-					      b67_radio_read(wl, p[2] + co) &
-					      p[1]);
 			break;
 		case B67_BE_OP_TAB:
 			b67_phy_be_table(wl, p[0], p[1], n, p + 2);
@@ -1189,7 +1296,7 @@ int b67_be_run(struct b67_wl *wl, const u16 *p, u16 co)
 			break;
 		case B67_BE_OP_POLL:
 			err = b67_be_poll(wl, p[0] + co, p[1], p[2], p[3], n);
-			if (err && p[0] != (B67_BE_RADIO | B67_BE_R_PLL))
+			if (err)
 				return err;
 			p += 4;
 			break;
@@ -1697,9 +1804,10 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running,
 	b67_be_reset_cca(wl);
 	b67_phy_be_desense_reset(wl);
 
-	dev_info(&core->dev, "PHY %s chanspec 0x%04x: %lld us, R 0x%02x, RC 0x%04x, idle TSSI %d %d, %u without an end\n",
+	dev_info(&core->dev, "PHY %s chanspec 0x%04x: %lld us, R 0x%02x, RC 0x%04x, VCO %d, idle TSSI %d %d, %u without an end\n",
 		 list ? "switch to" : "init of", chanspec, ktime_us_delta(ktime_get(), start), be->rcal,
-		 be->rccal, be->tssi[0], be->tssi[1], be->timeouts);
+		 be->rccal, be->vco_gain, be->tssi[0], be->tssi[1],
+		 be->timeouts);
 	return 0;
 }
 
@@ -1853,9 +1961,9 @@ static void b67_phy_be_dump(struct b67_wl *wl, struct seq_file *s)
 	u16 est[B67_PHY_AX_CORES];
 
 	b67_phy_ax_power_loop(wl, est);
-	seq_printf(s, "PHY chanspec 0x%04x, R 0x%02x, RC 0x%04x, idle TSSI %d %d, %u without an end\n",
-		   be->chanspec, be->rcal, be->rccal, be->tssi[0], be->tssi[1],
-		   be->timeouts);
+	seq_printf(s, "PHY chanspec 0x%04x, R 0x%02x, RC 0x%04x, VCO %d, idle TSSI %d %d, %u without an end\n",
+		   be->chanspec, be->rcal, be->rccal, be->vco_gain,
+		   be->tssi[0], be->tssi[1], be->timeouts);
 	seq_printf(s, "PA parameters %s\n", be->pa_known ? "of the board's NVM" :
 		   "not known, TX power held lower");
 	b67_phy_be_txcal_dump(wl, s);

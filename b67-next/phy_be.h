@@ -83,6 +83,7 @@ struct b67_phy_be {
 	void __iomem *dsp;		/* The PHY DSP's data memory */
 	/* Of the last init: what was measured, and what did not end in time */
 	u16 rcal, rccal;
+	int vco_gain;
 	s16 tssi[B67_PHY_AX_CORES];	/* The idle TSSI */
 	unsigned int timeouts;
 	/* The board's PAs (phy_be_power.c), if its NVM has them */

@@ -23,7 +23,6 @@
  *		register of the first, with B67_BE_RADIO one of the radio
  *  PPR		index, two halves of n words from there on of the object window's
  *		memory of the power by rate, as at 10 dBm
- *  COPY	n times radio register, mask, another whose bits it takes
  */
 enum b67_be_op {
 	B67_BE_OP_END,
@@ -41,7 +40,6 @@ enum b67_be_op {
 	B67_BE_OP_POLL,
 	B67_BE_OP_TABR,
 	B67_BE_OP_PPR,
-	B67_BE_OP_COPY,
 };
 
 #define B67_BE_HDR(op, n)	(B67_BE_OP_##op << 12 | (n))
@@ -59,7 +57,6 @@ enum b67_be_op {
 #define B67_BE_D11M(n)		B67_BE_HDR(D11M, n)
 #define B67_BE_POLL(n)		B67_BE_HDR(POLL, n)
 #define B67_BE_PPR(n)		B67_BE_HDR(PPR, n)
-#define B67_BE_COPY(n)		B67_BE_HDR(COPY, n)
 #define B67_BE_END		B67_BE_HDR(END, 0)
 
 /* In the register of a POLL: the radio's */
@@ -75,6 +72,7 @@ enum b67_be_fn {
 	B67_BE_FN_CARRIER_SEARCH,	/* Off (1) and on again (0) */
 	B67_BE_FN_RCAL,
 	B67_BE_FN_RCCAL,
+	B67_BE_FN_VCOCAL,
 	B67_BE_FN_VCOCAL_DONE,
 	B67_BE_FN_AFECAL,
 	B67_BE_FN_DCCAL_RUN,		/* The wait in microseconds */
