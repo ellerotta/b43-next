@@ -115,6 +115,9 @@ struct b67_be_chanspec {
 extern const struct b67_be_chanspec b67_be_chanspecs[];
 extern const unsigned int b67_be_n_chanspecs;
 extern const u16 * const b67_be_tabs[];
+/* Of these: two that the amplifiers' calibration writes again */
+#define B67_BE_TABS_STEP	1	/* Table 0x2a */
+#define B67_BE_TABS_SCALE	4	/* Tables 0x48 and 0x68 */
 /* The ADC's calibration, of RF core 0: up to 80 MHz, and at 160 */
 extern const u16 * const b67_be_afe[];
 extern const u16 * const b67_be_afe_160[];

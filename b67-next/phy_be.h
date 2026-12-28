@@ -91,6 +91,21 @@ struct b67_be_rxcal {
 	u8 index[B67_PHY_AX_CORES];	/* The TX gain that it took */
 };
 
+#define B67_BE_PAPD_LEVELS		64
+#define B67_BE_PAPD_LEVELS_MIN		56
+
+/* The same of the power amplifiers, at 2.4 GHz */
+struct b67_be_papd {
+	u16 chanspec;
+	bool used;
+	int err;
+	unsigned int us;
+	u32 level[B67_PHY_AX_CORES][B67_BE_PAPD_LEVELS]; /* By the signal's */
+	u8 levels[B67_PHY_AX_CORES];	/* How many of them are trained */
+	u8 last[B67_PHY_AX_CORES];	/* The one that all above it have */
+	s8 phase[B67_PHY_AX_CORES];	/* Of the weakest, taken off all */
+};
+
 /* What a calibration changes; the last two are the same for each RF core */
 struct b67_be_cal_regs {
 	const u16 *phy, *core, *radio;
@@ -118,6 +133,7 @@ struct b67_phy_be {
 	/* The last way back to receive, the last tone's stop did not end */
 	bool seq_stuck, tone_stuck;
 	unsigned int dccal_us;		/* For the DC offsets */
+	ktime_t host_reads;		/* Since then: b67_be_host_reads() */
 	/* The board's PAs (phy_be_power.c), if its NVM has them */
 	bool pa_known;
 	s8 power;			/* Of the strongest rate, in 0.25 dBm */
@@ -127,6 +143,7 @@ struct b67_phy_be {
 	u16 est[3 * B67_BE_EST_CELLS];	/* A table while it is made */
 	struct b67_be_txcal txcal;	/* The last one */
 	struct b67_be_rxcal rxcal;
+	struct b67_be_papd papd;
 	/* The periodic jobs (phy_be_watch.c), under the mutex */
 	struct delayed_work work;
 	unsigned long due;		/* The next tick, in jiffies */
@@ -169,6 +186,10 @@ int b67_be_run(struct b67_wl *wl, const u16 *p, u16 co);
 int b67_be_poll(struct b67_wl *wl, u16 reg, u16 mask, u16 val,
 		unsigned int us, unsigned int tries);
 int b67_be_rfseq(struct b67_wl *wl, u16 trigger);
+int b67_be_afecal(struct b67_wl *wl);
+void b67_be_dac_sync(struct b67_wl *wl);
+u16 b67_be_pa_open(struct b67_wl *wl, u16 co);
+void b67_be_pa_close(struct b67_wl *wl, u16 co, u16 was);
 void b67_be_reset_cca(struct b67_wl *wl);
 u16 *b67_be_cal_save(struct b67_wl *wl, const struct b67_be_cal_regs *regs);
 void b67_be_cal_restore(struct b67_wl *wl, const struct b67_be_cal_regs *regs,
@@ -188,6 +209,8 @@ void b67_phy_be_txcal_dump(struct b67_wl *wl, struct seq_file *s);
 void b67_phy_be_rxcal(struct b67_wl *wl, enum b67_phy_ax_switch how);
 void b67_phy_be_rxcal_load(struct b67_wl *wl);
 void b67_phy_be_rxcal_dump(struct b67_wl *wl, struct seq_file *s);
+bool b67_phy_be_papd(struct b67_wl *wl, enum b67_phy_ax_switch how);
+void b67_phy_be_papd_dump(struct b67_wl *wl, struct seq_file *s);
 void b67_phy_be_table(struct b67_wl *wl, u16 id, u16 offset, unsigned int n,
 		      const u16 *words);
 void b67_phy_be_power_init(struct b67_wl *wl);

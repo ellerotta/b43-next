@@ -76,6 +76,8 @@ run, as b43-tools' `pmap` does it.
 | `phy_be_power.c` | the formula of the detector's tables and its rounding | the 138 240 bytes of tables in the captures, and 18 runs |
 | `phy_be_cal.c` | the transmitter's calibration: the loopbacks, the engine's commands, the tones and what comes of them | the captures, and my router |
 | `phy_be_rxcal.c` | the receiver's: the loopback, the search for the gain, the results and the filter's taps from the sums | the captures, 34 results from the sums that stock read |
+| `phy_be_papd.c` | the amplifiers': the loopback, the engine's settings, the tables from what it leaves | the captures, the tables of six trainings to the last cell |
+| | which tables a change of the DACs' rate empties, which bit their reads need, how the engine takes the level of the wave | the captures, and my router |
 | `phy_be_watch.c` | the thresholds by the noise, and the steps and limits under interference | the captures' ticks, and runs of 6000 and 7626 ticks |
 | | the temperature's scale | 800 runs |
 | | how often the noise is measured in a scan | my own choice |

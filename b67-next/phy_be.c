@@ -308,7 +308,7 @@ static const struct {
 };
 
 /* The bits as they were: a program may hold the memory open around it */
-static u16 b67_be_pa_open(struct b67_wl *wl, u16 co)
+u16 b67_be_pa_open(struct b67_wl *wl, u16 co)
 {
 	unsigned int i;
 	u16 was = 0;
@@ -321,7 +321,7 @@ static u16 b67_be_pa_open(struct b67_wl *wl, u16 co)
 	return was;
 }
 
-static void b67_be_pa_close(struct b67_wl *wl, u16 co, u16 was)
+void b67_be_pa_close(struct b67_wl *wl, u16 co, u16 was)
 {
 	unsigned int i;
 
@@ -525,6 +525,21 @@ static void b67_be_vco_codes(unsigned int gain, unsigned int freq, u8 *codes)
 	codes[4] = (965780 * gain / freq - 1930) / 1000;
 }
 
+/* The clocks of both cores' DACs in step again */
+void b67_be_dac_sync(struct b67_wl *wl)
+{
+	unsigned int core;
+
+	for (core = 0; core < B67_PHY_AX_CORES; core++) {
+		b67_radio_clear(wl, 0x00ce + b67_be_co(core), 0x0003);
+		b67_radio_set(wl, 0x00fc + b67_be_co(core), 0x0200);
+		b67_radio_set(wl, 0x0118 + b67_be_co(core), 0x0400);
+	}
+	udelay(1);
+	for (core = 0; core < B67_PHY_AX_CORES; core++)
+		b67_radio_clear(wl, 0x0118 + b67_be_co(core), 0x0400);
+}
+
 /*
  * The VCO [T 801807-802030]: the radio looks for its band, and the driver then
  * holds that and counts at two voltages for the gain between them.
@@ -534,7 +549,6 @@ static void b67_be_vcocal(struct b67_wl *wl)
 	u16 chanspec = wl->phy_be->chanspec;
 	bool is_2g = b67_chanspec_2g(chanspec);
 	unsigned int freq = 5 * (chanspec & 0x00ff);
-	unsigned int core;
 	u8 codes[5];
 	int gain;
 
@@ -581,15 +595,7 @@ static void b67_be_vcocal(struct b67_wl *wl)
 	b67_radio_set(wl, 0x082a, 0x0001);
 	b67_radio_clear(wl, B67_BE_R_VCO, 0x0002);
 	b67_be_pause(120);
-
-	for (core = 0; core < B67_PHY_AX_CORES; core++) {
-		b67_radio_clear(wl, 0x00ce + b67_be_co(core), 0x0003);
-		b67_radio_set(wl, 0x00fc + b67_be_co(core), 0x0200);
-		b67_radio_set(wl, 0x0118 + b67_be_co(core), 0x0400);
-	}
-	udelay(1);
-	for (core = 0; core < B67_PHY_AX_CORES; core++)
-		b67_radio_clear(wl, 0x0118 + b67_be_co(core), 0x0400);
+	b67_be_dac_sync(wl);
 }
 
 /* The PLL's lock [T 818263-818280]; stock looks 10 times, 10 us apart [pmap] */
@@ -669,7 +675,7 @@ static void b67_be_afecal_second(struct b67_wl *wl, u16 co)
  * they are used [T 818794-819854], [pmap: 120 sets of values of the three].
  * At 160 MHz each core has two more [pmap].
  */
-static int b67_be_afecal(struct b67_wl *wl)
+int b67_be_afecal(struct b67_wl *wl)
 {
 	static const u16 bbmult[] = { 0x0063, 0x0073, 0x0067, 0x0077 };
 	bool four = b67_be_is_160(wl->phy_be->chanspec);
@@ -687,10 +693,14 @@ static int b67_be_afecal(struct b67_wl *wl)
 	for (core = 0; core < B67_PHY_AX_CORES; core++) {
 		err = b67_be_run(wl, four ? b67_be_afe_160[0] : b67_be_afe[0],
 				 b67_be_co(core));
-		if (err)
-			return err;
+		if (err) {
+			b67_radio_clear(wl, 0x0095 + b67_be_co(core), 0x0003);
+			break;
+		}
 	}
 	b67_be_adc_restore(wl, &saved);
+	if (err)
+		return err;
 	for (core = 0; core < B67_PHY_AX_CORES; core++) {
 		u16 co = b67_be_co(core);
 		u16 a, b, c;
@@ -1762,6 +1772,25 @@ static void b67_be_ed(struct b67_wl *wl, u16 chanspec)
  * With @running, from another chanspec of the band: only the channel's part of
  * it where that is enough (b67_be_switch_list()). @how is for the calibration.
  */
+/*
+ * The bit that the host's reads of the tables of the DC offsets and of the
+ * amplifiers need: without it one never ended, and the CPU with it, and so did
+ * one of some 150 that came 10 us after it was set [hw]. Stock has it set for
+ * all of its calibrations, 200 ms before the first such read
+ * [1223-1829 wl1 #167884, #250166]. At 5 GHz there is none.
+ */
+static void b67_be_host_reads(struct b67_wl *wl, bool on)
+{
+	unsigned int core;
+
+	if (!b67_band_2g(wl))
+		return;
+	for (core = 0; core < B67_PHY_AX_CORES; core++)
+		b67_phy_rmw(wl, 0x0754 + b67_be_co(core), 0x0008,
+			    on ? 0x0008 : 0);
+	wl->phy_be->host_reads = ktime_get();
+}
+
 static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running,
 		       enum b67_phy_ax_switch how)
 {
@@ -1818,7 +1847,14 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running,
 	if (list && cs->rest)
 		b67_be_run_list(wl, cs->rest);
 	b67_phy_be_txcal_load(wl);
+	b67_be_host_reads(wl, true);
 	b67_phy_be_rxcal(wl, how);
+	if (b67_phy_be_papd(wl, how)) {
+		b67_be_run_list(wl, cs->cal);
+		b67_phy_be_txcal_load(wl);
+		b67_phy_be_rxcal_load(wl);
+	}
+	b67_be_host_reads(wl, false);
 	/* The calibrations did not get the radio back to receive */
 	if (be->seq_stuck || be->tone_stuck) {
 		err = -ETIMEDOUT;
@@ -2005,6 +2041,7 @@ static void b67_phy_be_dump(struct b67_wl *wl, struct seq_file *s)
 		   "not known, TX power held lower");
 	b67_phy_be_txcal_dump(wl, s);
 	b67_phy_be_rxcal_dump(wl, s);
+	b67_phy_be_papd_dump(wl, s);
 	seq_printf(s, "TX power loop 0x%04x 0x%04x, target 0x%04x, class 0x%04x\n",
 		   est[0], est[1], b67_phy_read(wl, B67_PHY_AX_TPC_TARGET),
 		   b67_phy_read(wl, B67_PHY_AX_CLASSCTL));
