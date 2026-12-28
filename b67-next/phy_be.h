@@ -66,7 +66,8 @@ struct b67_be_desense {
 
 /* The PHY's own TX calibration, by RF core, beside the captured one */
 struct b67_be_txcal {
-	bool ran, used;
+	u16 chanspec;			/* Where it was measured, or 0 */
+	bool used;
 	int err;
 	unsigned int us;
 	s16 iq[B67_PHY_AX_CORES][2], was_iq[B67_PHY_AX_CORES][2];
@@ -91,7 +92,7 @@ struct b67_phy_be {
 	s16 pa[B67_PHY_AX_CORES][B67_BE_PA_SETS][B67_BE_PA_RANGES]
 	      [B67_BE_PA_PARAMS];
 	u16 est[3 * B67_BE_EST_CELLS];	/* A table while it is made */
-	struct b67_be_txcal txcal;	/* Of the last init */
+	struct b67_be_txcal txcal;	/* The last one */
 	/* The periodic jobs (phy_be_watch.c), under the mutex */
 	struct delayed_work work;
 	unsigned long due;		/* The next tick, in jiffies */
@@ -134,7 +135,7 @@ int b67_be_poll(struct b67_wl *wl, u16 reg, u16 mask, u16 val,
 		unsigned int us, unsigned int tries);
 int b67_be_rfseq(struct b67_wl *wl, u16 trigger);
 void b67_be_reset_cca(struct b67_wl *wl);
-void b67_phy_be_txcal(struct b67_wl *wl);
+void b67_phy_be_txcal(struct b67_wl *wl, enum b67_phy_ax_switch how);
 void b67_phy_be_txcal_load(struct b67_wl *wl);
 void b67_phy_be_txcal_dump(struct b67_wl *wl, struct seq_file *s);
 void b67_phy_be_table(struct b67_wl *wl, u16 id, u16 offset, unsigned int n,

@@ -33,10 +33,10 @@
 #define B67_BE_CAL_RUN			0x1	/* Measure, and report it */
 #define B67_BE_CAL_USE			0x2	/* and transmit with it */
 
-static unsigned int b67_modparam_be_cal;
+static unsigned int b67_modparam_be_cal = B67_BE_CAL_RUN | B67_BE_CAL_USE;
 module_param_named(be_cal, b67_modparam_be_cal, uint, 0444);
 MODULE_PARM_DESC(be_cal,
-		 "BCM6764 PHY's own TX calibration: 1 measures and reports it, 3 also uses it in place of the captured one (default 0)");
+		 "BCM6764 PHY's own TX calibration: 3 measures and uses it (default), 1 only reports it beside the captured one, 0 uses that");
 
 /* The engine */
 #define B67_BE_TXCAL_CMD		0x0380
@@ -45,6 +45,7 @@ MODULE_PARM_DESC(be_cal,
 #define  B67_BE_TXCAL_CMD_FINE		0x0056
 #define B67_BE_TXCAL_LEN		0x0381
 #define  B67_BE_TXCAL_LEN_LONG		0x0200	/* More of a field */
+#define  B67_BE_TXCAL_LEN_LONG_160	0x0300	/* and more at 160 MHz */
 #define B67_BE_TXCAL_CTL		0x0382
 #define  B67_BE_TXCAL_CTL_TONE		0x8000
 #define B67_BE_TXCAL_GAIN		0x0383
@@ -77,9 +78,13 @@ MODULE_PARM_DESC(be_cal,
 #define B67_BE_FD_TAPS			(2 * B67_BE_FD_HALF + 1)
 #define B67_BE_FD_ONE			0x0fff
 
-/* Beyond these a result is no transmitter's: the captures have 73 and 125 */
+/*
+ * Beyond these a result is no transmitter's: the captures have 75 and 125, and
+ * the tones of a core differ by 7 at most
+ */
 #define B67_BE_TXCAL_MAX_IQ		256
 #define B67_BE_TXCAL_MAX_DELAY		512
+#define B67_BE_TXCAL_MAX_SPREAD		16
 
 /* What the engine may take; the longest one took 11.5 ms */
 #define B67_BE_TXCAL_US			50
@@ -334,8 +339,9 @@ static void b67_be_txcal_tone(struct b67_wl *wl, int step, unsigned int n)
 		0, 20, 39, 58, 77, 96, 113, 131, 147, 163, 177, 190, 202, 213,
 		223, 231, 238, 243, 247, 249, 250,
 	};
+	const unsigned int room = ARRAY_SIZE(wl->phy_be->est) / 2;
+	unsigned int i, k, at = 0, done = 0;
 	u16 *w = wl->phy_be->est;
-	unsigned int i, k, at = 0;
 	s16 iq[2];
 	u32 cell;
 
@@ -351,8 +357,13 @@ static void b67_be_txcal_tone(struct b67_wl *wl, int step, unsigned int n)
 		*w++ = cell;
 		*w++ = cell >> 16;
 		at = (at + 80 + step) % 80;
+		if (i + 1 - done < room && i + 1 < n)
+			continue;
+		b67_phy_be_table(wl, 0x1000 | B67_BE_TAB_TONE, done,
+				 i + 1 - done, wl->phy_be->est);
+		w = wl->phy_be->est;
+		done = i + 1;
 	}
-	b67_phy_be_table(wl, 0x1000 | B67_BE_TAB_TONE, 0, n, wl->phy_be->est);
 }
 
 static int b67_be_txcal_tone_start(struct b67_wl *wl, unsigned int n)
@@ -372,8 +383,11 @@ static int b67_be_txcal_tone_start(struct b67_wl *wl, unsigned int n)
 	b67_phy_set(wl, B67_PHY_AX_RFSEQ_MODE, B67_PHY_AX_RFSEQ_MODE_CORES);
 	b67_phy_clear(wl, B67_BE_TXCAL_CTL, 0xc000);
 	udelay(20);
+	/* Without the tables' clock the sequence never ends at 20 MHz */
+	b67_phy_ax_tbl_lock(wl);
 	b67_phy_set(wl, B67_BE_TXCAL_CTL, B67_BE_TXCAL_CTL_TONE);
 	err = b67_be_poll(wl, B67_PHY_AX_RFSEQ_STATUS, 0xffff, 0, 10, 1000);
+	b67_phy_ax_tbl_unlock(wl);
 	b67_phy_write(wl, B67_PHY_AX_RFSEQ_MODE, mode);
 	b67_phy_set(wl, 0x0604, 0x0001);
 	b67_phy_set(wl, 0x0804, 0x0001);
@@ -385,10 +399,12 @@ static int b67_be_txcal_tone_stop(struct b67_wl *wl)
 {
 	int err;
 
+	b67_phy_ax_tbl_lock(wl);
 	b67_phy_set(wl, 0x016b, 0x0001);
 	b67_phy_clear(wl, B67_BE_TXCAL_CTL, B67_BE_TXCAL_CTL_TONE);
 	b67_phy_clear(wl, 0x016b, 0x0001);
 	err = b67_be_poll(wl, B67_BE_TONE_STATUS, 0xffff, 0, 10, 1000);
+	b67_phy_ax_tbl_unlock(wl);
 	b67_phy_clear(wl, B67_BE_TONE_CTL, 0x0200);
 	return err;
 }
@@ -399,11 +415,13 @@ static int b67_be_txcal_cmd(struct b67_wl *wl, unsigned int core, u16 cmd,
 {
 	unsigned int bw = b67_chanspec_bw(wl->phy_be->chanspec);
 	unsigned int n = 40 << bw, at = 0, len = 2;
-	bool fine = cmd == B67_BE_TXCAL_CMD_FINE;
+	u16 size = 0x7ba7 + 0x10 * min(bw, 2U);
 	int err, stop;
 
-	b67_phy_write(wl, B67_BE_TXCAL_LEN, 0x7ba7 + 0x10 * bw +
-		      (fine && !refine ? B67_BE_TXCAL_LEN_LONG : 0));
+	if (cmd == B67_BE_TXCAL_CMD_FINE && !refine)
+		size += bw == 3 ? B67_BE_TXCAL_LEN_LONG_160 :
+			B67_BE_TXCAL_LEN_LONG;
+	b67_phy_write(wl, B67_BE_TXCAL_LEN, size);
 	b67_be_txcal_tone(wl, step, n);
 	err = b67_be_txcal_tone_start(wl, n);
 	if (!err) {
@@ -435,32 +453,39 @@ static int b67_be_txcal_cmd(struct b67_wl *wl, unsigned int core, u16 cmd,
  * that in samples of the filter's clock, which the radio divides from the
  * channel's frequency, by eighths [I]. The factor is of the captured results:
  * with the divider that stock read before [T wl1 868366], [T wl0 599382] it is
- * within 8 of the tap that stock wrote for all 32 of them, at 8 chanspecs and
- * the dividers 8, 12 and 24. One further off would disprove it.
+ * within 8 of the tap that stock wrote for all 36 of them, at 10 chanspecs and
+ * the dividers 8, 12, 24 and, at 160 MHz, 0x43, which has to be 6 for that.
+ * One further off would disprove it. @unit is the tones' step that is 1 in
+ * @sum and @squares.
  */
 static int b67_be_txcal_delay(struct b67_wl *wl, int sum, int squares,
-			      s16 *delay)
+			      unsigned int unit, s16 *delay)
 {
 	u16 chanspec = wl->phy_be->chanspec;
-	unsigned int div = b67_radio_read(wl, 0x00d0) & 0x003f;
+	unsigned int div = b67_radio_read(wl, 0x00d0);
 	int freq = (b67_chanspec_2g(chanspec) ? 2407 : 5000) +
 		   5 * (chanspec & 0x00ff);
 	s64 v;
 
+	div = (div & 0x003f) << !!(div & 0x0040);
 	if (!div)
 		return -EIO;
-	v = div_s64((s64)203 * freq * sum,
-		    8 * (20 << b67_chanspec_bw(chanspec)) * div * squares);
+	v = div_s64((s64)3 * 203 * freq * sum,
+		    8 * (20 << b67_chanspec_bw(chanspec)) * div * squares *
+		    unit);
 	if (abs(v) > B67_BE_TXCAL_MAX_DELAY)
 		return -EIO;
 	*delay = v;
 	return 0;
 }
 
-static bool b67_be_txcal_plausible(const s16 *iq)
+/* Those of a tone, beside those of the one before */
+static bool b67_be_txcal_plausible(const s16 *iq, const s16 *was)
 {
 	return abs(iq[0]) <= B67_BE_TXCAL_MAX_IQ &&
-	       abs(iq[1]) <= B67_BE_TXCAL_MAX_IQ;
+	       abs(iq[1]) <= B67_BE_TXCAL_MAX_IQ &&
+	       abs(iq[0] - was[0]) <= B67_BE_TXCAL_MAX_SPREAD &&
+	       abs(iq[1] - was[1]) <= B67_BE_TXCAL_MAX_SPREAD;
 }
 
 static int b67_be_txcal_measure(struct b67_wl *wl, unsigned int core,
@@ -470,12 +495,12 @@ static int b67_be_txcal_measure(struct b67_wl *wl, unsigned int core,
 		0x0265, 0x0234,			/* The LO's */
 		0x0084, 0x0074, B67_BE_TXCAL_CMD_FINE,
 	};
-	/* In 4.5 degrees; the inner ones only at 80 MHz */
-	static const s8 steps[] = { -12, -6, -3, 3, 6, 12 };
-	bool wide = b67_chanspec_bw(wl->phy_be->chanspec) == 2;
+	/* The tones, in units of three steps, at 160 MHz of two */
+	static const s8 tones[] = { -4, -2, -1, 1, 2, 4 };
+	unsigned int bw = b67_chanspec_bw(wl->phy_be->chanspec), i;
 	int sum[2] = {}, slope = 0, squares = 0, n = 0, err;
-	unsigned int i;
-	s16 iq[2], lo;
+	int unit = bw == 3 ? 2 : 3;
+	s16 iq[2], was[2], lo;
 
 	for (i = 0; i < ARRAY_SIZE(cmds); i++) {
 		err = b67_be_txcal_cmd(wl, core, cmds[i], *step, false,
@@ -483,26 +508,27 @@ static int b67_be_txcal_measure(struct b67_wl *wl, unsigned int core,
 		if (err)
 			return err;
 	}
-	for (i = 0; i < ARRAY_SIZE(steps); i++) {
-		if (abs(steps[i]) == 3 && !wide)
+	for (i = 0; i < ARRAY_SIZE(tones); i++) {
+		if (abs(tones[i]) == 1 && bw < 2)
 			continue;
-		*step = steps[i];
+		*step = tones[i] * unit;
+		memcpy(was, iq, sizeof(was));
 		err = b67_be_txcal_cmd(wl, core, B67_BE_TXCAL_CMD_FINE, *step,
 				       true, iq);
 		if (err)
 			return err;
-		if (!b67_be_txcal_plausible(iq)) {
+		if (!b67_be_txcal_plausible(iq, was)) {
 			err = -EIO;
 			break;
 		}
 		sum[0] += iq[0];
 		sum[1] += iq[1];
-		slope += steps[i] / 3 * iq[0];
-		squares += steps[i] / 3 * (steps[i] / 3);
+		slope += tones[i] * iq[0];
+		squares += tones[i] * tones[i];
 		n++;
 	}
 	if (!err)
-		err = b67_be_txcal_delay(wl, slope, squares,
+		err = b67_be_txcal_delay(wl, slope, squares, unit,
 					 &res->delay[core]);
 	if (err) {
 		dev_warn(&wl->core->dev, "PHY: TX calibration of RF core %u is implausible: I/Q %d %d, slope %d\n",
@@ -519,10 +545,13 @@ static int b67_be_txcal_measure(struct b67_wl *wl, unsigned int core,
  * The measurement, before the captured one is loaded: the state that stock has
  * it in after an init. With the MAC suspended, no carrier search and the TX
  * power's loop off. Whatever it does, the PHY is as before it afterwards; the
- * captured values stay in use after a failure. Not at 160 MHz, where the
- * phases of stock's tones are not known.
+ * captured values stay in use after a failure. At 160 MHz only the tones are
+ * others [T160 59.215593-59.250323].
+ *
+ * It takes 28 ms at 80 MHz and 72 ms at 20 MHz, so a scan's visits go without,
+ * and the way back from them has the results from before.
  */
-void b67_phy_be_txcal(struct b67_wl *wl)
+void b67_phy_be_txcal(struct b67_wl *wl, enum b67_phy_ax_switch how)
 {
 	static const u16 none[B67_BE_GAINS];
 	struct b67_phy_be *be = wl->phy_be;
@@ -531,12 +560,14 @@ void b67_phy_be_txcal(struct b67_wl *wl)
 	unsigned int core, other;
 	ktime_t start = ktime_get();
 	u16 gain[B67_BE_GAINS];
-	int step = 8, err = 0;
+	int step, err = 0;
 
-	memset(res, 0, sizeof(*res));
 	if (!(b67_modparam_be_cal & B67_BE_CAL_RUN) ||
-	    b67_chanspec_bw(be->chanspec) == 3)
+	    how == B67_PHY_AX_SWITCH_VISIT ||
+	    (how == B67_PHY_AX_SWITCH_BACK && res->chanspec == be->chanspec))
 		return;
+	memset(res, 0, sizeof(*res));
+	step = b67_chanspec_bw(be->chanspec) == 3 ? 4 : 8;
 	old = kmalloc(sizeof(*old), GFP_KERNEL);
 	if (!old)
 		return;
@@ -559,7 +590,7 @@ void b67_phy_be_txcal(struct b67_wl *wl)
 	kfree(old);
 	res->us = ktime_us_delta(ktime_get(), start);
 	res->err = err;
-	res->ran = true;
+	res->chanspec = be->chanspec;
 	if (err)
 		dev_warn(&wl->core->dev, "PHY: no TX calibration of its own (%d): the captured one stays\n",
 			 err);
@@ -620,7 +651,7 @@ void b67_phy_be_txcal_load(struct b67_wl *wl)
 	struct b67_be_txcal *res = &wl->phy_be->txcal;
 	unsigned int core;
 
-	if (!res->ran)
+	if (!res->chanspec || res->chanspec != wl->phy_be->chanspec)
 		return;
 	for (core = 0; core < B67_PHY_AX_CORES; core++)
 		b67_be_txcal_get(wl, core, res->was_iq[core],
@@ -631,7 +662,7 @@ void b67_phy_be_txcal_load(struct b67_wl *wl)
 	for (core = 0; core < B67_PHY_AX_CORES; core++) {
 		if (res->used)
 			b67_be_txcal_set(wl, core, res);
-		dev_info(&wl->core->dev, "PHY: TX calibration of RF core %u: I/Q %d %d (captured %d %d), LO %04x (%04x), delay %d (%d), %s\n",
+		dev_dbg(&wl->core->dev, "PHY: TX calibration of RF core %u: I/Q %d %d (captured %d %d), LO %04x (%04x), delay %d (%d), %s\n",
 			 core, res->iq[core][0], res->iq[core][1],
 			 res->was_iq[core][0], res->was_iq[core][1],
 			 (u16)res->lo[core], (u16)res->was_lo[core],
@@ -651,13 +682,13 @@ void b67_phy_be_txcal_dump(struct b67_wl *wl, struct seq_file *s)
 	const struct b67_be_txcal *res = &wl->phy_be->txcal;
 	unsigned int core;
 
-	if (!res->ran) {
+	if (!res->chanspec) {
 		seq_puts(s, "TX calibration: the captured one\n");
 		return;
 	}
-	seq_printf(s, "TX calibration: %s, end %d, %u us\n",
-		   res->used ? "b67's own" : "the captured one", res->err,
-		   res->us);
+	seq_printf(s, "TX calibration of 0x%04x: %s, end %d, %u us\n",
+		   res->chanspec, res->used ? "b67's own" : "the captured one",
+		   res->err, res->us);
 	for (core = 0; core < B67_PHY_AX_CORES; core++)
 		seq_printf(s, "  RF core %u: I/Q %d %d (captured %d %d), LO %04x (%04x), delay %d (%d)\n",
 			   core, res->iq[core][0], res->iq[core][1],

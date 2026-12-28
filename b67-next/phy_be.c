@@ -1578,7 +1578,8 @@ static const u16 * const *b67_be_switch_list(const struct b67_phy_be *be,
 					     const struct b67_be_chanspec *cs)
 {
 	if (!b67_modparam_be_switch || !be->chanspec || be->crs ||
-	    be->desense.level || be->txcal.ran || b67_be_is_160(be->chanspec))
+	    be->desense.level || be->txcal.chanspec ||
+	    b67_be_is_160(be->chanspec))
 		return NULL;
 	return b67_chanspec_bw(be->chanspec) == b67_chanspec_bw(cs->chanspec) ?
 	       cs->channel : cs->width;
@@ -1632,9 +1633,10 @@ static void b67_be_ed(struct b67_wl *wl, u16 chanspec)
  * the RC constant and the DC offsets. The core is not to transmit then.
  *
  * With @running, from another chanspec of the band: only the channel's part of
- * it where that is enough (b67_be_switch_list()).
+ * it where that is enough (b67_be_switch_list()). @how is for the calibration.
  */
-static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running)
+static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running,
+		       enum b67_phy_ax_switch how)
 {
 	const struct b67_be_chanspec *cs = b67_be_find(chanspec);
 	static const u32 bw[] = {
@@ -1680,7 +1682,7 @@ static int b67_be_tune(struct b67_wl *wl, u16 chanspec, bool running)
 	b67_be_carrier_search(wl, true);
 	loop = b67_phy_read(wl, B67_PHY_AX_TPC) & B67_PHY_AX_TPC_ON;
 	b67_phy_clear(wl, B67_PHY_AX_TPC, B67_PHY_AX_TPC_ON);
-	b67_phy_be_txcal(wl);
+	b67_phy_be_txcal(wl, how);
 	b67_be_run_list(wl, cs->cal);
 	if (list && cs->rest)
 		b67_be_run_list(wl, cs->rest);
@@ -1705,7 +1707,7 @@ static int b67_phy_be_init_chanspec(struct b67_wl *wl, u16 chanspec)
 {
 	wl->ax.color = B67_PHY_AX_BSS_COLOR_RESET;
 	wl->ax.sta_color_on = false;
-	return b67_be_tune(wl, chanspec, false);
+	return b67_be_tune(wl, chanspec, false, B67_PHY_AX_SWITCH_STORE);
 }
 
 /*
@@ -1769,7 +1771,7 @@ static void b67_phy_be_sta_color(struct b67_wl *wl, int color)
 static int b67_phy_be_switch_chanspec(struct b67_wl *wl, u16 chanspec,
 				      enum b67_phy_ax_switch how)
 {
-	int err = b67_be_tune(wl, chanspec, true);
+	int err = b67_be_tune(wl, chanspec, true, how);
 
 	if (!err) {
 		b67_phy_ax_bss_color_write(wl);
